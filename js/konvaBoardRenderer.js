@@ -1069,7 +1069,7 @@ export class KonvaBoardRenderer {
                 button.style.pointerEvents = 'auto';
                 button.style.cursor = 'pointer';
                 button.style.background = '#20374C';
-                button.style.border = '2px solid #80E0C3';
+                button.style.boxShadow = 'inset 0 0 0 2px #80E0C3';
                 button.style.color = '#FFF1D7';
                 button.style.lineHeight = '1';
                 button.textContent = ({ left: '‹', right: '›', top: '↑', bottom: '↓' })[side] || '+';

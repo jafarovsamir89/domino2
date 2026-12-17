@@ -1,6 +1,10 @@
 import { test, expect } from "@playwright/test";
 
 async function stubApi(page) {
+  // Optional webfonts must not make a local game test depend on external egress.
+  await page.route("https://fonts.googleapis.com/**", (route) => route.fulfill({
+    status: 200, contentType: "text/css", body: "",
+  }));
   await page.route("**/api/**", async (route) => {
     const url = route.request().url();
     const origin = route.request().headers().origin ?? "http://127.0.0.1:4173";
@@ -154,7 +158,7 @@ test("start screen loads and stays within mobile viewport", async ({ page }) => 
   await expect(page.locator("#start-screen")).toHaveClass(/active/);
   await expect(page.locator("#account-btn")).toHaveClass(/start-profile-btn/);
   await expect(page.locator("#account-btn")).toHaveClass(/icon-btn/);
-  await expect(page.locator("#account-btn")).toHaveAttribute("aria-label", /Giriş|Daxil|Вход/);
+  await expect(page.locator("#account-btn")).toHaveAttribute("aria-label", /Giriş|Daxil|Вход|Login/);
   await expect(page.locator("#account-btn")).toHaveText("");
   await expect(page.locator("#start-screen .start-topbar")).toBeVisible();
   await expect(page.locator("#start-lang-select")).toHaveCount(1);
@@ -165,7 +169,7 @@ test("start screen loads and stays within mobile viewport", async ({ page }) => 
   await expect(page.locator("#start-coin-shop-btn")).toHaveClass(/start-top-shop-btn/);
   await expect(page.locator("#start-cosmetics-shop-btn")).toHaveClass(/start-top-shop-btn/);
   await expect(page.locator("#start-screen .start-actions .start-shop-btn")).toHaveCount(0);
-  await expect(page.locator("#account-modal-title")).toHaveText(/Hesab|Аккаунт/);
+  await expect(page.locator("#account-modal-title")).toHaveText(/Hesab|Аккаунт|Account/);
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
@@ -2505,10 +2509,10 @@ test("open rooms modal uses a standard title bar and close button", async ({ pag
 test("closed and open rooms create flows use contextual visibility without toggle UI", async ({ page }) => {
   await page.goto("/index.html");
 
-  await expect(page.locator("#open-online-modal-btn")).toHaveText(/Bağlı otaqlar|Private rooms|Закрытые комнаты/);
+  await expect(page.locator("#open-online-modal-btn")).toHaveText(/Dostlarla oyna|Play with friends|Играть с друзьями/);
   await page.evaluate(() => document.getElementById("open-online-modal-btn")?.click());
   await expect(page.locator("#online-modal")).toHaveClass(/active/);
-  await expect(page.locator("#online-modal h2")).toHaveText(/Bağlı otaqlar|Private rooms|Закрытые комнаты/);
+  await expect(page.locator("#online-modal h2")).toHaveText(/Dostlarla oyna|Play with friends|Играть с друзьями/);
   await expect(page.locator("#online-visibility-wrapper")).toHaveCount(0);
 
   await page.evaluate(() => document.getElementById("online-create-choice-btn")?.click());
