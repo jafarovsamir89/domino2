@@ -33,3 +33,9 @@ For an already installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. For an 
 2. Physical budget Android and TalkBack: long four-lane board, focus order, orientation, reduced motion, FPS baseline comparison and visible score.
 3. Future product scope: end-to-end visual score explanation, link-to-seat after an install, full voice moderation, store asset refresh and invitation conversion telemetry. Existing online lobby, rating, monetization and gifts are not new implementations in this branch. No real-money stakes/cash-out.
 4. Follow the [QA matrix](qa-baki-masasi.md) and recheck actual AZ install track and server SHA before publication.
+
+## Cloud verification
+
+- Server: 207 passing tests (including six reconnect cases); API: 127 passing. Android web mirror: 10 matching files.
+- Focused Chromium: seven guest tests passed after the offline-cache changes, including Telefon and 101 with unavailable API, first legal move, three viewport sizes and a fully offline reload after the first load. A separate Konva target-size regression check passed.
+- The older comprehensive browser suite was not all green in this environment. Several failures reproduce on the base checkout (including the old Konva rect comparison and missing open-room UI selectors); authentication, invites, bonus and whole live match flows are not signed off. Do not promote this commit directly to production.

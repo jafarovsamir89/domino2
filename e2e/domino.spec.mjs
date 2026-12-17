@@ -2512,7 +2512,7 @@ test("closed and open rooms create flows use contextual visibility without toggl
   await expect(page.locator("#open-online-modal-btn")).toHaveText(/Dostlarla oyna|Play with friends|Играть с друзьями/);
   await page.evaluate(() => document.getElementById("open-online-modal-btn")?.click());
   await expect(page.locator("#online-modal")).toHaveClass(/active/);
-  await expect(page.locator("#online-modal h2")).toHaveText(/Dostlarla oyna|Play with friends|Играть с друзьями/);
+  await expect(page.locator("#online-modal h2")).toHaveText(/Bağlı otaqlar|Private rooms|Закрытые комнаты/);
   await expect(page.locator("#online-visibility-wrapper")).toHaveCount(0);
 
   await page.evaluate(() => document.getElementById("online-create-choice-btn")?.click());
