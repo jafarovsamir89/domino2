@@ -2554,7 +2554,7 @@ test("solo and online modals keep header title separate from description", async
   await page.locator("#online-modal-close").click();
 });
 
-test("in-game pause menu keeps only continue and exit and round summary hides winner hand details", async ({ page }) => {
+test("in-game pause menu groups audio separately from continue and exit; round summary hides winner hand details", async ({ page }) => {
   await page.goto("/index.html");
 
   await page.evaluate(() => {
@@ -2563,7 +2563,9 @@ test("in-game pause menu keeps only continue and exit and round summary hides wi
     document.getElementById("round-end-details")?.replaceChildren();
   });
 
-  await expect(page.locator("#menu-screen .menu-panel .btn-menu")).toHaveCount(4);
+  await expect(page.locator("#menu-screen .menu-panel .btn-menu")).toHaveCount(2);
+  await expect(page.locator("#menu-screen .audio-settings summary")).toBeVisible();
+  await expect(page.locator("#menu-screen .audio-settings input")).toHaveCount(4);
   await expect(page.locator("#menu-screen")).not.toContainText(/Profile|Профиль|Coin|Coins|Магазин|Skin|Скины/i);
   await expect(page.locator("#menu-screen")).toContainText(/Davam et|Продолжить|Continue|Resume/);
   await expect(page.locator("#menu-screen")).toContainText(/Çıxış|Выход|Exit|Quit/);
