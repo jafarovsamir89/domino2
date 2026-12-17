@@ -275,6 +275,9 @@ export class KonvaBoardRenderer {
     }
 
     destroy() {
+        this.cancelTileFlights(false);
+        clearTimeout(this._resizeTimer);
+        this._resizeTimer = null;
         if (this._visibilityRetryTimer) {
             clearTimeout(this._visibilityRetryTimer);
             this._visibilityRetryTimer = null;
@@ -426,6 +429,14 @@ export class KonvaBoardRenderer {
 
         const renderStartedAt = performance.now();
         const layout = this.buildLayout(board);
+        if (this.lastLayout && (this.lastLayout.stageWidth !== layout.stageWidth
+            || this.lastLayout.stageHeight !== layout.stageHeight
+            || this.lastLayout.originX !== layout.originX
+            || this.lastLayout.originY !== layout.originY
+            || this.lastLayout.scale !== layout.scale)) {
+            // A new tile may re-center the chain while the previous toss is in flight.
+            this.cancelTileFlights();
+        }
         const signature = buildSignature(board, layout, context);
         if (!context.force && signature === this.lastSignature) {
             return;
@@ -471,6 +482,7 @@ export class KonvaBoardRenderer {
         }
 
         if (!hasNodes) {
+            this.cancelTileFlights(false);
             for (const entry of this.tileGroupsById.values()) {
                 try { entry.group.destroy(); } catch {}
             }
@@ -728,7 +740,8 @@ export class KonvaBoardRenderer {
                 entry.visualKey = visualKey;
             }
 
-            if (isPendingTravel) {
+            // A resize redraw may carry an old pending context; the active flight owns visibility.
+            if (isPendingTravel && !isActiveTravel) {
                 entry.group.visible(false);
                 this.animatedTileIds.add(tileId);
             } else if (isActiveTravel) {
@@ -752,6 +765,7 @@ export class KonvaBoardRenderer {
 
         for (const [tileId, entry] of this.tileGroupsById.entries()) {
             if (nextTileIds.has(tileId)) continue;
+            this.activeTileAnimations.get(tileId)?.finish(false);
             try { entry.group.destroy(); } catch {}
             this.tileGroupsById.delete(tileId);
             this.animatedTileIds.delete(tileId);
@@ -1148,14 +1162,22 @@ export class KonvaBoardRenderer {
 
     screenRectToLocalPoint(layout, rect) {
         if (!layout || !rect) return null;
+        const rootRect = this.rootEl?.getBoundingClientRect?.() || { left: 0, top: 0 };
         return {
-            x: ((rect.left + rect.width / 2) - (layout.stageWidth / 2)) / layout.scale,
-            y: ((rect.top + rect.height / 2) - (layout.stageHeight / 2)) / layout.scale
+            x: (rect.left - rootRect.left + rect.width / 2 - layout.stageWidth / 2) / layout.scale,
+            y: (rect.top - rootRect.top + rect.height / 2 - layout.stageHeight / 2) / layout.scale
         };
     }
 
-    async animateTileTravel(tileId, sourceRect = null, sourceNode = null) {
-        const entry = this.tileGroupsById.get(String(tileId));
+    cancelTileFlights(settle = true) {
+        for (const flight of this.activeTileAnimations.values()) flight.finish(settle);
+    }
+
+    async animateTileTravel(tileId, sourceRect = null) {
+        const key = String(tileId);
+        const existing = this.activeTileAnimations.get(key);
+        if (existing) return existing.promise;
+        const entry = this.tileGroupsById.get(key);
         if (!entry || !this.lastLayout) {
             this.revealTile(tileId);
             return Promise.resolve();
@@ -1196,75 +1218,73 @@ export class KonvaBoardRenderer {
             return Promise.resolve();
         }
 
-        const sourceWidth = Math.max(1, fallbackSourceRect.width || targetRect.width);
-        const sourceHeight = Math.max(1, fallbackSourceRect.height || targetRect.height);
-        const scaleX = sourceWidth / Math.max(1, targetRect.width);
-        const scaleY = sourceHeight / Math.max(1, targetRect.height);
-        const finalX = targetLocal.x;
-        const finalY = targetLocal.y;
-        const distance = Math.hypot(targetLocal.x - sourceLocal.x, targetLocal.y - sourceLocal.y);
-        this.log('animate-start', {
-            tileId: String(tileId),
-            source: { x: sourceLocal.x, y: sourceLocal.y },
-            target: { x: finalX, y: finalY },
-            distance: Number(distance.toFixed(2))
-        });
-        entry.group.visible(true);
-        entry.group.position({ x: sourceLocal.x, y: sourceLocal.y });
-        entry.group.opacity(1);
-        entry.group.scale({
-            x: Math.max(0.96, scaleX * 0.98),
-            y: Math.max(0.96, scaleY * 0.98)
-        });
-        entry.group.rotation(0);
-        this.animatedTileIds.add(String(tileId));
-        this.activeTileAnimations.set(String(tileId), {
-            finalX,
-            finalY,
-            startedAt: performance.now(),
-            sourceRect: fallbackSourceRect,
-            targetRect
-        });
-        this.layer.batchDraw();
-        const duration = this.lowPowerMode
-            ? Math.min(0.30, Math.max(0.20, distance / 1450))
-            : Math.min(0.36, Math.max(0.24, distance / 1150));
-        const targetRotation = 0;
+        const dx = targetLocal.x - sourceLocal.x;
+        const dy = targetLocal.y - sourceLocal.y;
+        const distance = Math.hypot(dx, dy);
+        if (!Number.isFinite(distance) || typeof Konva.Animation !== 'function') {
+            this.revealTile(tileId);
+            return;
+        }
 
-        return new Promise((resolve) => {
-            const finish = () => {
-                this.activeTileAnimations.delete(String(tileId));
-                this.animatedTileIds.add(String(tileId));
-                entry.group.position({ x: finalX, y: finalY });
-                entry.group.opacity(1);
-                entry.group.scale({ x: 1, y: 1 });
-                entry.group.rotation(0);
-                this.layer.batchDraw();
-                this.log('animate-finish', {
-                    tileId: String(tileId),
-                    duration: Number(duration.toFixed(3)),
-                    active: this.activeTileAnimations.size
-                });
-                this.revealTile(tileId);
+        const startScale = Math.max(.88, Math.min(1.02,
+            Number(fallbackSourceRect.height || targetRect.height) / Math.max(1, targetRect.height)));
+        const arc = Math.min(26, Math.max(8, distance * layout.scale * .14)) / layout.scale;
+        const tilt = dx < 0 ? -7 : 7;
+        const duration = this.lowPowerMode
+            ? Math.min(300, Math.max(200, distance / 1.45))
+            : Math.min(360, Math.max(240, distance / 1.15));
+        const landAt = .85;
+        const layer = this.layer;
+        let animation, resolve, done = false;
+        const promise = new Promise((complete) => { resolve = complete; });
+        const onVisibility = () => { if (document.hidden) finish(); };
+        const finish = (settle = true) => {
+            if (done) return;
+            done = true;
+            document.removeEventListener('visibilitychange', onVisibility);
+            animation?.stop();
+            this.activeTileAnimations.delete(key);
+            try {
+                if (settle && this.tileGroupsById.get(key) === entry) {
+                    entry.group.position(targetLocal);
+                    entry.group.rotation(0);
+                    this.revealTile(key);
+                    layer?.batchDraw();
+                }
+            } finally {
                 resolve();
-            };
-            const tween = new Konva.Tween({
-                node: entry.group,
-                x: finalX,
-                y: finalY,
-                scaleX: 1,
-                scaleY: 1,
-                opacity: 1,
-                rotation: targetRotation,
-                duration,
-                easing: Konva.Easings?.EaseInOut || Konva.Easings?.EaseOut,
-                onFinish: finish
-            });
-            if (!tween) {
-                finish();
-            } else {
-                tween.play();
             }
-        });
+        };
+        const draw = (progress) => {
+            const t = Math.min(1, progress / landAt);
+            const slide = 1 - (1 - t) ** 2;
+            const lift = Math.sin(Math.PI * slide);
+            const settle = progress > landAt ? Math.sin(Math.PI * (progress - landAt) / (1 - landAt)) : 0;
+            const scale = startScale + (1 - startScale) * slide;
+            entry.group.position({ x: sourceLocal.x + dx * slide, y: sourceLocal.y + dy * slide - arc * lift });
+            entry.group.rotation(tilt * Math.sin(2 * Math.PI * slide));
+            entry.group.scale({ x: scale + .022 * settle, y: scale - .027 * settle });
+        };
+
+        this.animatedTileIds.add(key);
+        this.activeTileAnimations.set(key, { promise, finish });
+        try {
+            entry.group.visible(true);
+            entry.group.opacity(1);
+            draw(0);
+            animation = new Konva.Animation((frame) => {
+                const progress = Math.min(1, Math.max(0, Number(frame?.time || 0) / duration));
+                if (progress >= 1) { finish(); return false; }
+                draw(progress);
+                return true;
+            }, layer);
+            document.addEventListener('visibilitychange', onVisibility);
+            if (document.hidden) finish();
+            else animation.start();
+        } catch (error) {
+            this.log('animate-fallback', error);
+            finish();
+        }
+        return promise;
     }
 }

@@ -320,3 +320,134 @@ test("guest music and effects are independent and shared with the pause menu", a
   await expect(music).toBeChecked();
   await expect(effects).not.toBeChecked();
 });
+
+for (const [mode, useKonva] of [["konva", true], ["dom", false]]) {
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    test(`guest throw: ${mode}, ${reducedMotion}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await enterUnauthenticatedApp(page, { urlPath: `/index.html?konvaBoard=${useKonva ? 1 : 0}` });
+      await page.getByTestId("guest-play").click();
+      await page.waitForFunction(() => window.game?.gameActive && window.game?.offlinePractice);
+      const choice = await (await page.waitForFunction(() => {
+        const g = window.game;
+        if (g.currentPlayer !== g.humanPlayerIndex || g.isInputBlockedByStage() || g.turnInProgress) return null;
+        const move = g.validMoves.find(({ tileIndex }) => {
+          const tile = g.hands[g.humanPlayerIndex][tileIndex];
+          if (g.board.isEmpty) return !g.openingRequiredTileId || tile.id === g.openingRequiredTileId;
+          const count = g.board.openEnds.filter(({ value }) => tile.hasValue(value)).length;
+          return count === 1 || (count > 1 && g.board.nodes.length === 1 && g.board.nodes[0].tile.isDouble);
+        });
+        if (!move) return null;
+        return { tileIndex: move.tileIndex, tileId: String(g.hands[g.humanPlayerIndex][move.tileIndex].id) };
+      })).jsonValue();
+
+      await page.evaluate(({ tileId, useKonva }) => {
+        const renderer = window.game.renderer;
+        const results = { frames: [], done: false, sounds: 0 };
+        window.__throwQA = results;
+        const playSound = window.game.playSound.bind(window.game);
+        window.game.playSound = (event) => {
+          if (event === "place") results.sounds++;
+          return playSound(event);
+        };
+        const started = performance.now();
+        function sample() {
+          const konva = renderer._konvaBoardRenderer;
+          const group = konva?.tileGroupsById.get(tileId)?.group;
+          const clone = document.querySelector("[data-tile-toss]");
+          if (useKonva && group && konva.activeTileAnimations.has(tileId)) {
+            results.frames.push({ x: group.x(), y: group.y(), visible: group.visible(), id: tileId, pending: renderer._pendingBoardTileTravel?.tileId ?? null });
+          } else if (!useKonva && clone) {
+            const box = clone.getBoundingClientRect();
+            const style = getComputedStyle(clone);
+            results.frames.push({
+              x: box.x, y: box.y,
+              visible: style.visibility === "visible" && Number(style.opacity) > 0,
+              unique: !clone.hasAttribute("data-tile-id") && clone.getAttribute("aria-hidden") === "true"
+            });
+          }
+          const placedByHuman = window.game.board.nodes.some((node) => String(node.tile.id) === tileId);
+          if (!(performance.now() - started > 1500 || (placedByHuman && !window.game.turnInProgress))) {
+            requestAnimationFrame(sample);
+          } else {
+            window.game.playSound = playSound;
+            results.done = true;
+          }
+        }
+        requestAnimationFrame(sample);
+      }, { ...choice, useKonva });
+
+      await page.locator(`#player-hand .playable[data-hand-index="${choice.tileIndex}"]`).click();
+      const final = await (await page.waitForFunction(({ tileId, useKonva }) => {
+        if (!window.__throwQA?.done) return null;
+        const g = window.game;
+        const r = g.renderer;
+        const group = r._konvaBoardRenderer?.tileGroupsById.get(tileId)?.group;
+        const face = r.getBoardTileElement(tileId);
+        return {
+          expectedRenderer: r.shouldUseKonvaBoard() === useKonva,
+          count: g.board.nodes.filter((node) => String(node.tile.id) === tileId).length,
+          revealed: useKonva ? group?.visible() : face && getComputedStyle(face).visibility === "visible",
+          frames: window.__throwQA.frames,
+          sounds: window.__throwQA.sounds,
+        };
+      }, { ...choice, useKonva })).jsonValue();
+      expect(final).toMatchObject({ expectedRenderer: true, count: 1, revealed: true, sounds: 1 });
+      if (reducedMotion === "reduce") {
+        expect(final.frames).toEqual([]);
+      } else {
+        expect(final.frames.length).toBeGreaterThan(2);
+        expect(final.frames.every((frame) => frame.visible), JSON.stringify(final.frames)).toBe(true);
+        if (!useKonva) expect(final.frames.every((frame) => frame.unique)).toBe(true);
+        expect(final.frames.some((frame) => frame.x !== final.frames[0].x || frame.y !== final.frames[0].y)).toBe(true);
+      }
+    });
+  }
+}
+
+for (const useKonva of [true, false]) {
+  test(`mocked online rejection clears active ${useKonva ? "Konva" : "DOM"} throw`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await enterUnauthenticatedApp(page, { urlPath: `/index.html?konvaBoard=${useKonva ? 1 : 0}` });
+    await page.getByTestId("guest-play").click();
+    await page.waitForFunction(() => window.game?.gameActive);
+    const tileId = await page.evaluate(async () => {
+      const { Tile } = await import("/js/model.js");
+      const g = window.game;
+      g.clearTurnTimers();
+      g.clearRoundStage();
+      g.clearNextDealAdvanceTimeout();
+      clearTimeout(g._firstTurnTimeout);
+      clearTimeout(g._aiTurnTimeout);
+      g.network.isMultiplayer = true;
+      g.canSendMultiplayerAction = () => true;
+      g.currentPlayer = g.humanPlayerIndex;
+      g.turnInProgress = false;
+      g.roundOver = false;
+      g.matchOver = false;
+      g.board = new g.board.constructor();
+      g.board.placeFirst(new Tile(6, 6));
+      g.myHand = [new Tile(3, 6), new Tile(0, 0)];
+      g.hands[g.humanPlayerIndex] = g.myHand;
+      g.validMoves = [{ tileIndex: 0, openEndIndex: 0 }];
+      g.renderState();
+      if (!g.applyOptimisticOnlinePlay(0, 0, "qa-action")) throw Error("optimistic fixture was refused");
+      return g.board.nodes.at(-1).tile.id;
+    });
+    const result = await (await page.waitForFunction(({ id, useKonva }) => {
+      const g = window.game;
+      const r = g.renderer;
+      const active = () => useKonva ? r._konvaBoardRenderer?.activeTileAnimations.size ?? 0 : Number(!!r._activeTileTravel);
+      if (!active()) return null;
+      g.clearPendingOnlineAction({ rollback: true });
+      return {
+        boardCount: g.board.nodes.filter((node) => node.tile.id === id).length,
+        restoredHandCount: g.myHand.filter((tile) => tile.id === id).length,
+        clones: document.querySelectorAll("[data-tile-toss]").length,
+        pending: r._pendingBoardTileTravel,
+        active: active(),
+      };
+    }, { id: tileId, useKonva })).jsonValue();
+    expect(result).toEqual({ boardCount: 0, restoredHandCount: 1, clones: 0, pending: null, active: 0 });
+  });
+}

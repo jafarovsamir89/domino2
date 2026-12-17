@@ -2,7 +2,7 @@ import './endpoints.js';
 import { Tile, createFullSet, shuffle, getHandSize, determineFirstPlayer, handPoints, getOpeningPlayScore, hasInvalidOpeningHand, roundTo5 } from './model.js';
 import { Board, cloneBoard, reconstructBoard } from './board.js';
 import { AIPlayer } from './ai.js';
-import { Renderer } from './renderer.js?v=social-live-2';
+import { Renderer } from './renderer.js?v=baku-toss-1';
 import { translations } from './translations.js';
 import { mountPracticeGuide } from './practice-guide.js';
 import { AccountClient } from './account.js';
@@ -15789,6 +15789,9 @@ class DominoGame {
         this.pendingOnlineAction = null;
         if (!rollback || !pending?.snapshot) return;
 
+        // Remove the predicted visual before restoring the rejected tile to the hand.
+        this.renderer.cancelActiveTileTravel();
+        this.renderer._pendingBoardTileTravel = null;
         this.board = pending.snapshot.board;
         this.myHand = pending.snapshot.myHand;
         if (pending.snapshot.humanPlayerIndex >= 0) {
@@ -17381,6 +17384,9 @@ class DominoGame {
     }
 
     async returnToMainMenu({ settleForfeit = false } = {}) {
+        this._turnCycleId += 1;
+        this.renderer._pendingBoardTileTravel = null;
+        this.renderer.cancelActiveTileTravel();
         this.clearRoundStage();
         this.clearPendingOnlineAction({ rollback: false });
         this.clearNextDealAdvanceTimeout();
@@ -20071,10 +20077,13 @@ class DominoGame {
                 return;
             }
         }
-        const sourceEl = pi === this.humanPlayerIndex ? this.renderer.handEl?.children?.[ti] || null : null;
-        const sourceRect = sourceEl?.getBoundingClientRect?.() || null;
-        const sourceNode = sourceEl?.cloneNode?.(true) || null;
-        this.renderer._pendingBoardTileTravel = sourceRect && sourceNode ? { tileId: tile.id, sourceRect, sourceNode } : null;
+        const isHumanMove = pi === this.humanPlayerIndex;
+        const sourceEl = isHumanMove ? this.renderer.handEl?.children?.[ti] || null : null;
+        const source = isHumanMove ? {
+            sourceRect: sourceEl?.getBoundingClientRect?.() || null,
+            sourceNode: sourceEl?.cloneNode?.(true) || null
+        } : this.getBoardAnimationSource(pi, tile.id);
+        this.renderer._pendingBoardTileTravel = source?.sourceRect ? { tileId: tile.id, ...source } : null;
         hand.splice(ti,1);
         this.playSound('place');
         const wasEmpty = this.board.isEmpty;
@@ -20088,16 +20097,19 @@ class DominoGame {
         this.selectedTileIndex=-1;
         this.log(`Play pi=${pi} ti=${ti}`);
         this.renderState();
-        const travelPromise = sourceRect
+        const travelPromise = source?.sourceRect
             ? new Promise((resolve) => {
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
-                        this.renderer.animateTileTravel(tile.id).finally(resolve);
+                        if (turnCycleId !== this._turnCycleId || !this.gameActive) { resolve(); return; }
+                        this.renderer.animateTileTravel(tile.id).then(resolve, resolve);
                     });
                 });
             })
             : Promise.resolve();
-        await travelPromise;
+        // Keep the previous human animation wait; never stall the next turn for a bot toss.
+        if (isHumanMove) await travelPromise;
+        if (turnCycleId !== this._turnCycleId || !this.gameActive) return;
         if (this.mode === 'classic101') {
             score = this.ruleset.scoreDuringPlay(this.board);
         }

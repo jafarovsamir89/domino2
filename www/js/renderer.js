@@ -1,4 +1,4 @@
-import { KonvaBoardRenderer } from './konvaBoardRenderer.js';
+import { KonvaBoardRenderer } from './konvaBoardRenderer.js?v=baku-toss-1';
 
 const gsap = window.gsap;
 const ARROW_BUTTON_SIZE = 38;
@@ -726,7 +726,7 @@ export class Renderer {
                     if (useGsap && this._lastAnimatedBoardTileId !== n.tile.id) {
                         this.animateBoardTileEntry(wrapper);
                         this._lastAnimatedBoardTileId = n.tile.id;
-                    } else {
+                    } else if (!reduceMotion) {
                         el.classList.add('just-played');
                     }
                     this._animatedBoardTileIds.add(n.tile.id);
@@ -810,113 +810,103 @@ export class Renderer {
 
         this._pendingBoardTileTravel = null;
         const { sourceRect, sourceNode } = pending;
-
-        const targetEl = this.getBoardTileElement(tileId);
-        if (!targetEl || !sourceRect) {
-            this.revealBoardTile(tileId);
-            return Promise.resolve();
-        }
-
-        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-        if (reduceMotion || !gsap) {
-            this.revealBoardTile(tileId);
-            return Promise.resolve();
-        }
-
         this.cancelActiveTileTravel();
+        const skip = () => {
+            this.revealBoardTile(tileId);
+            return Promise.resolve();
+        };
+        const targetEl = this.getBoardTileElement(tileId);
+        const targetRect = targetEl?.getBoundingClientRect();
+        const isOnscreen = (rect) => rect &&
+            [rect.left, rect.top, rect.width, rect.height].every(Number.isFinite) &&
+            rect.width > 0 && rect.height > 0 &&
+            rect.left + rect.width / 2 >= 0 && rect.left + rect.width / 2 <= window.innerWidth &&
+            rect.top + rect.height / 2 >= 0 && rect.top + rect.height / 2 <= window.innerHeight;
+        if (!gsap || document.hidden || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ||
+            !isOnscreen(sourceRect) || !isOnscreen(targetRect)) return skip();
+        const dx = targetRect.left + targetRect.width / 2 - sourceRect.left - sourceRect.width / 2;
+        const dy = targetRect.top + targetRect.height / 2 - sourceRect.top - sourceRect.height / 2;
+        const distance = Math.hypot(dx, dy);
+        if (distance < 4 || !document.body) return skip();
 
-        const travelLayer = document.getElementById('game-screen') || document.body;
-        const targetRect = targetEl.getBoundingClientRect();
-        const clone = this.createTravelClone(sourceNode || targetEl);
-        const isFinalMoveTile = String(this.app?._lastFinalMoveTileId || '') === String(tileId || '')
-            && Boolean(this.app?._lastFinalMoveVisualSource);
-        const sourceCenterX = sourceRect.left + sourceRect.width / 2;
-        const sourceCenterY = sourceRect.top + sourceRect.height / 2;
-        const targetCenterX = targetRect.left + targetRect.width / 2;
-        const targetCenterY = targetRect.top + targetRect.height / 2;
-        const endX = targetCenterX - sourceCenterX;
-        const endY = targetCenterY - sourceCenterY;
-        const distance = Math.hypot(endX, endY);
-        const lift = Math.min(18, Math.max(6, distance * 0.035));
-        const travelTilt = Math.max(-3, Math.min(3, -endX / 140));
-        const targetRotation = targetEl.classList.contains('horizontal') && clone.classList.contains('vertical') ? 90 : 0;
-        const duration = Math.min(0.42, Math.max(0.3, distance / 1050));
+        // Use the placed face and tile-sized target, not a seat-wide source rack.
+        const realSource = sourceNode?.classList?.contains('tile');
+        const sourceOrientation = realSource ? sourceNode.dataset.orientation : '';
+        const targetOrientation = targetEl.dataset.orientation;
+        const swapAxes = Boolean(sourceOrientation && targetOrientation && sourceOrientation !== targetOrientation);
+        const turn = swapAxes ? (targetOrientation === 'horizontal' ? 90 : -90) : 0;
+        const scaleX = realSource ? (swapAxes ? sourceRect.height : sourceRect.width) / targetRect.width : 1;
+        const scaleY = realSource ? (swapAxes ? sourceRect.width : sourceRect.height) / targetRect.height : 1;
+        const clone = this.createTravelClone(targetEl);
+        clone.classList.remove('board-tile');
+        clone.removeAttribute('data-tile-id');
+        clone.setAttribute('aria-hidden', 'true');
+        clone.dataset.tileToss = '';
+        Object.assign(clone.style, {
+            position: 'fixed', left: `${targetRect.left}px`, top: `${targetRect.top}px`,
+            width: `${targetRect.width}px`, height: `${targetRect.height}px`, boxSizing: 'border-box',
+            margin: '0', zIndex: '220', pointerEvents: 'none', transformOrigin: 'center',
+            visibility: 'visible', opacity: '1',
+            transition: 'none', willChange: 'transform'
+        });
 
-        clone.style.cssText = [
-            'position:fixed',
-            `left:${sourceRect.left}px`,
-            `top:${sourceRect.top}px`,
-            'margin:0',
-            `width:${sourceRect.width}px`,
-            `height:${sourceRect.height}px`,
-            'z-index:220',
-            'pointer-events:none',
-            'transform-origin:center center',
-            'will-change:transform',
-            'opacity:1'
-        ].join(';');
-        gsap.set(clone, { x: 0, y: 0, scale: 1, rotation: 0, force3D: true });
-        travelLayer.appendChild(clone);
-
-        if (!isFinalMoveTile) {
-            targetEl.style.visibility = 'hidden';
-        }
-
+        const state = { progress: 0 };
+        const lift = Math.min(26, Math.max(8, distance * .085));
+        const wobble = Math.min(8, Math.max(3, distance / 55)) * (dx < 0 ? -1 : 1);
+        const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+        const duration = mobile ? Math.min(.30, Math.max(.20, distance / 1450))
+            : Math.min(.36, Math.max(.24, distance / 1150));
+        const renderFrame = () => {
+            if (state.progress >= 1) { clone.style.transform = 'none'; return; }
+            const t = Math.min(1, state.progress / .85);
+            const move = 1 - (1 - t) ** 2;
+            const arc = Math.sin(Math.PI * move);
+            const settle = state.progress > .85 ? Math.sin(Math.PI * (state.progress - .85) / .15) : 0;
+            const x = dx * (move - 1);
+            const y = dy * (move - 1) - lift * arc;
+            const rotation = turn * (1 - move) + wobble * Math.sin(2 * Math.PI * move);
+            const sx = 1 + (scaleX - 1) * (1 - move) + .022 * settle;
+            const sy = 1 + (scaleY - 1) * (1 - move) - .027 * settle;
+            clone.style.transform = `translate3d(${x}px,${y}px,0) rotate(${rotation}deg) scale(${sx},${sy})`;
+        };
+        renderFrame();
+        document.body.appendChild(clone);
+        targetEl.style.visibility = 'hidden';
         return new Promise((resolve) => {
-            const timeline = gsap.timeline({
-                onComplete: () => {
-                    if (!isFinalMoveTile) {
-                        this.revealBoardTile(tileId);
-                    }
-                    clone.remove();
-                    this._activeTileTravel = null;
-                    resolve();
-                },
-                onInterrupt: () => {
-                    if (!isFinalMoveTile) {
-                        this.revealBoardTile(tileId);
-                    }
-                    clone.remove();
-                    this._activeTileTravel = null;
-                    resolve();
-                }
-            });
-
-            this._activeTileTravel = { timeline, clone, tileId };
-
-            timeline
-                .to(clone, {
-                    x: endX * 0.62,
-                    y: endY * 0.62 - lift,
-                    scale: 1.006,
-                    rotation: travelTilt + targetRotation * 0.45,
-                    duration: duration * 0.58,
-                    ease: 'sine.out'
-                })
-                .to(clone, {
-                    x: endX,
-                    y: endY,
-                    scale: 1,
-                    rotation: targetRotation,
-                    duration: duration * 0.42,
-                    ease: 'power1.out'
+            const run = { tween: null, finish: null, tileId };
+            const abortMotion = () => { run.tween?.kill(); run.finish(); };
+            const onVisibility = () => { if (document.hidden) abortMotion(); };
+            run.finish = () => {
+                if (this._activeTileTravel !== run) return;
+                this._activeTileTravel = null;
+                window.removeEventListener('resize', abortMotion);
+                window.removeEventListener('scroll', abortMotion, true);
+                document.removeEventListener('visibilitychange', onVisibility);
+                this.revealBoardTile(tileId);
+                clone.remove();
+                resolve();
+            };
+            this._activeTileTravel = run;
+            window.addEventListener('resize', abortMotion, { passive: true });
+            window.addEventListener('scroll', abortMotion, { passive: true, capture: true });
+            document.addEventListener('visibilitychange', onVisibility);
+            try {
+                run.tween = gsap.to(state, {
+                    progress: 1, duration, ease: 'none', onUpdate: renderFrame,
+                    onComplete: run.finish, onInterrupt: run.finish
                 });
+            } catch {
+                run.finish();
+            }
         });
     }
 
     cancelActiveTileTravel() {
-        if (!this._activeTileTravel) return;
-        const { timeline, clone, tileId } = this._activeTileTravel;
-        this._activeTileTravel = null;
-        if (timeline) {
-            timeline.kill();
-        }
-        if (clone?.remove) {
-            clone.remove();
-        }
-        if (tileId) {
-            this.revealBoardTile(tileId);
-        }
+        this._konvaBoardRenderer?.cancelTileFlights?.();
+        const run = this._activeTileTravel;
+        if (!run) return;
+        run.tween?.kill();
+        run.finish();
     }
 
     revealBoardTile(tileId) {
