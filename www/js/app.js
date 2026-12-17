@@ -363,6 +363,7 @@ class DominoGame {
         this.onlineRoundBankAmount = 0;
         this.soloEconomyMode = 'free';
         this.soloStakeKey = 'free';
+        this.offlinePractice = false;
         this.hands=[]; this.boneyard=[]; this.scores=[]; this.roundWins=[];
         this.playerNames=[]; this.currentPlayer=0; this.matchRound=1; this.deal=1;
         this.selectedTileIndex=-1; this.validMoves=[]; this.gameActive=false;
@@ -972,6 +973,11 @@ class DominoGame {
         this.setLanguage(this.currentLang);
         this.syncStartModeUI();
 
+        const quickPracticeBtn = document.getElementById('quick-practice-btn');
+        if (quickPracticeBtn) {
+            quickPracticeBtn.disabled = false;
+            quickPracticeBtn.addEventListener('click', () => void this.startQuickPractice(quickPracticeBtn));
+        }
         const openSoloBtn = document.getElementById('open-solo-modal-btn');
         const openOnlineGroupBtn = document.getElementById('open-online-group-btn');
         const openOnlineBtn = document.getElementById('open-online-modal-btn');
@@ -1179,7 +1185,7 @@ class DominoGame {
             this.syncSoloOptions();
             this.syncMultiplayerOptions();
             this.myHand = null;
-            await this.startNewGame();
+            await this.startNewGame({ offlinePractice: false });
         });
 
         document.querySelectorAll('#online-player-count-group .btn-option').forEach(b => {
@@ -7871,7 +7877,7 @@ class DominoGame {
             this.renderDailyBonusCard('syncStartAuthGate:guest');
         }
         if (!isAuthed) {
-            this.showStartModal(null);
+            if (!this.offlinePractice) this.showStartModal(null);
             this.closeAccountModal();
             this.closeCoinShopModal();
             this.closeCosmeticsShopModal();
@@ -10324,7 +10330,7 @@ class DominoGame {
     }
 
     async syncLocalPresence(force = false) {
-        if (this.network.isMultiplayer) return;
+        if (this.offlinePractice || this.network.isMultiplayer) return;
         const localSessionId = this.getActivePresenceSessionId()
             || this.account?.getOrCreateLocalGameSessionId?.()
             || this.accountProfile?.sessionId
@@ -10365,7 +10371,7 @@ class DominoGame {
     async clearLocalPresence() {
         this.localPresenceLastSentAt = 0;
         this.localPresenceClearQueued = false;
-        if (this.network.isMultiplayer) return;
+        if (this.offlinePractice || this.network.isMultiplayer) return;
         const localSessionId = this.getActivePresenceSessionId()
             || this.account?.getOrCreateLocalGameSessionId?.()
             || this.accountProfile?.sessionId
@@ -13482,6 +13488,7 @@ class DominoGame {
 
         return {
             kind: isOnline ? 'online' : 'solo',
+            offlinePractice: !isOnline && this.offlinePractice,
             sessionId: isOnline ? (this.network.room?.sessionId || '') : (this.currentMatchSessionId || ''),
             roomId: isOnline ? (this.network.room?.roomId || this.network.room?.id || '') : null,
             roomCode: isOnline ? (this.currentRoomState?.roomCode || document.getElementById('room-code-display')?.textContent?.trim() || null) : null,
@@ -13697,7 +13704,7 @@ class DominoGame {
                 this.clearGameResumeSnapshot();
                 this.refreshResumeBanner(null);
                 this.resumeLastError = String(error?.message || error || 'resume-failed');
-                this.renderer.showMessage(this.t('session-restore-failed'), 2200);
+                this.renderer.showMessage(this.t('domino-reconnect-failed'), 2200);
                 return false;
             }
         }
@@ -13708,6 +13715,7 @@ class DominoGame {
     restoreSoloSnapshot(snapshot) {
         try {
             this.network.leaveRoom?.();
+            this.offlinePractice = snapshot.offlinePractice === true;
             this.currentMatchSessionId = snapshot.sessionId || this.createResumeId('solo');
             this.currentMatchStartedAt = snapshot.createdAt || new Date().toISOString();
             this.activeMatchEconomyMode = 'free';
@@ -15722,14 +15730,7 @@ class DominoGame {
 
     notifyMultiplayerActionBlocked(reason = 'connection') {
         if (reason === 'connection') {
-            const lang = this.currentLang || 'az';
-            let msg = "Connection lost, reconnecting...";
-            if (lang === 'az') {
-                msg = "Bağlantı gözlənilir...";
-            } else if (lang === 'ru') {
-                msg = "Ожидание соединения...";
-            }
-            this.renderer?.showMessage?.(msg, 1800);
+            this.renderer?.showMessage?.(this.t('domino-reconnect-wait'), 1800);
         } else {
             const message = reason === 'bot_takeover_active'
                 ? (this.t('bot-takeover-active') || 'Bot is playing for you right now.')
@@ -15867,7 +15868,7 @@ class DominoGame {
         if (payload.reconnecting) {
             this.lastAccidentalDisconnectAt = Date.now();
             this.voice?.stopSpeaking?.();
-            this.renderer.showMessage(this.t('connection-lost'), 2200);
+            this.renderer.showMessage(this.t('domino-reconnect-wait'), 2200);
         }
     }
 
@@ -17283,6 +17284,7 @@ class DominoGame {
 
         this.clearGameResumeSnapshot();
         void this.clearLocalPresence();
+        this.offlinePractice = false;
         if (this.network.isMultiplayer && this.network.room) {
             this.network.leaveRoom({ explicit: true, reason: 'menu' });
             this.myHand = null;
@@ -17308,7 +17310,33 @@ class DominoGame {
         this.resetMultiplayerPanels(false);
     }
 
-    async startNewGame() {
+    async startQuickPractice(button) {
+        if (button.disabled) return;
+        const saved = this.account?.getStoredGameResumeState?.();
+        if (this.network.isMultiplayer || this.network.getStoredReconnectionToken?.() || saved?.sessionId) {
+            const note = document.getElementById('quick-practice-note');
+            if (note) note.textContent = this.t('domino-practice-save-first');
+            this.refreshResumeBanner(saved || null);
+            return;
+        }
+        const note = document.getElementById('quick-practice-note');
+        if (note) note.textContent = this.t('domino-practice-note');
+        button.disabled = true;
+        try {
+            this.playerCount = 2;
+            this.difficulty = 'easy';
+            this.playerName = this.t('domino-practice-player');
+            this.isTeamMode = false;
+            this.setOnlineSubmenuOpen(false);
+            this.showStartModal(null);
+            await this.startNewGame({ offlinePractice: true });
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async startNewGame({ offlinePractice = this.offlinePractice } = {}) {
+        this.offlinePractice = Boolean(offlinePractice) && !this.network.isMultiplayer;
         debugLog('[startNewGame] Starting...', 'isMultiplayer:', this.network.isMultiplayer);
         this.clearPendingOnlineAction({ rollback: false });
         this.clearNextDealAdvanceTimeout();
@@ -17362,7 +17390,6 @@ class DominoGame {
         const dlossInput = parseInt(document.getElementById('dloss-setting').value, 10);
         this.dlossThreshold = isNaN(dlossInput) ? 255 : dlossInput;
 
-        await this.loadAccountProfile();
         const stakePreparation = await this.prepareSoloEconomyStake();
         if (!stakePreparation?.ok) {
             document.getElementById('game-screen').classList.remove('active');
@@ -17389,11 +17416,13 @@ class DominoGame {
     }
 
     async prepareSoloEconomyStake() {
-        await this.loadAccountProfile();
-        const token = this.account?.getRoomAuthToken?.();
-        if (!token) {
-            await this.requireRegisteredAccount('account-registration-required');
-            return { ok: false, reason: 'auth_required' };
+        if (!this.offlinePractice) {
+            await this.loadAccountProfile();
+            const token = this.account?.getRoomAuthToken?.();
+            if (!token) {
+                await this.requireRegisteredAccount('account-registration-required');
+                return { ok: false, reason: 'auth_required' };
+            }
         }
 
         this.soloStakeKey = 'free';
@@ -20384,7 +20413,7 @@ class DominoGame {
     }
 
     async recordLocalMatchResult(winnerIndex) {
-        if (this.network.isMultiplayer) return;
+        if (this.offlinePractice || this.network.isMultiplayer) return;
         const platformToken = this.account?.getRoomAuthToken?.();
         if (!platformToken) return;
         const isTeamMode = this.resolveRoomModeState(this.currentRoomState, null).isTeamMode;
@@ -20416,6 +20445,7 @@ class DominoGame {
 let game = null;
 game = new DominoGame();
 window.game = game;
+window.dispatchEvent(new Event('domino-play-ready'));
 window.__dominoSocialRealtimeStatus = () => window.game?.getSocialRealtimeStatus?.() || null;
 window.__dominoClearAppCacheAndReload = async () => {
     try {

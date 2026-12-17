@@ -1010,7 +1010,6 @@ export class KonvaBoardRenderer {
         const nextKeys = new Set();
         const buttonSize = window.matchMedia?.('(max-width: 390px)')?.matches ? 36 : 38;
         const buttonThickness = Math.max(16, Math.round(buttonSize / 2));
-        const tapEvent = window.PointerEvent ? 'pointerup' : 'click';
         const rootRect = this.rootEl?.getBoundingClientRect?.() || { left: 0, top: 0 };
         const safeLeft = Number(rootRect.left || 0);
         const safeTop = Number(rootRect.top || 0);
@@ -1069,15 +1068,17 @@ export class KonvaBoardRenderer {
                                 : '999px';
                 button.style.pointerEvents = 'auto';
                 button.style.cursor = 'pointer';
-                button.style.background = 'radial-gradient(circle at center, rgba(255,235,120,0.98) 0%, rgba(255,214,78,0.78) 30%, rgba(255,181,0,0.34) 62%, rgba(255,181,0,0) 100%)';
-                button.style.boxShadow = '0 0 0 1px rgba(255,244,214,0.5), 0 0 24px rgba(255,218,94,0.9), 0 0 44px rgba(255,171,0,0.6)';
-                button.style.filter = 'saturate(1.2) brightness(1.1)';
+                button.style.background = '#20374C';
+                button.style.border = '2px solid #80E0C3';
+                button.style.color = '#FFF1D7';
+                button.style.lineHeight = '1';
+                button.textContent = ({ left: '‹', right: '›', top: '↑', bottom: '↓' })[side] || '+';
                 button.style.opacity = '1';
                 button.style.zIndex = '5';
                 const ariaLabel = this.app?.format?.('arrow-place-to', { value: openEnd.value }) || `Play to ${openEnd.value}`;
                 button.setAttribute('aria-label', ariaLabel);
                 button.title = ariaLabel;
-                button.addEventListener(tapEvent, (event) => {
+                button.addEventListener('click', (event) => {
                     event.preventDefault();
                     event.stopPropagation();
                     this.clearPlayableOpenEndHighlights();

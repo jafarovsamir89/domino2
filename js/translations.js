@@ -2039,3 +2039,36 @@ export const translations = {
         ,"stage-kicker-counting": "Подсчёт"
     }
 };
+
+// Shared launch/table vocabulary for the app and its packaged web mirror.
+const bakiMasasiCopy = [
+    ['home-practice', 'Botla oyna', 'Play a bot', 'Играть с ботом'],
+    ['home-online', 'Onlayn oyna', 'Play online', 'Играть онлайн'],
+    ['home-friends', 'Dostlarla oyna', 'Play with friends', 'Играть с друзьями'],
+    ['guest-continue', 'Qonaq kimi davam et', 'Continue as guest', 'Продолжить как гость'],
+    ['practice-note', 'Qeydiyyatsız · İnternetsiz · 2 oyunçu', 'No account · Offline · 2 players', 'Без аккаунта · Офлайн · 2 игрока'],
+    ['practice-save-first', 'Əvvəlcə saxlanmış oyuna qayıdın', 'Resume the saved game first', 'Сначала вернитесь к сохранённой партии'],
+    ['practice-player', 'Oyunçu', 'Player', 'Игрок'],
+    ['club-online', 'Onlayn klub', 'Online club', 'Онлайн-клуб'],
+    ['club-empty', 'Hazırda açıq masa yoxdur', 'No open tables right now', 'Сейчас нет открытых столов'],
+    ['club-no-results', 'Filtrlərə uyğun masa yoxdur', 'No tables match your filters', 'Нет столов по выбранным фильтрам'],
+    ['club-load-failed', 'Masaları yükləyə bilmədik', 'Could not load tables', 'Не удалось загрузить столы'],
+    ['invite-share', 'Dəvət linkini paylaş', 'Share invite link', 'Поделиться ссылкой'],
+    ['invite-enter-code', 'Otaq kodunu daxil et', 'Enter room code', 'Введите код комнаты'],
+    ['bot-badge', 'Bot', 'Bot', 'Бот'],
+    ['score-this-move', 'Bu gediş: +{points} xal', 'This move: +{points} points', 'За этот ход: +{points} очков'],
+    ['score-open-ends', 'Açıq ucların cəmi: {total}', 'Open ends add up to {total}', 'Сумма открытых концов: {total}'],
+    ['tile-values', 'Daş {first}–{second}', 'Tile {first}–{second}', 'Кость {first}–{second}'],
+    ['reconnect-title', 'Bağlantı kəsildi', 'Connection lost', 'Связь потеряна'],
+    ['reconnect-wait', 'Yenidən qoşuluruq…', 'Reconnecting…', 'Подключаемся снова…'],
+    ['reconnect-retry', 'Yenidən cəhd et', 'Try again', 'Попробовать снова'],
+    ['reconnect-success', 'Masaya qayıtdınız', 'You are back at the table', 'Вы снова за столом'],
+    ['reconnect-failed', 'Masaya qayıtmaq alınmadı', 'Could not return to the table', 'Не удалось вернуться за стол'],
+    ['rematch', 'Təkrar oyun', 'Rematch', 'Реванш'],
+    ['back-to-lobby', 'Lobbiyə qayıt', 'Back to lobby', 'Вернуться в лобби']
+];
+for (const [key, az, en, ru] of bakiMasasiCopy) {
+    translations.az[`domino-${key}`] = az;
+    translations.en[`domino-${key}`] = en;
+    translations.ru[`domino-${key}`] = ru;
+}

@@ -1,0 +1,208 @@
+/* Bakı table theme. Keep layout/board geometry owned by the existing renderer. */
+#start-screen {
+    --baku-ink: #FFF1D7;
+    --baku-muted: #B4C7D5;
+    --baku-line: #506E82;
+    --baku-panel: #192936;
+    --baku-felt: #20374C;
+    --baku-action: #80E0C3;
+    --mode-accent: #FFC57A;
+    --mode-accent2: #80E0C3;
+    --mode-hero-bg: linear-gradient(142deg, #2C4760, #152638 65%);
+    --mode-title-gradient: linear-gradient(180deg, #fff8e2, #FFC57A);
+    background: radial-gradient(ellipse at 50% 0%, #29475F, #101A26 65%);
+    color: var(--baku-ink);
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: max(72px, calc(env(safe-area-inset-top) + 56px)) clamp(12px, 5vw, 28px) max(18px, env(safe-area-inset-bottom));
+}
+
+#start-screen .start-shell {
+    width: min(100%, 560px);
+    flex-shrink: 0;
+    gap: 12px;
+    margin: auto 0;
+}
+#start-screen .start-hero {
+    isolation: isolate;
+    border: 1px solid var(--baku-line);
+    border-radius: 24px;
+    padding: clamp(16px, 4.5vw, 32px) clamp(12px, 4vw, 30px);
+    min-height: clamp(114px, 23vh, 178px);
+    background: linear-gradient(145deg, #365571, #192936 72%);
+    box-shadow: 0 14px 32px #05141566, inset 0 0 0 5px #3F61826e;
+}
+#start-screen .start-hero::before {
+    position: absolute;
+    inset: 8px;
+    z-index: -1;
+    border-radius: 16px;
+    border: 1px solid #ddc7974a;
+    background:
+      linear-gradient(45deg, transparent 48%, #c7aa6e55 49% 51%, transparent 52%) top left / 20px 20px no-repeat,
+      linear-gradient(-45deg, transparent 48%, #c7aa6e55 49% 51%, transparent 52%) top right / 20px 20px no-repeat,
+      linear-gradient(-45deg, transparent 48%, #c7aa6e55 49% 51%, transparent 52%) bottom left / 20px 20px no-repeat,
+      linear-gradient(45deg, transparent 48%, #c7aa6e55 49% 51%, transparent 52%) bottom right / 20px 20px no-repeat;
+    content: "";
+    pointer-events: none;
+}
+#start-screen .start-hero-stage { box-shadow: none; }
+#start-screen .game-title {
+    background: none;
+    color: var(--baku-ink);
+    font-size: clamp(1.5rem, 7.6vw, 2.65rem);
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+}
+#start-screen .domino-logo .tile {
+    border: 1px solid #f6e8c8;
+    border-radius: 7px;
+    background: #f0e5c6;
+    box-shadow: 0 3px 0 #b8a677;
+}
+#start-screen .domino-logo .pip { background: #183334; }
+#start-screen .start-mode-switch-row {
+    opacity: 1;
+    pointer-events: auto;
+}
+#start-screen .mode-switcher {
+    min-width: min(100%, 208px);
+    background: #142536;
+    border: 1px solid var(--baku-line);
+    box-shadow: none;
+}
+#start-screen .mode-switcher-segment {
+    min-height: 48px;
+    color: var(--baku-muted);
+}
+#start-screen .mode-switcher-segment[aria-pressed="true"] {
+    background: #305772;
+    color: var(--baku-ink);
+}
+#start-screen.auth-required #start-mode-hero,
+#start-screen.auth-checking #start-mode-hero {
+    display: grid;
+}
+#start-screen.auth-required .start-mode-switch-row,
+#start-screen.auth-checking .start-mode-switch-row {
+    display: flex;
+}
+#start-screen.auth-checking .start-profile-group,
+#start-screen.auth-checking .start-shops-group,
+#start-screen.auth-checking .auth-checking-loader {
+    display: none;
+}
+#start-screen.auth-checking .start-topbar { justify-content: flex-end; }
+
+.baku-quick-play { display: grid; gap: 7px; min-width: 0; }
+#start-screen .baku-practice-btn {
+    display: grid;
+    grid-template-columns: 32px 1fr 32px;
+    align-items: center;
+    width: 100%;
+    min-height: 57px;
+    padding: 8px 15px;
+    border: 1px solid #CDF5E9;
+    border-radius: 16px;
+    background: var(--baku-action);
+    color: #18232E;
+    box-shadow: 0 4px 0 #346358, 0 10px 24px #061b1dbb;
+    font-size: clamp(1rem, 4.2vw, 1.15rem);
+    font-weight: 800;
+    line-height: 1.2;
+}
+#start-screen .baku-practice-btn:hover:not(:disabled) { background: #A7EED8; }
+#start-screen .baku-practice-btn:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 #346358;
+}
+.baku-play-icon, .baku-play-arrow { font-size: 1.1em; }
+.baku-quick-play p {
+    min-height: 1.35em;
+    margin: 2px 0 0;
+    color: var(--baku-muted);
+    font-size: 0.86rem;
+    line-height: 1.35;
+    text-align: center;
+}
+#start-screen .start-lang-select,
+#start-screen .start-topbar .btn,
+#start-screen .start-topbar .icon-btn,
+#start-screen .start-actions .btn,
+#start-screen .auth-provider-btn { min-height: 48px; }
+
+#start-screen .start-top-shop-btn,
+#start-screen .start-actions .btn,
+#start-screen .auth-landing-card,
+#start-screen .daily-bonus-card {
+    background: var(--baku-panel);
+    border-color: var(--baku-line);
+    color: var(--baku-ink);
+    box-shadow: none;
+    backdrop-filter: none;
+}
+#start-screen .start-top-shop-btn .start-top-shop-label {
+    color: var(--baku-muted);
+}
+#start-screen .start-actions .btn:hover:not(:disabled),
+#start-screen .start-top-shop-btn:hover:not(:disabled) { background: #2C4760; }
+#start-screen .auth-landing-card { padding: clamp(12px, 4vw, 20px); }
+#start-screen .start-screen-copyright {
+    position: static;
+    width: min(100%, 560px);
+    margin: 14px 0 0;
+    color: var(--baku-muted);
+    text-align: center;
+}
+
+#game-screen {
+    /* Preserve the selected table skin at the border, not behind the pips. */
+    background-image: radial-gradient(ellipse at center, #20374C 0%, #20374Cf7 55%, #152638e8 86%, #101A26d9 100%), var(--table-skin-image), linear-gradient(#2C4760, #142536);
+}
+#game-screen .game-header {
+    background: #142536e8;
+    backdrop-filter: none;
+    color: #FFF1D7;
+}
+#game-screen .score-name,
+#game-screen .score-name-button { color: #D6E3EC; }
+#game-screen .score-value {
+    color: #FFC57A;
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+}
+#game-screen .score-item.current-player {
+    background: #305772;
+    box-shadow: inset 0 -2px #80E0C3;
+}
+#game-screen .score-item.current-player .score-name { color: #FFF1D7; }
+#game-screen .hand-container.active-turn {
+    animation: none;
+    box-shadow: inset 0 2px #80E0C3;
+    background: #20374Ccf;
+}
+#game-screen #menu-btn,
+#game-screen .action-bar > .btn { min-height: 48px; }
+#game-screen #menu-btn { min-width: 48px; }
+#game-screen .action-bar > .btn:disabled { opacity: .54; }
+#start-screen :is(button, select):focus-visible,
+#game-screen :is(button, [role="button"]):focus-visible {
+    outline: 2px solid #fff0c6;
+    outline-offset: 2px;
+}
+#start-screen .mode-switcher-segment:focus-visible { outline-offset: -3px; }
+
+@media (max-width: 370px) {
+    #start-screen .start-shell { gap: 9px; }
+    #start-screen .auth-landing-card .account-legal-copy { line-height: 1.35; }
+    #game-screen .game-header { padding-inline: 5px; gap: 4px; }
+    #game-screen .scores-bar { gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #start-screen, #start-screen .start-hero, #start-screen .start-hero-face,
+    #start-screen .baku-practice-btn, #game-screen .score-item {
+        transition: none;
+        animation: none;
+    }
+}

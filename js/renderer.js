@@ -989,10 +989,12 @@ export class Renderer {
         for (const ei of matchingEnds) {
             const oe = board.openEnds[ei];
             const btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'arrow-btn';
             btn.textContent = arrowSymbols[oe.side] || '?';
             btn.classList.add(`arrow-${oe.side || 'bottom'}`);
             btn.title = this.app.format('arrow-place-to', { value: oe.value });
+            btn.setAttribute('aria-label', btn.title);
             const rawPoint = this.getBoardOpenEndChoicePoint(oe, { buttonSize });
             const point = rawPoint ? this.adjustArrowPointForCollision(rawPoint, buttonSize, tileRects, oe.side) : null;
             if (!point) continue;
@@ -1002,7 +1004,7 @@ export class Renderer {
             if (!Number.isFinite(ax) || !Number.isFinite(ay)) continue;
             btn.style.cssText += `position:absolute;left:${ax}px;top:${ay}px;width:${buttonSize}px;height:${buttonSize}px;transform:translate(-50%,-50%);`;
 
-            btn.addEventListener(tapEvent, (e) => {
+            btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.removeArrows();
                 onChoose(ei);
@@ -1043,6 +1045,22 @@ export class Renderer {
             if (validMoves.some(m => m.tileIndex === i)) {
                 el.classList.add('playable');
                 el.dataset.handIndex = i;
+                const locked = Boolean(this.app?.isInputBlockedByStage?.());
+                el.setAttribute('role', 'button');
+                el.setAttribute('aria-label', this.app.format('domino-tile-values', { first: t.a, second: t.b }));
+                el.setAttribute('aria-pressed', String(i === sel));
+                if (locked) el.setAttribute('aria-disabled', 'true');
+                el.tabIndex = locked ? -1 : 0;
+                el.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    event.preventDefault();
+                    if (!event.repeat && !locked) this.app?.onHandTileClick?.(i);
+                });
+                if (window.PointerEvent) {
+                    el.addEventListener('click', (event) => {
+                        if (event.detail === 0 && !locked) this.app?.onHandTileClick?.(i);
+                    });
+                }
             }
             if (i === sel) el.classList.add('selected');
             this.handEl.appendChild(el);

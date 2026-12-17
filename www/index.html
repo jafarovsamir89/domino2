@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css?v=round-stage-68-gift-center-fix">
+    <link rel="stylesheet" href="css/baku.css?v=1">
     <link rel="icon" href="assets/icon.png">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f1923">
@@ -38,7 +39,7 @@
         <div class="splash-loader"></div>
         <div class="splash-copyright">© Domino Telefon Simplesoft 2026</div>
     </div>
-    <script src="js/splash.js"></script>
+    <script src="js/splash.js?v=baku-1"></script>
     <script src="js/endpoints.js"></script>
     <div id="start-screen" class="screen active auth-checking">
         <div class="start-topbar">
@@ -131,29 +132,21 @@
             </section>
 
             <div class="start-mode-switch-row" aria-label="Game mode selection">
-                <div class="mode-switcher" role="tablist" aria-label="Game mode">
-                    <button type="button" class="mode-switcher-segment" data-mode-toggle="telefon" data-i18n="mode-switch-telefon">Telefon</button>
-                    <button type="button" class="mode-switcher-segment" data-mode-toggle="classic101" data-i18n="mode-switch-101">101</button>
+                <div class="mode-switcher" role="group" aria-label="Game mode">
+                    <button type="button" class="mode-switcher-segment" data-mode-toggle="telefon" data-testid="guest-mode-telefon" data-i18n="mode-switch-telefon">Telefon</button>
+                    <button type="button" class="mode-switcher-segment" data-mode-toggle="classic101" data-testid="guest-mode-101" data-i18n="mode-switch-101">101</button>
                 </div>
             </div>
 
-            <section id="daily-bonus-card" class="daily-bonus-card is-hidden">
-                <div class="daily-bonus-header">
-                    <div class="daily-bonus-copy">
-                        <div class="daily-bonus-title" data-i18n="daily-bonus-title">Gündəlik Bonus</div>
-                        <div class="daily-bonus-meta" id="daily-bonus-meta"></div>
-                    </div>
-                    <div class="daily-bonus-reward">
-                        <strong id="daily-bonus-amount"></strong>
-                    </div>
-                </div>
-                <div class="daily-bonus-body">
-                    <div class="daily-bonus-actions">
-                        <button id="daily-bonus-claim-btn" class="btn btn-primary daily-bonus-action-btn" type="button"></button>
-                    </div>
-                </div>
-                <div class="daily-bonus-streak-row" id="daily-bonus-streak-row"></div>
-            </section>
+            <div class="baku-quick-play">
+                <button id="quick-practice-btn" class="btn baku-practice-btn" type="button"
+                    aria-describedby="quick-practice-note" data-testid="guest-play" disabled>
+                    <span class="baku-play-icon" aria-hidden="true">&#9654;</span>
+                    <span data-i18n="domino-home-practice">Botla oyna</span>
+                    <span class="baku-play-arrow" aria-hidden="true">&#8594;</span>
+                </button>
+                <p id="quick-practice-note" role="status" data-i18n="domino-practice-note">Qeydiyyatsız · İnternetsiz · 2 oyunçu</p>
+            </div>
 
             <section class="auth-landing-card" id="auth-landing-card">
                 <div class="auth-landing-head">
@@ -186,20 +179,38 @@
             <div class="start-actions">
                 <button class="btn btn-primary btn-large" id="open-solo-modal-btn" data-i18n="btn-solo">Solo play</button>
                 <div class="online-action-group">
-                    <button class="btn btn-action btn-large online-group-btn" id="open-online-group-btn" data-i18n="btn-online-group" aria-expanded="false" aria-controls="online-submenu">Onlayn</button>
+                    <button class="btn btn-action btn-large online-group-btn" id="open-online-group-btn" data-i18n="domino-home-online" aria-expanded="false" aria-controls="online-submenu">Onlayn</button>
                     <div class="online-submenu" id="online-submenu" aria-hidden="true" inert>
-                        <button class="btn btn-action btn-large" id="open-online-modal-btn" data-i18n="btn-closed-rooms">Bağlı otaqlar</button>
+                        <button class="btn btn-action btn-large" id="open-online-modal-btn" data-i18n="domino-home-friends">Bağlı otaqlar</button>
                         <button class="btn btn-action btn-large" id="open-rooms-btn" data-i18n="open-rooms-button">Açıq otaqlar</button>
                     </div>
                 </div>
                 <button class="btn btn-action btn-large" id="open-leaderboard-btn" data-i18n="leaderboard-title">Reytinq</button>
             </div>
+            <section id="daily-bonus-card" class="daily-bonus-card is-hidden">
+                <div class="daily-bonus-header">
+                    <div class="daily-bonus-copy">
+                        <div class="daily-bonus-title" data-i18n="daily-bonus-title">Gündəlik Bonus</div>
+                        <div class="daily-bonus-meta" id="daily-bonus-meta"></div>
+                    </div>
+                    <div class="daily-bonus-reward">
+                        <strong id="daily-bonus-amount"></strong>
+                    </div>
+                </div>
+                <div class="daily-bonus-body">
+                    <div class="daily-bonus-actions">
+                        <button id="daily-bonus-claim-btn" class="btn btn-primary daily-bonus-action-btn" type="button"></button>
+                    </div>
+                </div>
+                <div class="daily-bonus-streak-row" id="daily-bonus-streak-row"></div>
+            </section>
+
             <div class="auth-checking-loader" aria-hidden="true">
                 <span class="auth-checking-spinner"></span>
             </div>
         </div>
 
-        <div class="screen-copyright start-screen-copyright">Все права защищены © SimpleSoft - Domino ver 1.33</div>
+        <div class="screen-copyright start-screen-copyright">© SimpleSoft · Domino</div>
 
         <div id="solo-modal" class="modal-backdrop">
             <section class="modal-card">
@@ -713,7 +724,7 @@
             <h2 id="game-over-title"></h2>
             <div id="game-over-details"></div>
             <div class="game-over-actions">
-                <button class="btn btn-primary" id="new-game-btn" data-i18n="new-game-btn">Yeni oyun</button>
+                <button class="btn btn-primary" id="new-game-btn" data-i18n="domino-rematch">Yeni oyun</button>
                 <button class="btn btn-menu" id="game-over-quit-btn" data-i18n="game-over-quit">Çıxış</button>
             </div>
         </div>
@@ -729,10 +740,10 @@
     <script src="shared/domino-board-core.cjs" defer></script>
     <script src="shared/domino-rulesets.cjs" defer></script>
     <script src="js/network.js?v=round-stage-68-gift-center-fix" defer></script>
-    <script type="module" src="js/app.js?v=round-stage-70-economy-prices" defer></script>
+    <script type="module" src="js/app.js?v=baku-1" defer></script>
     <script>
         (() => {
-            const SW_VERSION = 'browser-production-trace-v70-economy-prices';
+            const SW_VERSION = 'browser-baku-offline-v1';
             const SW_RELOAD_FLAG = 'dominoSwReloadedForVersion';
             let pendingSwReload = false;
 

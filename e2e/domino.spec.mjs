@@ -1,7 +1,4 @@
-import fs from "node:fs";
 import { test, expect } from "@playwright/test";
-
-const KONVA_SCREENSHOT_DIR = "C:/Users/user/.codex/attachments/konva-parity";
 
 async function stubApi(page) {
   await page.route("**/api/**", async (route) => {
@@ -152,8 +149,8 @@ test.beforeEach(async ({ page }) => {
 test("start screen loads and stays within mobile viewport", async ({ page }) => {
   await page.goto("/index.html");
 
-  await expect(page.locator('script[src*="js/app.js?v=social-live-1"]')).toHaveCount(1);
-  await expect(page.locator('script[src*="js/network.js?v=social-live-1"]')).toHaveCount(1);
+  await expect(page.locator('script[src^="js/app.js?v="]')).toHaveCount(1);
+  await expect(page.locator('script[src^="js/network.js?v="]')).toHaveCount(1);
   await expect(page.locator("#start-screen")).toHaveClass(/active/);
   await expect(page.locator("#account-btn")).toHaveClass(/start-profile-btn/);
   await expect(page.locator("#account-btn")).toHaveClass(/icon-btn/);
@@ -1150,7 +1147,7 @@ test("Konva tile rects stay in viewport coordinates and source rect is excluded 
   expect(result.tileRect.centerY).toBeCloseTo(result.tileElRect.top + result.tileElRect.height / 2, 1);
   expect(result.adjusted.x).toBeCloseTo(result.raw.x, 1);
   expect(result.adjusted.y).toBeCloseTo(result.raw.y, 1);
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/arrow-source-rect-excluded.png` });
+  await page.screenshot({ path: test.info().outputPath("arrow-source-rect-excluded.png") });
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
@@ -1290,7 +1287,6 @@ test("Konva open-end hints sit lower and arrow buttons match the CSS size", asyn
   await setupSoloSmoke(page, { konvaEnabled: true });
   await page.goto("/index.html");
   await startSoloGame(page);
-  fs.mkdirSync(KONVA_SCREENSHOT_DIR, { recursive: true });
 
   const firstShot = await page.evaluate(() => {
     const game = window.game;
@@ -1339,7 +1335,7 @@ test("Konva open-end hints sit lower and arrow buttons match the CSS size", asyn
   expect(Math.abs(firstShot.avgX - firstShot.stageWidth / 2)).toBeLessThan(firstShot.stageWidth * 0.08);
   expect(firstShot.textY).toBeCloseTo(-9, 1);
   expect(firstShot.textHeight).toBe(18);
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/open-end-hints-centered-text.png` });
+  await page.screenshot({ path: test.info().outputPath("open-end-hints-centered-text.png") });
 
   const arrowSize = await page.evaluate(() => {
     const game = window.game;
@@ -1371,7 +1367,7 @@ test("Konva open-end hints sit lower and arrow buttons match the CSS size", asyn
   expect(arrowSize.clientWidth).toBeLessThan(arrowSize.buttonSize + 2);
   expect(arrowSize.clientHeight).toBeGreaterThan(arrowSize.buttonSize / 2 - 2);
   expect(arrowSize.clientHeight).toBeLessThan(arrowSize.buttonSize / 2 + 2);
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/arrow-top-perfect-center.png` });
+  await page.screenshot({ path: test.info().outputPath("arrow-top-perfect-center.png") });
 
   await page.evaluate(() => {
     const game = window.game;
@@ -1383,7 +1379,7 @@ test("Konva open-end hints sit lower and arrow buttons match the CSS size", asyn
     openEnd.growthDir = "bottom";
     renderer.showArrowChoices(board, [0], () => {}, () => {});
   });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/arrow-bottom-perfect-center.png` });
+  await page.screenshot({ path: test.info().outputPath("arrow-bottom-perfect-center.png") });
 
   await page.evaluate(() => {
     const game = window.game;
@@ -1401,7 +1397,7 @@ test("Konva open-end hints sit lower and arrow buttons match the CSS size", asyn
     }
     renderer.showArrowChoices(board, openEnds.map((_, index) => index), () => {}, () => {});
   });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/arrow-left-right-perfect-axis.png` });
+  await page.screenshot({ path: test.info().outputPath("arrow-left-right-perfect-axis.png") });
 
   await page.evaluate(() => {
     const game = window.game;
@@ -1443,7 +1439,7 @@ test("Konva open-end hints sit lower and arrow buttons match the CSS size", asyn
     const ends = stretch.openEnds.map((_, index) => index);
     renderer.showArrowChoices(stretch, ends, () => {}, () => {});
   });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/highlight-many-tiles-no-overlap.png` });
+  await page.screenshot({ path: test.info().outputPath("highlight-many-tiles-no-overlap.png") });
 
   const overlapCheck = await page.evaluate(() => {
     const btn = document.querySelector(".konva-open-end-highlight");
@@ -1488,7 +1484,6 @@ test("bank HUD stays visible across consecutive deals in the same round", async 
   await page.goto("/index.html");
   await startSoloGame(page);
 
-  fs.mkdirSync(KONVA_SCREENSHOT_DIR, { recursive: true });
 
   await page.evaluate(() => {
     const game = window.game;
@@ -1502,7 +1497,7 @@ test("bank HUD stays visible across consecutive deals in the same round", async 
     game.onlineStakeKey = "stake_200";
     game.renderer.renderInfo(1, 1, 0, 0, "stake_200");
   });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/stake-bank-after-deal-1.png` });
+  await page.screenshot({ path: test.info().outputPath("stake-bank-after-deal-1.png") });
 
   await page.evaluate(() => {
     const game = window.game;
@@ -1513,7 +1508,7 @@ test("bank HUD stays visible across consecutive deals in the same round", async 
     };
     game.renderer.renderInfo(1, 2, 0, 0, "stake_200");
   });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/stake-bank-after-deal-2.png` });
+  await page.screenshot({ path: test.info().outputPath("stake-bank-after-deal-2.png") });
 
   const bankVisible = await page.evaluate(() => {
     const el = document.querySelector("#stake-info");
@@ -1540,8 +1535,7 @@ test("Konva board parity keeps DOM palette, geometry, and overlays aligned", asy
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
 
-  fs.mkdirSync(KONVA_SCREENSHOT_DIR, { recursive: true });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/konva-board-1v1-empty.png` });
+  await page.screenshot({ path: test.info().outputPath("konva-board-1v1-empty.png") });
 
   const firstState = await page.evaluate(() => {
     const game = window.game;
@@ -1659,8 +1653,8 @@ test("Konva board parity keeps DOM palette, geometry, and overlays aligned", asy
   expect(anchorDistance.distance).toBeGreaterThanOrEqual(0);
   expect(anchorDistance.distance).toBeLessThan(Math.max(24, Math.max(anchorDistance.nodeRect.width, anchorDistance.nodeRect.height) * 0.45));
 
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/konva-board-1v1-first-move.png` });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/konva-animation-no-ghost.png` });
+  await page.screenshot({ path: test.info().outputPath("konva-board-1v1-first-move.png") });
+  await page.screenshot({ path: test.info().outputPath("konva-animation-no-ghost.png") });
 
   await page.evaluate(() => {
     const board = window.__konvaParityBoard;
@@ -1679,10 +1673,10 @@ test("Konva board parity keeps DOM palette, geometry, and overlays aligned", asy
     renderer.renderBoard(board);
   });
   await page.waitForTimeout(150);
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/konva-board-several-moves.png` });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/konva-no-double-blink.png` });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/konva-several-moves-smooth.png` });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/open-end-hints-centered-text.png` });
+  await page.screenshot({ path: test.info().outputPath("konva-board-several-moves.png") });
+  await page.screenshot({ path: test.info().outputPath("konva-no-double-blink.png") });
+  await page.screenshot({ path: test.info().outputPath("konva-several-moves-smooth.png") });
+  await page.screenshot({ path: test.info().outputPath("open-end-hints-centered-text.png") });
 
   await page.evaluate(() => {
     const board = window.__konvaParityBoard;
@@ -1716,10 +1710,10 @@ test("Konva board parity keeps DOM palette, geometry, and overlays aligned", asy
   });
   expect(arrowChoiceLayout).not.toBeNull();
   expect(arrowChoiceLayout.distance).toBeLessThan(120);
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/highlight-open-end-4-6.png` });
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/highlight-only-valid-ends.png` });
+  await page.screenshot({ path: test.info().outputPath("highlight-open-end-4-6.png") });
+  await page.screenshot({ path: test.info().outputPath("highlight-only-valid-ends.png") });
 
-  await page.screenshot({ path: `${KONVA_SCREENSHOT_DIR}/konva-board-1v1-opponent-label.png` });
+  await page.screenshot({ path: test.info().outputPath("konva-board-1v1-opponent-label.png") });
 
   await page.evaluate(() => {
     window.game?.renderer?.removeArrows?.();

@@ -61,6 +61,9 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.reconnectAttempt = 0;
         this.maxReconnectAttempts = 10;
         this.reconnectInProgress = false;
+        this.reconnectEpoch = 0;
+        this.reconnectFlight = null;
+        this.awaitingReconnectState = false;
         this.voiceConfig = null;
         this.voiceConfigPromise = null;
         this.actionCounter = 0;
@@ -68,7 +71,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         if (typeof window !== 'undefined') {
             window.addEventListener('online', () => {
                 if (this.room) {
-                    this.requestResumeControlIfNeeded('online');
+                    if (this.awaitingReconnectState) this.sendSyncRequest();
+                    else this.requestResumeControlIfNeeded('online');
                     return;
                 }
                 if (!this.room && !this.manualLeaveRequested) {
@@ -81,7 +85,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState !== 'visible' || this.manualLeaveRequested) return;
                 if (this.room) {
-                    this.requestResumeControlIfNeeded('visibilitychange');
+                    if (this.awaitingReconnectState) this.sendSyncRequest();
+                    else this.requestResumeControlIfNeeded('visibilitychange');
                     return;
                 }
                 const token = this.getStoredReconnectionToken();
@@ -230,6 +235,26 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.reconnectInProgress = false;
     }
 
+    cancelReconnect() {
+        // A pending transport open can resolve even after its retry timer is cleared.
+        this.reconnectEpoch += 1;
+        this.reconnectFlight = null;
+        this.awaitingReconnectState = false;
+        this.clearReconnectState();
+    }
+
+    assertReconnectCurrent(epoch, room = null) {
+        if (epoch === this.reconnectEpoch && !this.manualLeaveRequested) return;
+        if (room && room !== this.room) {
+            try {
+                void Promise.resolve(room.leave(false)).catch(() => {});
+            } catch {}
+        }
+        const error = new Error("Reconnect cancelled");
+        error.code = "RECONNECT_CANCELLED";
+        throw error;
+    }
+
     hostGame(onReady, onError, extraOptions = {}) {
         this.connect("create", onReady, onError, null, extraOptions);
     }
@@ -269,6 +294,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     activateRoom(room, { isHost = false, isGuest = false, notifyReconnect = false } = {}) {
         this.clearReconnectTimer();
         this.room = room;
+        this.awaitingReconnectState = notifyReconnect;
         this.isMultiplayer = true;
         this.isHost = isHost;
         this.isGuest = isGuest;
@@ -281,7 +307,9 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.setupListeners();
         void this.game?.voice?.prefetchIceConfig?.();
         setTimeout(() => {
-            this.game?.requestRealtimeSync?.('room-activated');
+            if (this.room === room && !this.manualLeaveRequested) {
+                this.game?.requestRealtimeSync?.('room-activated');
+            }
         }, 0);
         if (notifyReconnect) {
             this.game.onNetworkReconnected?.();
@@ -348,6 +376,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     }
 
     async connect(mode, onReady, onError, roomId = null, extraOptions = {}) {
+        this.cancelReconnect();
         const initialized = await this.initClient();
         if (!initialized) {
             if (onError) onError('Colyseus not loaded');
@@ -402,9 +431,14 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     }
 
     setupListeners() {
-        if (!this.room) return;
+        const activeRoom = this.room;
+        if (!activeRoom) return;
+        const onlyWhileActive = (handler) => (...args) => {
+            if (this.room === activeRoom && !this.manualLeaveRequested) handler(...args);
+        };
+        const onMessage = (type, handler) => activeRoom.onMessage(type, onlyWhileActive(handler));
 
-        this.room.onMessage("room_state", (roomState) => {
+        onMessage("room_state", (roomState) => {
             debugLog("[CLIENT_DEBUG] room_state received", {
                 roomId: roomState?.roomId,
                 roomCode: roomState?.roomCode,
@@ -431,46 +465,54 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         });
 
         // Listen for state changes (the schema)
-        this.room.onStateChange((state) => {
+        activeRoom.onStateChange(onlyWhileActive((state) => {
             if (this.game?.shouldProcessSchemaState?.(state) !== false) {
                 this.game.onNetworkStateUpdate(state);
             }
-        });
+        }));
 
         // Listen for discrete messages
-        this.room.onMessage("full_state", (payload) => {
+        onMessage("full_state", (payload) => {
+            if (this.awaitingReconnectState) {
+                const roomId = String(activeRoom.roomId || activeRoom.id || "");
+                const snapshotRoomId = String(payload?.roomId || "");
+                if (roomId && snapshotRoomId && roomId !== snapshotRoomId) return;
+                if (!Array.isArray(payload?.playerOrder) || !Array.isArray(payload?.selfHand)) return;
+                if (payload.gameActive && !payload.playerOrder.includes(activeRoom.sessionId)) return;
+                this.awaitingReconnectState = false;
+            }
             this.game.onNetworkFullState?.(payload);
         });
 
-        this.room.onMessage("game_delta", (payload) => {
+        onMessage("game_delta", (payload) => {
             this.game.onNetworkGameDelta?.(payload);
         });
 
-        this.room.onMessage("action_ack", (payload) => {
+        onMessage("action_ack", (payload) => {
             this.game.onNetworkActionAck?.(payload);
         });
 
-        this.room.onMessage("hand", (handData) => {
+        onMessage("hand", (handData) => {
             this.game.onNetworkHandUpdate(handData);
         });
 
-        this.room.onMessage("turn_info", (info) => {
+        onMessage("turn_info", (info) => {
             this.game.onNetworkTurnInfo(info);
         });
 
-        this.room.onMessage("reaction", (payload) => {
+        onMessage("reaction", (payload) => {
             this.game.onNetworkReaction(payload);
         });
 
-        this.room.onMessage("gift", (payload) => {
+        onMessage("gift", (payload) => {
             this.game.onNetworkGift?.(payload);
         });
 
-        this.room.onMessage("voice_signal", (payload) => {
+        onMessage("voice_signal", (payload) => {
             this.game.onNetworkVoiceSignal?.(payload);
         });
 
-        this.room.onMessage("msg", (msg) => {
+        onMessage("msg", (msg) => {
             debugLog("[CLIENT_DEBUG] msg received", {
                 key: msg?.key || "",
                 time: Number(msg?.time || 0),
@@ -479,46 +521,47 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             this.game.renderer.showMessage(this.game.resolveUiMessage?.(msg) || msg.text || "", msg.time);
         });
 
-        this.room.onMessage("bot_takeover", (payload) => {
+        onMessage("bot_takeover", (payload) => {
             this.game.onBotTakeover?.(payload);
         });
 
-        this.room.onMessage("bot_resume", (payload) => {
+        onMessage("bot_resume", (payload) => {
             this.game.onBotResume?.(payload);
         });
 
-        this.room.onMessage("sound", (name) => {
+        onMessage("sound", (name) => {
             this.game.playSound(name);
         });
 
-        this.room.onMessage("round_stage", (payload) => {
+        onMessage("round_stage", (payload) => {
             this.game.onNetworkRoundStage?.(payload);
         });
 
-        this.room.onMessage("score_popup", (score) => {
+        onMessage("score_popup", (score) => {
             this.game.onNetworkScorePopup?.(score);
         });
 
-        this.room.onMessage("deal_end", (data) => {
+        onMessage("deal_end", (data) => {
             this.game.onNetworkDealEnd(data);
         });
 
-        this.room.onMessage("round_end", (data) => {
+        onMessage("round_end", (data) => {
             this.game.onNetworkRoundEnd(data);
         });
 
-        this.room.onMessage("timeout_continue_result", (payload) => {
+        onMessage("timeout_continue_result", (payload) => {
             this.game.onTimeoutContinueResult?.(payload);
         });
 
-        this.room.onMessage("room_closed", (payload) => {
+        onMessage("room_closed", (payload) => {
             debugLog("[CLIENT_DEBUG] room_closed received", payload || {});
             this.game.onRoomClosed(payload);
         });
 
-        this.room.onLeave((code) => {
+        activeRoom.onLeave(onlyWhileActive((code) => {
+            this.awaitingReconnectState = false;
             debugLog("Left room, code:", code);
-            const token = this.room?.reconnectionToken || this.getStoredReconnectionToken();
+            const token = activeRoom.reconnectionToken || this.getStoredReconnectionToken();
             const snapshot = this.game.account?.getStoredGameResumeState?.();
             const shouldReconnect = !this.manualLeaveRequested && Boolean(token);
 
@@ -535,9 +578,9 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             this.isGuest = false;
             this.room = null;
             this.manualLeaveRequested = false;
-        });
+        }));
 
-        this.room.onError((code, message) => {
+        activeRoom.onError(onlyWhileActive((code, message) => {
             if (this.isSeatReservationExpired({ code, message })) {
                 debugLog("[CLIENT_DEBUG] room_error_seat_reservation_expired", { code, message });
                 this.setStoredReconnectionToken('');
@@ -545,7 +588,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                 return;
             }
             console.error("Room error:", code, message);
-        });
+        }));
     }
 
     leaveRoom({ explicit = false, reason = "menu" } = {}) {
@@ -557,8 +600,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         });
         this.lastNetworkLeaveRoomExplicit = Boolean(explicit);
         this.manualLeaveRequested = true;
-        this.clearReconnectTimer();
-        this.clearReconnectState();
+        this.cancelReconnect();
         if (this.room) {
             const shouldSendExplicitLeave = Boolean(explicit && (
                 this.room?.state?.gameActive
@@ -586,6 +628,30 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
 
     async resumeRoom(reconnectionToken, snapshot = null) {
         const token = String(reconnectionToken || "").trim();
+        if (!token) throw new Error("Missing reconnection token");
+        const existing = this.reconnectFlight;
+        if (existing?.token === token) return existing.promise;
+        if (existing) this.cancelReconnect();
+
+        this.manualLeaveRequested = false;
+        this.clearReconnectTimer();
+        this.reconnectInProgress = true;
+        const epoch = this.reconnectEpoch;
+        const flight = { token, promise: null };
+        this.reconnectFlight = flight;
+        flight.promise = this.openReconnectRoom(token, snapshot, epoch);
+        try {
+            return await flight.promise;
+        } finally {
+            if (this.reconnectFlight === flight) {
+                this.reconnectFlight = null;
+                this.reconnectInProgress = false;
+            }
+        }
+    }
+
+    async openReconnectRoom(reconnectionToken, snapshot, epoch) {
+        const token = String(reconnectionToken || "").trim();
         if (!token) {
             throw new Error("Missing reconnection token");
         }
@@ -598,28 +664,32 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             throw new Error("Colyseus not loaded");
         }
 
-        this.manualLeaveRequested = false;
-        this.clearReconnectTimer();
-
+        this.assertReconnectCurrent(epoch);
+        let room;
         try {
-            if (this.client) {
+            if (this.client?.http) {
                 this.client.http.authToken = this.game.account?.getRoomAuthToken?.() || '';
             }
-            const room = await this.client.reconnect(token);
-            this.activateRoom(room, { isHost: false, isGuest: true, notifyReconnect: true });
-            return this.room;
+            room = await this.client.reconnect(token);
         } catch (reconnectError) {
-            if (this.isSeatReservationExpired(reconnectError)) {
+            this.assertReconnectCurrent(epoch);
+            const expired = this.isSeatReservationExpired(reconnectError);
+            if (expired) {
                 this.setStoredReconnectionToken('');
                 this.clearReconnectState();
-                const restoredRoom = await this.restoreRoomFromSnapshot(snapshot, '').catch(() => null);
-                if (restoredRoom) return restoredRoom;
-                throw reconnectError;
+                // The restore request remains in-flight even after resetting retry state.
+                this.reconnectInProgress = true;
             }
-            const restoredRoom = await this.restoreRoomFromSnapshot(snapshot, token).catch(() => null);
+            const restoredRoom = await this.restoreRoomFromSnapshot(snapshot, expired ? '' : token, epoch).catch((error) => {
+                if (error?.code === "RECONNECT_CANCELLED") throw error;
+                return null;
+            });
             if (restoredRoom) return restoredRoom;
             throw reconnectError;
         }
+        this.assertReconnectCurrent(epoch, room);
+        this.activateRoom(room, { isHost: false, isGuest: true, notifyReconnect: true });
+        return this.room;
     }
 
     getDisconnectDebugState() {
@@ -630,7 +700,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         };
     }
 
-    async restoreRoomFromSnapshot(snapshot, reconnectionToken) {
+    async restoreRoomFromSnapshot(snapshot, reconnectionToken, epoch = this.reconnectEpoch) {
         const roomCode = String(snapshot?.roomCode || '').trim().toUpperCase();
         const restoreSessionId = String(snapshot?.sessionId || '').trim();
         if (!roomCode || !restoreSessionId) return null;
@@ -652,11 +722,14 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
 
         let room = null;
         const resolvedRoomId = await this.resolveRoomId(roomCode).catch(() => null);
+        this.assertReconnectCurrent(epoch);
         if (resolvedRoomId) {
             room = await this.client.joinById(resolvedRoomId, options).catch(() => null);
+            this.assertReconnectCurrent(epoch, room);
         }
         if (!room) {
             room = await this.client.create("domino", options);
+            this.assertReconnectCurrent(epoch, room);
         }
 
         this.activateRoom(room, { isHost: false, isGuest: true, notifyReconnect: true });
@@ -666,7 +739,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     scheduleReconnect(token, snapshot = null, delayOverride = null) {
         const nextToken = String(token || '').trim();
         if (!nextToken || this.manualLeaveRequested) return;
-        if (this.reconnectTimer || this.reconnectInProgress) return;
+        if (this.reconnectTimer || this.reconnectFlight || this.reconnectInProgress) return;
 
         const delay = delayOverride ?? 1000;
         this.reconnectTimer = setTimeout(() => {
@@ -676,7 +749,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     }
 
     async tryReconnect(token, snapshot = null) {
-        if (this.manualLeaveRequested) return;
+        if (this.manualLeaveRequested || this.reconnectFlight || this.room) return;
+        const epoch = this.reconnectEpoch;
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             this.scheduleReconnect(token, snapshot, 1500);
             return;
@@ -687,6 +761,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         try {
             await this.resumeRoom(token, snapshot || this.game.account?.getStoredGameResumeState?.());
         } catch (error) {
+            if (epoch !== this.reconnectEpoch || error?.code === "RECONNECT_CANCELLED") return;
             this.reconnectInProgress = false;
             if (this.isSeatReservationExpired(error)) {
                 this.setStoredReconnectionToken('');
@@ -712,7 +787,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         }
     }
 
-    isRoomConnectionOpen() {
+    isRoomConnectionOpen({ allowReconnectSync = false } = {}) {
         this.lastConnectionOpenCheckAt = Date.now();
         if (!this.room) {
             this.lastConnectionOpenResult = false;
@@ -722,6 +797,11 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         if (this.reconnectInProgress) {
             this.lastConnectionOpenResult = false;
             this.lastConnectionBlockedReason = "reconnect_in_progress";
+            return false;
+        }
+        if (this.awaitingReconnectState && !allowReconnectSync) {
+            this.lastConnectionOpenResult = false;
+            this.lastConnectionBlockedReason = "awaiting_reconnect_state";
             return false;
         }
         if (this.manualLeaveRequested) {
@@ -831,14 +911,14 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     }
 
     sendNextDeal() {
-        if (this.room) this.room.send("next_deal", { turnVersion: this.getLocalTurnVersion() });
+        if (this.isRoomConnectionOpen() && this.room) this.room.send("next_deal", { turnVersion: this.getLocalTurnVersion() });
     }
 
     sendChooseSeat(seatIndex) {
         debugLog("[CLIENT_DEBUG] seat selection action", {
             seatIndex: Number(seatIndex)
         });
-        if (this.room) this.room.send("choose_seat", {
+        if (this.isRoomConnectionOpen() && this.room) this.room.send("choose_seat", {
             seatIndex: Number(seatIndex)
         });
     }
@@ -870,7 +950,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     }
 
     sendSyncRequest() {
-        if (!this.isRoomConnectionOpen()) return false;
+        if (!this.isRoomConnectionOpen({ allowReconnectSync: true })) return false;
         try {
             if (this.room) {
                 this.room.send("sync_request", {});

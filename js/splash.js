@@ -1,6 +1,7 @@
 (function () {
     const SPLASH_KEY = 'dominoSplashShown';
-    const MIN_VISIBLE_MS = 5500;
+    const MIN_VISIBLE_MS = 180;
+    const MAX_VISIBLE_MS = 1800;
     const splash = document.getElementById('splash-screen');
 
     if (!splash) return;
@@ -69,7 +70,6 @@
     splash.querySelectorAll('.splash-tile').forEach(buildTile);
 
     const startedAt = performance.now();
-    let loadReady = document.readyState === 'complete';
     let removed = false;
 
     const removeSplash = () => {
@@ -86,19 +86,16 @@
         window.setTimeout(removeSplash, 700);
     };
 
-    const tryHide = () => {
-        if (!loadReady || removed) return;
-        const elapsed = performance.now() - startedAt;
-        const delay = Math.max(0, MIN_VISIBLE_MS - elapsed);
+    let hideQueued = false;
+    const queueHide = () => {
+        if (hideQueued || removed) return;
+        hideQueued = true;
+        window.clearTimeout(watchdog);
+        const delay = Math.max(0, MIN_VISIBLE_MS - (performance.now() - startedAt));
         window.setTimeout(hideSplash, delay);
     };
 
-    if (loadReady) {
-        tryHide();
-    } else {
-        window.addEventListener('load', () => {
-            loadReady = true;
-            tryHide();
-        }, { once: true });
-    }
+    // The game is ready before account and noncritical media finish loading.
+    const watchdog = window.setTimeout(queueHide, MAX_VISIBLE_MS);
+    window.addEventListener('domino-play-ready', queueHide, { once: true });
 })();
