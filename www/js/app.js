@@ -7,7 +7,7 @@ import { translations } from './translations.js';
 import { mountPracticeGuide } from './practice-guide.js';
 import { AccountClient } from './account.js';
 import { VoiceChatManager } from './voice.js';
-import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, nextTrack, toggleMute, stopMusic } from './sounds.js?v=social-live-1';
+import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, stopMusic, installAudioControls, destroyAudio, setAudioVoiceActive } from './sounds.js?v=baku-audio-1';
 // NetworkManager is loaded as global script
 
 let dominoGoogleAuthPlugin = null;
@@ -186,6 +186,14 @@ function getBoardStartAxis() {
 const TARGET=365, MAX_R=3, DLOSS=255, IWIN=35;
 const TURN_TIMEOUT_MS = 30000;
 const BOT_THINK_DELAY_MS = 1500;
+const PRACTICE_PACE = Object.freeze({
+    openingSearch: 240,
+    openingExplain: 500,
+    openingBot: 460,
+    botThink: 410,
+    botShow: 250,
+    botDraw: 170
+});
 const CLASSIC101_BOT_DRAW_STEP_DELAY_MS = 550;
 const DEAL_END_MODAL_MS = 5000;
 const LAST_MOVE_REVEAL_DELAY_MS = 1200;
@@ -757,6 +765,7 @@ class DominoGame {
         this._reactionDragState = null;
         this.setLanguage(this.currentLang);
         this.setupStartScreen(); this.setupGameControls(); this.setupMenu();
+        installAudioControls();
         void this.initializeLanguageFromDeviceRegion();
         this.applySharedRoomCodeFromUrl();
         this.setupMobileAuthResume();
@@ -792,6 +801,7 @@ class DominoGame {
     }
 
     destroy() {
+        destroyAudio();
         clearInterval(this._watchdogId);
         this._watchdogId = null;
         this.closeSocialRealtime();
@@ -13427,6 +13437,7 @@ class DominoGame {
         if (!gameScreen) return;
         const isSoloGame = Boolean(this.gameActive && !this.network?.isMultiplayer);
         gameScreen.classList.toggle('is-solo-game', isSoloGame);
+        gameScreen.classList.toggle('is-offline-practice', this.offlinePractice && !this.network?.isMultiplayer);
         document.body?.classList.toggle?.('is-solo-game', isSoloGame);
         if (isSoloGame) {
             if (this.voiceRosterPanel && !this.voiceRosterPanel.hidden) {
@@ -15722,6 +15733,7 @@ class DominoGame {
         this.clearTurnTimers();
         this.network.leaveRoom({ explicit: false, reason: 'room_closed' });
         this.voice?.destroy?.();
+        setAudioVoiceActive(false);
         this.currentRoomState = null;
         this.resetOnlineResultFlowState();
         this.roomAvatarBySessionId.clear();
@@ -15980,6 +15992,7 @@ class DominoGame {
         if (payload.reconnecting) {
             this.lastAccidentalDisconnectAt = Date.now();
             this.voice?.resetRoom?.({ preserveMutes: true });
+            setAudioVoiceActive(false);
             this.renderer.showMessage(this.t('domino-reconnect-wait'), 2200);
         }
     }
@@ -16403,6 +16416,7 @@ class DominoGame {
         this.syncVoiceUi();
     }
     syncVoiceUi() {
+        setAudioVoiceActive(Boolean(this.voice?.isEnabled));
         if (this.voice?.syncVisibility) {
             this.voice.syncVisibility();
             this.voice.updateSpeakerUi?.();
@@ -17338,12 +17352,6 @@ class DominoGame {
             });
         }
         document.getElementById('menu-resume')?.addEventListener('click', () => document.getElementById('menu-screen').classList.remove('active'));
-        document.getElementById('menu-next-track')?.addEventListener('click', () => {
-            nextTrack();
-        });
-        document.getElementById('menu-toggle-mute')?.addEventListener('click', () => {
-            toggleMute();
-        });
         document.getElementById('menu-quit')?.addEventListener('click', async () => {
             document.getElementById('menu-screen').classList.remove('active');
             const shouldQuit = await this.confirmQuitCurrentMatch();
@@ -17402,6 +17410,7 @@ class DominoGame {
             this.myHand = null;
         }
         this.voice?.destroy?.();
+        setAudioVoiceActive(false);
         this.gameActive = false;
         this.matchOver = false;
         this.roundOver = false;
@@ -17634,7 +17643,7 @@ class DominoGame {
                 blocksInput: false
             }, 2000);
             this.broadcastMsg(this.format('msg-last-winner-starts', { player: this.playerNames[fp] }),2000);
-            this.queueAITurnIfNeeded(BOT_THINK_DELAY_MS, turnCycleId);
+            this.queueAITurnIfNeeded(BOT_THINK_DELAY_MS);
         }else{
             const f = this.ruleset.determineFirstPlayer(this.hands);
             let fp = f.player;
@@ -17712,10 +17721,10 @@ class DominoGame {
                             if (turnCycleId !== this._turnCycleId) return;
                             this.clearRoundStage();
                             this.playTile(fp, fi, -1);
-                        }, 1500);
+                        }, this.getLocalPracticeDelay('openingBot', 1500));
                     }
-                }, 1500);
-            }, 1200);
+                }, this.getLocalPracticeDelay('openingExplain', 1500));
+            }, this.getLocalPracticeDelay('openingSearch', 1200));
         }
     }
 
@@ -19912,7 +19921,7 @@ class DominoGame {
 
     async runClassic101BotDrawSequence(pi, turnCycleId = this._turnCycleId) {
         if (this.mode !== 'classic101' || !this.ais.some((ai) => ai.index === pi)) return;
-        const delay = CLASSIC101_BOT_DRAW_STEP_DELAY_MS;
+        const delay = this.getLocalPracticeDelay('botDraw', CLASSIC101_BOT_DRAW_STEP_DELAY_MS);
         const hasPlayableMove = () => this.board.canPlayAny(this.normalizeHandForBoard(this.hands[pi]));
         while (
             turnCycleId === this._turnCycleId &&
@@ -19957,16 +19966,12 @@ class DominoGame {
         }
         this.turnInProgress = false;
         const pName = this.getPlayerDisplayName(pi);
-        this.showTimedRoundStage({
+        this.showLocalBotAction({
             phase: 'ai-playing',
             title: this.t('stage-ai-playing') || 'AI ходит',
             subtitle: pName,
             blocksInput: true
-        }, 800);
-        setTimeout(() => {
-            if (turnCycleId !== this._turnCycleId) return;
-            this.playTile(pi, move.tileIndex, move.openEndIndex);
-        }, 800);
+        }, pi, turnCycleId, () => this.playTile(pi, move.tileIndex, move.openEndIndex));
     }
     passTurn(fromRemote=false) {
         if (this.isInputBlockedByStage()) return;
@@ -20205,7 +20210,25 @@ class DominoGame {
         this.queueAITurnIfNeeded(BOT_THINK_DELAY_MS);
     }
 
-    queueAITurnIfNeeded(delay) {
+    getLocalPracticeDelay(kind, fallback) {
+        return this.offlinePractice && !this.network.isMultiplayer
+            ? (PRACTICE_PACE[kind] ?? fallback)
+            : fallback;
+    }
+
+    showLocalBotAction(stage, playerIndex, turnCycleId, action) {
+        const delay = this.getLocalPracticeDelay('botShow', 800);
+        this.setRoundStage(stage);
+        this.roundStageTimer = setTimeout(() => {
+            if (turnCycleId !== this._turnCycleId || this.currentPlayer !== playerIndex ||
+                !this.gameActive || this.roundOver || this.matchOver || this.network.isMultiplayer) return;
+            this.clearRoundStage(stage.phase);
+            action();
+        }, delay);
+    }
+
+    queueAITurnIfNeeded(delay, pace = 'botThink') {
+        const wait = this.getLocalPracticeDelay(pace, delay);
         const isAI = this.ais.some(a => a.index === this.currentPlayer);
         if (isAI) {
             const turnCycleId = this._turnCycleId;
@@ -20213,13 +20236,13 @@ class DominoGame {
             debugLog('[turn] queueAITurnIfNeeded', {
                 mode: this.mode,
                 nextPlayer: this.currentPlayer,
-                delay,
+                delay: wait,
                 turnCycleId
             });
             this._aiTurnTimeout = setTimeout(() => {
                 if (turnCycleId !== this._turnCycleId) return;
                 this.aiTurn();
-            }, delay);
+            }, wait);
         }
     }
 
@@ -20240,16 +20263,12 @@ class DominoGame {
             this.goshaCombo = combo;
             this.turnInProgress = false;
             const pName = this.getPlayerDisplayName(pi);
-            this.showTimedRoundStage({
+            this.showLocalBotAction({
                 phase: 'ai-playing',
                 title: this.t('stage-ai-gosha') || 'AI играет Гошу',
                 subtitle: pName,
                 blocksInput: true
-            }, 800);
-            setTimeout(() => {
-                if (turnCycleId !== this._turnCycleId) return;
-                this.playGoshaCombo();
-            }, 800);
+            }, pi, turnCycleId, () => this.playGoshaCombo());
             return;
         }
 
@@ -20259,16 +20278,12 @@ class DominoGame {
         if (move) {
             this.turnInProgress = false;
             const pName = this.getPlayerDisplayName(pi);
-            this.showTimedRoundStage({
+            this.showLocalBotAction({
                 phase: 'ai-playing',
                 title: this.t('stage-ai-playing') || 'AI ходит',
                 subtitle: pName,
                 blocksInput: true
-            }, 800);
-            setTimeout(() => {
-                if (turnCycleId !== this._turnCycleId) return;
-                this.playTile(pi, move.tileIndex, move.openEndIndex);
-            }, 800);
+            }, pi, turnCycleId, () => this.playTile(pi, move.tileIndex, move.openEndIndex));
         } else if (this.boneyard.length > 0) {
             if (this.mode === 'classic101') {
                 void this.runClassic101BotDrawSequence(pi, turnCycleId);
@@ -20282,7 +20297,7 @@ class DominoGame {
                 nextPlayer: this.currentPlayer,
                 turnInProgress: this.turnInProgress
             });
-            this.queueAITurnIfNeeded(BOT_THINK_DELAY_MS);
+            this.queueAITurnIfNeeded(BOT_THINK_DELAY_MS, 'botDraw');
         } else {
             this.turnInProgress = false;
             this.passTurn();

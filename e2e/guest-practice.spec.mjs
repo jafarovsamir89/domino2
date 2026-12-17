@@ -282,3 +282,41 @@ for (const lang of ["az", "ru"]) {
     await expect(page.locator("#practice-rules-open")).toBeFocused();
   });
 }
+
+test("practice score cue stays still when reduced motion is enabled", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await enterUnauthenticatedApp(page);
+  await page.getByTestId("guest-mode-telefon").click();
+  await page.getByTestId("guest-play").click();
+  await expect(page.locator("#game-screen")).toHaveClass(/\bis-offline-practice\b/);
+  const cue = await page.evaluate(() => {
+    window.game.renderer.showScorePopup(10);
+    const el = document.querySelector(".score-pop");
+    const style = getComputedStyle(el);
+    return { text: el.textContent, animation: style.animationName, background: style.backgroundColor };
+  });
+  expect(cue).toEqual({ text: "+10", animation: "practiceScoreCueStill", background: "rgb(23, 38, 44)" });
+  await expect(page.locator(".score-pop")).toHaveCount(0);
+});
+
+test("guest music and effects are independent and shared with the pause menu", async ({ page }) => {
+  await enterUnauthenticatedApp(page);
+  const startAudio = page.locator(".audio-settings").first();
+  await startAudio.locator("summary").click();
+  const effects = startAudio.locator("[data-audio-pref='effects']");
+  const music = startAudio.locator("[data-audio-pref='music']");
+  await expect(effects).toBeChecked();
+  await expect(music).not.toBeChecked();
+  await music.check();
+  await effects.uncheck();
+
+  const values = { music: true, effects: false };
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("domino_audio_v3")))).toMatchObject(values);
+  const pauseAudio = page.locator("#menu-screen .audio-settings");
+  await expect(pauseAudio.locator("[data-audio-pref='music']")).toBeChecked();
+  await expect(pauseAudio.locator("[data-audio-pref='effects']")).not.toBeChecked();
+
+  await page.reload();
+  await expect(music).toBeChecked();
+  await expect(effects).not.toBeChecked();
+});

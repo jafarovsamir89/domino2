@@ -401,7 +401,8 @@ test("Konva query flag 1 forces Konva board and stores true", async ({ page }) =
   await expect(page.locator("#board .board-layout")).toHaveCount(1);
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
-  expect(consoleWarnings).toEqual(expect.arrayContaining([expect.stringContaining("Menu music autoplay prevented")]));
+  expect(consoleWarnings).toHaveLength(1);
+  expect(consoleWarnings[0]).toContain("Falling back to DOM renderer");
 });
 
 test("Konva realtime scheduler batches duplicate delta renders and keeps signatures stable", async ({ page }) => {
@@ -1728,7 +1729,7 @@ test("Konva board parity keeps DOM palette, geometry, and overlays aligned", asy
 
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
-  expect(consoleWarnings).toEqual(expect.arrayContaining([expect.stringContaining("Menu music autoplay prevented")]));
+  expect(consoleWarnings).toEqual([]);
 });
 
 test("guest start screen hides auth-only top buttons and keeps language visible", async ({ page }) => {

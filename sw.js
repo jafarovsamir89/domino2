@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v2';
-const SW_VERSION = 'sw-baku-offline-v2';
+const CACHE_NAME = 'domino-baku-v3';
+const SW_VERSION = 'sw-baku-offline-v3';
 const ASSETS = [
     '/',
     '/index.html',
@@ -9,10 +9,10 @@ const ASSETS = [
     '/assets/fonts/Inter-latin.woff2',
     '/css/style.css',
     '/css/style.css?v=round-stage-68-gift-center-fix',
-    '/css/baku.css?v=2',
-    '/css/practice-guide.css?v=1',
+    '/css/baku.css?v=3',
+    '/css/practice-guide.css?v=2',
     '/js/splash.js?v=baku-1',
-    '/js/app.js?v=baku-2',
+    '/js/app.js?v=baku-3',
     '/js/practice-guide.js',
     '/js/endpoints.js',
     '/js/network.js?v=round-stage-68-gift-center-fix',
@@ -22,7 +22,7 @@ const ASSETS = [
     '/js/ai.js',
     '/js/renderer.js?v=social-live-2',
     '/js/konvaBoardRenderer.js',
-    '/js/sounds.js?v=social-live-1',
+    '/js/sounds.js?v=baku-audio-1',
     '/js/translations.js',
     '/js/voice.js',
     '/js/vendor/colyseus.js',

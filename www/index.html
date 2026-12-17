@@ -6,8 +6,8 @@
     <title>Telefon - Domino</title>
     <link rel="stylesheet" href="css/studio-font.css?v=1">
     <link rel="stylesheet" href="css/style.css?v=round-stage-68-gift-center-fix">
-    <link rel="stylesheet" href="css/baku.css?v=2">
-    <link rel="stylesheet" href="css/practice-guide.css?v=1">
+    <link rel="stylesheet" href="css/baku.css?v=3">
+    <link rel="stylesheet" href="css/practice-guide.css?v=2">
     <link rel="icon" href="assets/icon.png">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f1923">
@@ -205,6 +205,32 @@
                 </div>
                 <div class="daily-bonus-streak-row" id="daily-bonus-streak-row"></div>
             </section>
+
+            <details class="audio-settings">
+                <summary data-i18n="audio-settings">Səs ayarları</summary>
+                <div class="audio-settings-fields">
+                    <label class="audio-setting-toggle">
+                        <input type="checkbox" data-audio-pref="effects">
+                        <span data-i18n="audio-effects">Oyun səsləri</span>
+                    </label>
+                    <label class="audio-setting-volume">
+                        <span data-i18n="audio-effects-volume">Oyun səslərinin səviyyəsi</span>
+                        <input type="range" min="0" max="100" step="5" value="55" data-audio-pref="effectsVolume">
+                        <output aria-hidden="true">55%</output>
+                    </label>
+                    <label class="audio-setting-toggle">
+                        <input type="checkbox" data-audio-pref="music">
+                        <span data-i18n="audio-music">Fon musiqisi</span>
+                    </label>
+                    <label class="audio-setting-volume">
+                        <span data-i18n="audio-music-volume">Musiqinin səs səviyyəsi</span>
+                        <input type="range" min="0" max="100" step="5" value="25" data-audio-pref="musicVolume">
+                        <output aria-hidden="true">25%</output>
+                    </label>
+                    <p class="audio-settings-note" data-i18n="audio-voice-independent">Bu ayarlar səsli çata aid deyil.</p>
+                    <p class="audio-settings-note" data-audio-unavailable data-i18n="audio-unavailable" hidden>Bu cihazda oyun səsi əlçatan deyil.</p>
+                </div>
+            </details>
 
             <div class="auth-checking-loader" aria-hidden="true">
                 <span class="auth-checking-spinner"></span>
@@ -702,8 +728,31 @@
             <h2 id="menu-screen-title" data-i18n="menu-title">Menyu</h2>
             <button class="btn btn-menu" id="menu-resume" data-i18n="menu-resume">Davam et</button>
             <button class="btn btn-menu" id="menu-newgame" data-i18n="menu-new">Yeni oyun</button>
-            <button class="btn btn-menu" id="menu-next-track" data-i18n="menu-next-track">Növbəti musiqi</button>
-            <button class="btn btn-menu" id="menu-toggle-mute" data-i18n="menu-toggle-mute">Səsi söndür</button>
+            <details class="audio-settings">
+                <summary data-i18n="audio-settings">Səs ayarları</summary>
+                <div class="audio-settings-fields">
+                    <label class="audio-setting-toggle">
+                        <input type="checkbox" data-audio-pref="effects">
+                        <span data-i18n="audio-effects">Oyun səsləri</span>
+                    </label>
+                    <label class="audio-setting-volume">
+                        <span data-i18n="audio-effects-volume">Oyun səslərinin səviyyəsi</span>
+                        <input type="range" min="0" max="100" step="5" value="55" data-audio-pref="effectsVolume">
+                        <output aria-hidden="true">55%</output>
+                    </label>
+                    <label class="audio-setting-toggle">
+                        <input type="checkbox" data-audio-pref="music">
+                        <span data-i18n="audio-music">Fon musiqisi</span>
+                    </label>
+                    <label class="audio-setting-volume">
+                        <span data-i18n="audio-music-volume">Musiqinin səs səviyyəsi</span>
+                        <input type="range" min="0" max="100" step="5" value="25" data-audio-pref="musicVolume">
+                        <output aria-hidden="true">25%</output>
+                    </label>
+                    <p class="audio-settings-note" data-i18n="audio-voice-independent">Bu ayarlar səsli çata aid deyil.</p>
+                    <p class="audio-settings-note" data-audio-unavailable data-i18n="audio-unavailable" hidden>Bu cihazda oyun səsi əlçatan deyil.</p>
+                </div>
+            </details>
             <button class="btn btn-menu" id="menu-quit" data-i18n="menu-quit">Çıxış</button>
             <div class="screen-copyright menu-copyright">© SimpleSoft · Domino</div>
         </div>
@@ -741,7 +790,7 @@
     <script src="shared/domino-board-core.cjs" defer></script>
     <script src="shared/domino-rulesets.cjs" defer></script>
     <script src="js/network.js?v=round-stage-68-gift-center-fix" defer></script>
-    <script type="module" src="js/app.js?v=baku-2" defer></script>
+    <script type="module" src="js/app.js?v=baku-3" defer></script>
     <script>
         (() => {
             const SW_VERSION = 'browser-baku-offline-v2';

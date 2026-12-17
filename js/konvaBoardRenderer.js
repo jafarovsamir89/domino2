@@ -17,22 +17,24 @@ function getKonva() {
     return window.Konva || globalThis.Konva || null;
 }
 
-function getCssVar(name, fallback) {
-    const value = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function getCssVar(name, fallback, styles = window.getComputedStyle(document.documentElement)) {
+    const value = styles.getPropertyValue(name).trim();
     return value || fallback;
 }
 
 function readBoardMetrics() {
+    const styles = window.getComputedStyle(document.documentElement);
+    const read = (name, fallback) => getCssVar(name, fallback, styles);
     return {
-        tileW: Number.parseFloat(getCssVar('--tile-w', String(TILE_W))) || TILE_W,
-        tileH: Number.parseFloat(getCssVar('--tile-h', String(TILE_H))) || TILE_H,
-        pipSize: Number.parseFloat(getCssVar('--pip-size', '6')) || 6,
-        tileFill: getCssVar('--tile-bg', FALLBACK_TILE_FILL),
-        tileStroke: getCssVar('--tile-border', FALLBACK_TILE_STROKE),
-        tileShadow: getCssVar('--tile-shadow', FALLBACK_TILE_SHADOW),
-        tileDivider: getCssVar('--tile-border', FALLBACK_TILE_DIVIDER),
-        pipFill: getCssVar('--pip', FALLBACK_PIP_FILL),
-        pipShadow: getCssVar('--tile-shadow', FALLBACK_PIP_SHADOW)
+        tileW: Number.parseFloat(read('--tile-w', String(TILE_W))) || TILE_W,
+        tileH: Number.parseFloat(read('--tile-h', String(TILE_H))) || TILE_H,
+        pipSize: Number.parseFloat(read('--pip-size', '6')) || 6,
+        tileFill: read('--tile-bg', FALLBACK_TILE_FILL),
+        tileStroke: read('--tile-border', FALLBACK_TILE_STROKE),
+        tileShadow: read('--tile-shadow', FALLBACK_TILE_SHADOW),
+        tileDivider: read('--tile-border', FALLBACK_TILE_DIVIDER),
+        pipFill: read('--pip', FALLBACK_PIP_FILL),
+        pipShadow: read('--tile-shadow', FALLBACK_PIP_SHADOW)
     };
 }
 
@@ -120,8 +122,8 @@ function buildSignature(board, layout, context = {}) {
             node.x,
             node.y,
             node.orientation || '',
-            node.displayA ?? '',
-            node.displayB ?? ''
+            node.displayA ?? node.tile?.a ?? '',
+            node.displayB ?? node.tile?.b ?? ''
         ].join(':')).join('|')
         : 'none';
     const endsSig = Array.isArray(board?.openEnds)
@@ -138,6 +140,7 @@ function buildSignature(board, layout, context = {}) {
         layout.stageWidth,
         layout.stageHeight,
         layout.scale.toFixed(4),
+        layout.appearanceKey,
         Number(layout.originX || 0).toFixed(2),
         Number(layout.originY || 0).toFixed(2),
         nodesSig,
@@ -343,6 +346,7 @@ export class KonvaBoardRenderer {
         return {
             stageWidth,
             stageHeight,
+            appearanceKey: JSON.stringify([this.lowPowerMode, ...Object.values(this.metrics)]),
             bounds,
             originX: bounds.originX,
             originY: bounds.originY,
@@ -646,6 +650,9 @@ export class KonvaBoardRenderer {
             const isActiveTravel = this.activeTileAnimations.has(tileId);
             const isNewestTile = i === lastNodeIndex && board.nodes.length > 1 && !this.animatedTileIds.has(tileId);
             const shouldUpdateGeometry = !isActiveTravel;
+            const values = [node.displayA ?? node.tile?.a ?? 0, node.displayB ?? node.tile?.b ?? 0];
+            const isEstablishedCross = i === board.crossNodeId && board.crossSidesClosed >= 2;
+            const visualKey = `${layout.appearanceKey}:${node.orientation}:${values[0]}:${values[1]}:${isEstablishedCross}`;
 
             if (shouldUpdateGeometry) {
                 entry.group.setAttrs({
@@ -659,7 +666,10 @@ export class KonvaBoardRenderer {
                     scaleY: 1,
                     rotation: 0
                 });
+            }
 
+            // Settled tiles still move with the board, but their individual pips do not need a restyle.
+            if (entry.visualKey !== visualKey) {
                 entry.tile.setAttrs({
                     x: -width / 2,
                     y: -height / 2,
@@ -667,8 +677,8 @@ export class KonvaBoardRenderer {
                     height,
                     cornerRadius: 4,
                     fill: this.metrics.tileFill,
-                    stroke: this.metrics.tileStroke,
-                    strokeWidth: 1.5,
+                    stroke: isEstablishedCross ? '#f0c040' : this.metrics.tileStroke,
+                    strokeWidth: isEstablishedCross ? 1.7 : 1.5,
                     shadowColor: this.metrics.tileShadow,
                     shadowBlur: this.lowPowerMode ? 0 : 3,
                     shadowOffsetY: this.lowPowerMode ? 0 : 1,
@@ -685,7 +695,6 @@ export class KonvaBoardRenderer {
                     opacity: 0.95
                 });
 
-                const values = [node.displayA ?? node.tile?.a ?? 0, node.displayB ?? node.tile?.b ?? 0];
                 let pipCursor = 0;
                 for (let halfIndex = 0; halfIndex < values.length; halfIndex++) {
                     const halfValue = Number(values[halfIndex]) || 0;
@@ -716,12 +725,7 @@ export class KonvaBoardRenderer {
                     }
                 }
 
-                if (i === board.crossNodeId && board.crossSidesClosed >= 2) {
-                    entry.tile.setAttrs({
-                        stroke: '#f0c040',
-                        strokeWidth: 1.7
-                    });
-                }
+                entry.visualKey = visualKey;
             }
 
             if (isPendingTravel) {

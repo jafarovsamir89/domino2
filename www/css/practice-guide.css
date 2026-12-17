@@ -119,3 +119,30 @@
         transition: none;
     }
 }
+
+/* Keep earned points readable without repainting shadows or moving the board. */
+#game-screen.is-offline-practice .score-pop {
+    padding: .14em .5em .18em;
+    border: 1px solid #c69e58;
+    border-radius: 999px;
+    background: #17262c;
+    color: #ffdfa2 !important;
+    box-shadow: 0 2px 8px #06101466;
+    text-shadow: none !important;
+    font-variant-numeric: tabular-nums;
+    animation: practiceScoreCue 1100ms ease-out both !important;
+}
+@keyframes practiceScoreCue {
+    0% { transform: translate(-50%, 4px) scale(.95); opacity: 0; }
+    15%, 78% { transform: translate(-50%, 0); opacity: 1; }
+    100% { transform: translate(-50%, -8px); opacity: 0; }
+}
+@keyframes practiceScoreCueStill {
+    0%, 80% { opacity: 1; }
+    100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #game-screen.is-offline-practice .score-pop {
+        animation-name: practiceScoreCueStill !important;
+    }
+}

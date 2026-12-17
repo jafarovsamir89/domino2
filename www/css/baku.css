@@ -310,7 +310,7 @@
     line-height: 1.25;
 }
 #menu-screen .menu-panel .btn:not(.is-hidden) { width: 100%; }
-#menu-screen .menu-panel :is(#menu-next-track, #menu-toggle-mute, #menu-newgame),
+#menu-screen .menu-panel #menu-newgame,
 #game-over-screen .overlay-content #game-over-quit-btn {
     border-color: var(--studio-edge);
     background: var(--studio-surface);
@@ -419,3 +419,36 @@
         transition: none;
     }
 }
+
+/* Native settings controls, shared by the landing page and the pause menu. */
+.audio-settings {
+    width: 100%;
+    color: #f2f6fa;
+    border: 1px solid rgba(128, 224, 195, .26);
+    background: #192936;
+    border-radius: 14px;
+    padding: 0 12px;
+    text-align: start;
+}
+
+.audio-settings summary {
+    min-height: 44px;
+    padding: 12px 2px;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.audio-settings-fields { display: grid; gap: 6px; padding-block: 0 12px; }
+.audio-setting-toggle, .audio-setting-volume { display: flex; gap: 10px; min-height: 42px; align-items: center; }
+.audio-setting-volume { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; }
+.audio-setting-volume span { grid-column: 1 / -1; font-size: .86rem; }
+.audio-setting-volume input { min-width: 0; width: 100%; }
+.audio-setting-volume output { min-width: 3rem; text-align: end; }
+.audio-settings input { accent-color: #80e0c3; }
+.audio-setting-toggle input { width: 20px; height: 20px; flex-shrink: 0; }
+.audio-settings summary:focus-visible, .audio-settings input:focus-visible {
+    outline: 2px solid #ffc57a;
+    outline-offset: 3px;
+}
+.audio-settings-note { color: #c6d6e2; font-size: .78rem; margin: 2px 0; }
+#menu-screen .menu-panel { max-height: min(88dvh, 48rem); overflow: auto; }
