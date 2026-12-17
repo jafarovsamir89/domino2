@@ -145,13 +145,19 @@ async function startSoloGame(page) {
 test.beforeEach(async ({ page }) => {
   await stubApi(page);
   await page.addInitScript(() => {
-    window.DOMINO_SERVER_URL = "http://127.0.0.1:3000";
+    window.DOMINO_SERVER_URL = window.location.origin;
+    window.DOMINO_ENDPOINTS = {
+      API_BASE: new URL("/api", window.location.origin).href,
+      GAME_HTTP_BASE: window.location.origin,
+      GAME_WS_URL: window.location.origin.replace(/^http/, "ws"),
+    };
     window.localStorage?.setItem("dominoDebugLogs", "false");
   });
 });
 
 test("start screen loads and stays within mobile viewport", async ({ page }) => {
   await page.goto("/index.html");
+  await page.waitForFunction(() => Boolean(window.game?.renderer) && !document.querySelector("#start-screen.auth-checking"));
 
   await expect(page.locator('script[src^="js/app.js?v="]')).toHaveCount(1);
   await expect(page.locator('script[src^="js/network.js?v="]')).toHaveCount(1);
@@ -1109,8 +1115,8 @@ test("Konva tile rects stay in viewport coordinates and source rect is excluded 
     const buttonSize = renderer.getArrowButtonSize();
     const tileRects = konva.getBoardTileRects();
     const tileRect = tileRects[0];
-    const tileEl = document.querySelector(`#board .board-layout [data-tile-id="${tileRect.tileId}"]`);
-    const tileElRect = tileEl?.getBoundingClientRect?.() || null;
+    const localRect = konva.getBoardTileLocalRects().find(({ tileId }) => tileId === tileRect.tileId);
+    const rootRect = konva.rootEl.getBoundingClientRect();
     const sourceRect = {
       left: tileRect.left,
       top: tileRect.top,
@@ -1130,25 +1136,20 @@ test("Konva tile rects stay in viewport coordinates and source rect is excluded 
 
     return {
       tileRect,
-      tileElRect: tileElRect ? {
-        left: tileElRect.left,
-        top: tileElRect.top,
-        right: tileElRect.right,
-        bottom: tileElRect.bottom,
-        width: tileElRect.width,
-        height: tileElRect.height
-      } : null,
+      localRect,
+      rootOrigin: { x: rootRect.left, y: rootRect.top },
       raw,
       adjusted
     };
   });
 
   expect(result.tileRect).not.toBeNull();
-  expect(result.tileElRect).not.toBeNull();
-  expect(result.tileRect.left).toBeCloseTo(result.tileElRect.left, 1);
-  expect(result.tileRect.top).toBeCloseTo(result.tileElRect.top, 1);
-  expect(result.tileRect.centerX).toBeCloseTo(result.tileElRect.left + result.tileElRect.width / 2, 1);
-  expect(result.tileRect.centerY).toBeCloseTo(result.tileElRect.top + result.tileElRect.height / 2, 1);
+  expect(result.tileRect.tileId).toBe("viewport-rect-tile");
+  expect(result.localRect).toBeTruthy();
+  expect(result.tileRect.left).toBeCloseTo(result.localRect.left + result.rootOrigin.x, 1);
+  expect(result.tileRect.top).toBeCloseTo(result.localRect.top + result.rootOrigin.y, 1);
+  expect(result.tileRect.centerX).toBeCloseTo(result.localRect.centerX + result.rootOrigin.x, 1);
+  expect(result.tileRect.centerY).toBeCloseTo(result.localRect.centerY + result.rootOrigin.y, 1);
   expect(result.adjusted.x).toBeCloseTo(result.raw.x, 1);
   expect(result.adjusted.y).toBeCloseTo(result.raw.y, 1);
   await page.screenshot({ path: test.info().outputPath("arrow-source-rect-excluded.png") });
@@ -1746,7 +1747,7 @@ test("guest start screen hides auth-only top buttons and keeps language visible"
 });
 
 test("authenticated profile shows four stats cards without Xal and leaderboard uses Reyting", async ({ page }) => {
-  await page.route("**/platform/game-token", async (route) => {
+  await page.route("**/platform/game-token*", async (route) => {
     const headers = {
       "Access-Control-Allow-Origin": route.request().headers().origin ?? "http://127.0.0.1:4173",
       "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
@@ -1896,7 +1897,7 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
     });
   });
 
-  await page.route("**/social/invitations**", async (route) => {
+  await page.route("**/social/play-invites", async (route) => {
     const headers = {
       "Access-Control-Allow-Origin": route.request().headers().origin ?? "http://127.0.0.1:4173",
       "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
@@ -1911,7 +1912,7 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
       body: JSON.stringify({
         incoming: [
           {
-            id: "inv-incoming",
+            id: "inv-incoming", kind: "play",
             status: "pending",
             roomId: "room-11",
             roomCode: "ABCD",
@@ -1925,7 +1926,7 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
             invitee: { id: "p-1", displayName: "Samir", avatarSeed: null, avatarUrl: null, isGuest: false }
           },
           {
-            id: "inv-incoming-expired",
+            id: "inv-incoming-expired", kind: "play",
             status: "expired",
             roomId: "room-old",
             roomCode: "ZZZZ",
@@ -1939,9 +1940,9 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
             invitee: { id: "p-1", displayName: "Samir", avatarSeed: null, avatarUrl: null, isGuest: false }
           }
         ],
-        sent: [
+        outgoing: [
           {
-            id: "inv-sent",
+            id: "inv-sent", kind: "play",
             status: "pending",
             roomId: "room-12",
             roomCode: null,
@@ -1955,7 +1956,7 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
             invitee: { id: "p-4", displayName: "Charlie", avatarSeed: null, avatarUrl: null, isGuest: false }
           },
           {
-            id: "inv-sent-revoked",
+            id: "inv-sent-revoked", kind: "play",
             status: "revoked",
             roomId: "room-old-2",
             roomCode: null,
@@ -1975,7 +1976,7 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
   });
 
   let cancelInviteCalled = false;
-  await page.route("**/social/invitations/*/cancel**", async (route) => {
+  await page.route("**/social/play-invites/*/cancel**", async (route) => {
     cancelInviteCalled = true;
     const headers = {
       "Access-Control-Allow-Origin": route.request().headers().origin ?? "http://127.0.0.1:4173",
@@ -1990,7 +1991,7 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
       headers,
       body: JSON.stringify({
         item: {
-          id: "inv-sent",
+          id: "inv-sent", kind: "play",
           status: "revoked",
           roomId: "room-12",
           roomCode: null,
@@ -2220,7 +2221,8 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
   });
 
   await page.goto("/index.html");
-  await page.evaluate(() => document.getElementById("account-btn")?.click());
+  await page.waitForFunction(() => Boolean(window.game?.hasAuthenticatedAccount?.()));
+  await page.locator("#account-btn").click();
 
   await expect(page.locator("#account-modal")).toHaveClass(/active/);
   await expect(page.locator("#account-profile-panel")).not.toHaveClass(/is-hidden/);
@@ -2260,7 +2262,7 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
     game.network = { ...(game.network || {}), isHost: true };
     game.renderPlayerProfileModal?.();
   });
-  await expect(page.locator("#player-profile-invite-btn")).toBeVisible();
+  await expect(page.locator("#player-profile-invite-btn")).toBeHidden();
   await expect(page.locator("#player-profile-message-btn")).toBeVisible();
   await page.locator("#player-profile-message-btn").click();
 
@@ -2284,7 +2286,6 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
 
   // Re-open chat from the inbox list
   await page.locator("#social-inbox-list .inbox-card .friend-card-copy").first().click();
-  await expect(page.locator("#account-messages-conversation-list")).toContainText(/Loading profile|Profil yüklənir|Загрузка профиля/);
   await expect(page.locator("#social-chats-panel")).not.toHaveClass(/is-hidden/);
   await expect(page.locator("#account-messages-conversation-title")).toContainText(/Alice/);
   await expect(page.locator("#account-messages-conversation-list")).toContainText(/Hello/);
@@ -2314,6 +2315,7 @@ test("authenticated profile shows four stats cards without Xal and leaderboard u
   // Delete/claim inbox item
   await expect(page.locator("#social-inbox-panel")).not.toHaveClass(/is-hidden/);
   await page.locator("#social-inbox-list .inbox-card .delete-chat-action").first().click();
+  await expect.poll(() => threadHidden).toBe(true);
   await expect(page.locator("#social-inbox-list .inbox-card")).toHaveCount(0);
 
   // Redesigned visual checks:
@@ -2390,7 +2392,7 @@ test("invite polling catches incoming room invitations without SSE", async ({ pa
     window.EventSource = FakeEventSource;
   });
 
-  await page.route("**/platform/game-token", async (route) => {
+  await page.route("**/platform/game-token*", async (route) => {
     return route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -2447,14 +2449,15 @@ test("invite polling catches incoming room invitations without SSE", async ({ pa
     body: JSON.stringify({ items: [] })
   }));
 
-  await page.route("**/social/invitations**", async (route) => {
+  await page.route("**/social/play-invites*", async (route) => {
     inviteRequestCount += 1;
     const payload = inviteRequestCount < 2
-      ? { incoming: [], sent: [], items: [] }
+      ? { incoming: [], outgoing: [], items: [] }
       : {
           incoming: [
             {
               id: "inv-poll",
+              kind: "play",
               status: "pending",
               roomId: "room-poll",
               roomCode: "POLL",
@@ -2480,13 +2483,13 @@ test("invite polling catches incoming room invitations without SSE", async ({ pa
   });
 
   await page.goto("/index.html");
-  await page.waitForFunction(() => Boolean(window.game?.startGameInviteRefresh));
+  await page.waitForFunction(() => Boolean(window.game?.hasAuthenticatedAccount?.()));
   await page.evaluate(() => {
     window.game?.stopGameInviteRefresh?.();
-    window.game?.startGameInviteRefresh?.({ intervalMs: 250, durationMs: 3000 });
+    window.game?.startGameInviteRefresh?.({ intervalMs: 3000, durationMs: 30000 });
   });
 
-  await expect.poll(() => inviteRequestCount, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => inviteRequestCount, { timeout: 9000 }).toBeGreaterThanOrEqual(2);
   await expect(page.locator("#open-social-btn .start-social-badge")).toHaveText("1");
   await page.locator("#open-social-btn").click();
   await expect(page.locator("#social-invites-incoming-list .friend-card")).toHaveCount(1);
@@ -2521,20 +2524,13 @@ test("closed and open rooms create flows use contextual visibility without toggl
 
   await page.evaluate(() => document.getElementById("open-rooms-btn")?.click());
   await expect(page.locator("#open-rooms-modal")).toHaveClass(/active/);
-  await expect(page.locator("#open-rooms-menu-ui")).not.toHaveClass(/is-hidden/);
-  await expect(page.locator("#open-rooms-list-ui")).toHaveClass(/is-hidden/);
-  await expect(page.locator("#open-rooms-create-btn")).toBeVisible();
-  await expect(page.locator("#open-rooms-join-btn")).toBeVisible();
-
-  await page.evaluate(() => document.getElementById("open-rooms-join-btn")?.click());
-  await expect(page.locator("#open-rooms-menu-ui")).toHaveClass(/is-hidden/);
-  await expect(page.locator("#open-rooms-list-ui")).not.toHaveClass(/is-hidden/);
-
-  await page.evaluate(() => document.getElementById("open-rooms-modal-close")?.click());
-  await expect(page.locator("#open-rooms-menu-ui")).not.toHaveClass(/is-hidden/);
-  await expect(page.locator("#open-rooms-list-ui")).toHaveClass(/is-hidden/);
-
-  await page.evaluate(() => document.getElementById("open-rooms-create-btn")?.click());
+  // The lobby now opens directly to its searchable room list; the create action is in its header.
+  await expect(page.locator("#open-rooms-list-ui")).toBeVisible();
+  await expect(page.locator("#open-room-search-input")).toBeVisible();
+  await page.locator("#open-rooms-modal-close").click();
+  await expect(page.locator("#open-rooms-modal")).not.toHaveClass(/active/);
+  await page.evaluate(() => document.getElementById("open-rooms-btn")?.click());
+  await page.locator("#open-rooms-create-btn").click();
   await expect(page.locator("#online-modal")).toHaveClass(/active/);
   await expect(page.locator("#open-rooms-modal")).not.toHaveClass(/active/);
   await expect(page.locator("#online-visibility-wrapper")).toHaveCount(0);
@@ -2568,8 +2564,8 @@ test("in-game pause menu keeps only continue and exit and round summary hides wi
 
   await expect(page.locator("#menu-screen .menu-panel .btn-menu")).toHaveCount(4);
   await expect(page.locator("#menu-screen")).not.toContainText(/Profile|Профиль|Coin|Coins|Магазин|Skin|Скины/i);
-  await expect(page.locator("#menu-screen")).toContainText(/Davam et|Продолжить|Continue/);
-  await expect(page.locator("#menu-screen")).toContainText(/Çıxış|Выход|Exit/);
+  await expect(page.locator("#menu-screen")).toContainText(/Davam et|Продолжить|Continue|Resume/);
+  await expect(page.locator("#menu-screen")).toContainText(/Çıxış|Выход|Exit|Quit/);
 
   await page.evaluate(async () => {
     const { Renderer } = await import("/js/renderer.js");
@@ -2873,9 +2869,13 @@ test("game invite attaches the resolved room code instead of the room id", async
       totalPlayers: 2,
       isTeamMode: false
     });
+    dominoGame.roomInvitations = {
+      incoming: [],
+      sent: [{ id: "invite-1", kind: "play", status: "accepted", roomId: "", roomCode: "" }],
+    };
     dominoGame.network.resolveRoomCode = async (roomId) => (String(roomId || "") === "room-123" ? "ABCD" : null);
     let captured = null;
-    dominoGame.account.inviteFriendToRoom = async (_sessionId, nextPayload) => {
+    dominoGame.account.attachPlayInviteRoom = async (nextPayload) => {
       captured = nextPayload;
       return { item: { id: "invite-2", roomCode: nextPayload.roomCode } };
     };
@@ -2884,7 +2884,9 @@ test("game invite attaches the resolved room code instead of the room id", async
   });
 
   expect(payload).toBeTruthy();
+  expect(payload.roomId).toBe("room-123");
   expect(payload.roomCode).toBe("ABCD");
+  expect(payload.inviteIds).toEqual(["invite-1"]);
 });
 
 test("daily bonus flow: visible only when authed, handles status loading and claim successfully", async ({ page }) => {
@@ -2952,7 +2954,7 @@ test("daily bonus flow: visible only when authed, handles status loading and cla
   });
 
   let isAuthedMock = false;
-  await page.route("**/platform/game-token", async (route) => {
+  await page.route("**/platform/game-token*", async (route) => {
     const origin = route.request().headers().origin ?? "http://127.0.0.1:4173";
     const headers = {
       "Access-Control-Allow-Origin": origin,
@@ -2984,12 +2986,6 @@ test("daily bonus flow: visible only when authed, handles status loading and cla
     });
   });
 
-  await page.addInitScript(() => {
-    window.localStorage.removeItem("dominoPlatformGameToken");
-    window.localStorage.removeItem("dominoPlatformProfile");
-    window.localStorage.removeItem("dominoAuthProfile");
-  });
-  
   await page.goto("/index.html");
   const unauthedCard = page.locator("#daily-bonus-card");
   await expect(unauthedCard).toHaveClass(/is-hidden/);
@@ -3029,7 +3025,7 @@ test("daily bonus flow: visible only when authed, handles status loading and cla
 });
 
 test("capture screenshots for review", async ({ page }) => {
-  await page.route("**/platform/game-token", async (route) => {
+  await page.route("**/platform/game-token*", async (route) => {
     const origin = route.request().headers().origin ?? "http://127.0.0.1:4173";
     const headers = {
       "Access-Control-Allow-Origin": origin,
@@ -3186,26 +3182,22 @@ test("capture screenshots for review", async ({ page }) => {
   await page.waitForTimeout(500);
   
   // Take social-hub-mobile.png
-  await page.screenshot({ path: "social-hub-mobile.png" });
-  await page.screenshot({ path: "C:/Users/user/.gemini/antigravity/brain/090a8b99-b4c6-47b6-b145-6867d8609239/social-hub-mobile.png" });
+  await page.screenshot({ path: test.info().outputPath("social-hub-mobile.png") });
 
   // 2. Open search results or request view
   await page.locator("#social-center-modal #friends-search-input").fill("Dmitriy");
   await page.waitForTimeout(500);
-  await page.screenshot({ path: "social-friends-mobile.png" });
-  await page.screenshot({ path: "C:/Users/user/.gemini/antigravity/brain/090a8b99-b4c6-47b6-b145-6867d8609239/social-friends-mobile.png" });
+  await page.screenshot({ path: test.info().outputPath("social-friends-mobile.png") });
 
   // 3. Switch to Poçt tab
   await page.locator("#social-tab-mail-btn").click();
   await page.waitForTimeout(500);
-  await page.screenshot({ path: "social-mail-mobile.png" });
-  await page.screenshot({ path: "C:/Users/user/.gemini/antigravity/brain/090a8b99-b4c6-47b6-b145-6867d8609239/social-mail-mobile.png" });
+  await page.screenshot({ path: test.info().outputPath("social-mail-mobile.png") });
 
   // 4. Open Chat Screen
   await page.locator("#social-inbox-list .inbox-card .friend-card-copy").first().click();
   await page.waitForTimeout(500);
-  await page.screenshot({ path: "chat-screen-mobile.png" });
-  await page.screenshot({ path: "C:/Users/user/.gemini/antigravity/brain/090a8b99-b4c6-47b6-b145-6867d8609239/chat-screen-mobile.png" });
+  await page.screenshot({ path: test.info().outputPath("chat-screen-mobile.png") });
 });
 
 

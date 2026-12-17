@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 
 const paths = [
-  'index.html', 'sw.js', 'css/style.css', 'css/baku.css', 'js/app.js', 'js/splash.js',
-  'js/network.js', 'js/renderer.js', 'js/konvaBoardRenderer.js', 'js/translations.js'
+  'index.html', 'sw.js', 'css/style.css', 'css/baku.css', 'css/studio-font.css',
+  'assets/fonts/Inter-cyrillic.woff2', 'assets/fonts/Inter-latin-ext.woff2', 'assets/fonts/Inter-latin.woff2', 'assets/fonts/Inter-OFL.txt', 'css/practice-guide.css', 'js/practice-guide.js', 'js/app.js', 'js/splash.js',
+  'js/network.js', 'js/voice.js', 'js/renderer.js', 'js/konvaBoardRenderer.js', 'js/translations.js'
 ];
 
 let mismatches = 0;

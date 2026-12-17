@@ -37,7 +37,17 @@ export class VoiceChatManager {
         this.localAudioTrack = null;
         this.isSpeaking = false;
         this.isEnabled = false;
-        this.destroyed = false;
+        this.captureEpoch = 0;
+        this.capturePending = false;
+        this.voiceRoom = null;
+        this.pressToTalkButton = null;
+        this.activeTalkInput = null;
+        this.stopTalkTimer = null;
+        this.releaseOnBlur = () => this.stopSpeaking();
+        this.disableOnHidden = () => {
+            if (document.visibilityState === "hidden") void this.disableVoice();
+        };
+        this.disableOnPageHide = () => void this.disableVoice();
         this.statusText = "";
         this.iceConfig = null;
         this.iceConfigPromise = null;
@@ -120,6 +130,9 @@ export class VoiceChatManager {
 
     syncRoomState(roomState = null) {
         try {
+            if (this.voiceRoom && this.voiceRoom !== this.game?.network?.room) {
+                this.resetRoom();
+            }
             this.roomState = roomState;
             
             if (roomState && Array.isArray(roomState.players)) {
@@ -171,25 +184,82 @@ export class VoiceChatManager {
         }
     }
 
+    voiceText(key, fallback) {
+        const translated = this.game?.t?.(key);
+        return translated && translated !== key ? translated : fallback;
+    }
+
+    ensurePressToTalkButton(slot) {
+        if (!slot || !document.createElement || !slot.appendChild) return null;
+        if (this.pressToTalkButton?.parentNode === slot) return this.pressToTalkButton;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.id = "voice-ptt-btn";
+        button.className = "voice-unlock-btn voice-ptt-btn";
+        button.style.touchAction = "none";
+        const finish = (input) => {
+            if (this.activeTalkInput !== input) return;
+            this.stopSpeaking();
+        };
+        button.addEventListener("pointerdown", (event) => {
+            if (event.button !== 0 || event.isPrimary === false || this.activeTalkInput) return;
+            if (!this.startSpeaking(`pointer:${event.pointerId}`)) return;
+            event.preventDefault();
+            try { button.setPointerCapture?.(event.pointerId); } catch {}
+        });
+        for (const eventType of ["pointerup", "pointercancel", "lostpointercapture"]) {
+            button.addEventListener(eventType, (event) => finish(`pointer:${event.pointerId}`));
+        }
+        button.addEventListener("pointerleave", (event) => {
+            if (!button.hasPointerCapture?.(event.pointerId)) finish(`pointer:${event.pointerId}`);
+        });
+        button.addEventListener("keydown", (event) => {
+            if (![" ", "Enter"].includes(event.key)) return;
+            event.preventDefault();
+            if (!event.repeat && !this.activeTalkInput) this.startSpeaking(`key:${event.key}`);
+        });
+        button.addEventListener("keyup", (event) => {
+            if (![" ", "Enter"].includes(event.key)) return;
+            event.preventDefault();
+            finish(`key:${event.key}`);
+        });
+        button.addEventListener("blur", () => this.stopSpeaking());
+        button.addEventListener("contextmenu", (event) => event.preventDefault());
+        slot.appendChild(button);
+        this.pressToTalkButton = button;
+        return button;
+    }
+
     syncVisibility() {
+        if (this.voiceRoom && this.voiceRoom !== this.game?.network?.room) this.resetRoom();
         const slot = this.getVoiceSlot();
         const button = this.getVoiceButton();
-        const online = this.isAvailable();
+        const online = Boolean(this.game?.network?.room);
+        const available = this.isAvailable();
         if (slot) slot.classList.toggle("is-hidden", !online);
         if (button) {
-            button.disabled = !online;
-            button.classList.toggle("is-ready", online);
-            button.classList.toggle("is-speaking", online && this.isEnabled);
-            button.setAttribute("aria-pressed", online && this.isEnabled ? "true" : "false");
+            button.disabled = !available || this.capturePending;
+            button.classList.toggle("is-ready", available);
+            button.classList.toggle("is-speaking", available && this.isSpeaking);
+            button.setAttribute("aria-pressed", String(available && this.isEnabled));
+            button.setAttribute("aria-busy", String(this.capturePending));
         }
         if (!online) {
             this.setStatus("");
-        } else if (!supportsVoiceChat()) {
-            this.setStatus(this.game?.t?.("voice-unavailable") || "Voice unavailable");
-        } else if (this.audioPlaybackBlocked) {
-            this.setStatus(this.game?.t?.("voice-enable-sound") || "Enable sound");
+        } else if (!available) {
+            this.setStatus(this.voiceText("voice-unavailable", "Voice unavailable"));
         } else if (!this.statusText) {
-            this.setStatus(this.game?.t?.("voice-ready") || "Voice ready");
+            this.setStatus(this.voiceText("voice-join-muted", "Join voice with microphone muted"));
+        }
+        const talkButton = this.isEnabled ? this.ensurePressToTalkButton(slot) : this.pressToTalkButton;
+        if (talkButton) {
+            const title = this.voiceText("voice-push-to-talk", "Hold to talk");
+            talkButton.hidden = !available || !this.isEnabled;
+            talkButton.disabled = !available || !this.isEnabled;
+            talkButton.classList.toggle("is-speaking", this.isSpeaking);
+            talkButton.textContent = title;
+            talkButton.title = title;
+            talkButton.setAttribute("aria-label", title);
         }
         this.updateAudioUnlockUi();
     }
@@ -197,107 +267,185 @@ export class VoiceChatManager {
     setStatus(text = "") {
         this.statusText = String(text || "");
         const el = this.getVoiceStatusEl();
-        if (el) el.textContent = "";
+        if (el) {
+            el.setAttribute?.("aria-live", "polite");
+            if (el.textContent !== this.statusText) el.textContent = this.statusText;
+        }
         const button = this.getVoiceButton();
         if (button) {
-            const title = this.statusText || this.game?.t?.("voice-ready") || "Voice ready";
+            const title = this.isEnabled
+                ? this.voiceText("voice-leave", "Leave voice chat")
+                : (this.statusText || this.voiceText("voice-join-muted", "Join voice with microphone muted"));
             button.title = title;
             button.setAttribute("aria-label", title);
         }
     }
 
+    sendLocalVoiceState() {
+        try {
+            this.game?.network?.sendVoiceSignal?.({
+                kind: "state",
+                enabled: this.isEnabled,
+                speaking: this.isSpeaking,
+                name: this.game?.playerName || ""
+            });
+        } catch {
+            // Transport can close while releasing the microphone.
+        }
+    }
+
+    addCaptureListeners() {
+        globalThis.window?.addEventListener?.("blur", this.releaseOnBlur);
+        globalThis.window?.addEventListener?.("pagehide", this.disableOnPageHide);
+        globalThis.document?.addEventListener?.("visibilitychange", this.disableOnHidden);
+    }
+
+    removeCaptureListeners() {
+        globalThis.window?.removeEventListener?.("blur", this.releaseOnBlur);
+        globalThis.window?.removeEventListener?.("pagehide", this.disableOnPageHide);
+        globalThis.document?.removeEventListener?.("visibilitychange", this.disableOnHidden);
+    }
+
+    releaseTracks(stream = this.localStream) {
+        for (const track of stream?.getTracks?.() || stream?.getAudioTracks?.() || []) {
+            try { track.enabled = false; } catch {}
+            try { track.stop(); } catch {}
+        }
+    }
+
+    startSpeaking(input = "external") {
+        const track = this.localAudioTrack;
+        if (!this.isEnabled || this.isSpeaking || !track || track.readyState === "ended"
+            || !this.isAvailable() || this.voiceRoom !== this.game?.network?.room
+            || globalThis.document?.visibilityState === "hidden") return false;
+        this.activeTalkInput = input;
+        this.isSpeaking = true;
+        track.enabled = true;
+        this.sendLocalVoiceState();
+        this.setStatus(this.voiceText("voice-speaking", "Speaking"));
+        this.syncVisibility();
+        // Safety cutoff if an operating-system gesture swallows the release event.
+        this.stopTalkTimer = setTimeout(() => this.stopSpeaking(), 15000);
+        return true;
+    }
+
+    stopSpeaking() {
+        clearTimeout(this.stopTalkTimer);
+        this.stopTalkTimer = null;
+        this.activeTalkInput = null;
+        const wasSpeaking = this.isSpeaking;
+        this.isSpeaking = false;
+        if (this.localAudioTrack) this.localAudioTrack.enabled = false;
+        if (wasSpeaking && this.voiceRoom === this.game?.network?.room) this.sendLocalVoiceState();
+        if (this.isEnabled && wasSpeaking) {
+            this.setStatus(this.voiceText("voice-push-to-talk", "Hold to talk"));
+            this.syncVisibility();
+        }
+    }
+
     async toggleVoice() {
-        if (this.destroyed || !this.isAvailable()) return;
+        if (!this.isAvailable() || this.capturePending) return;
         if (this.isEnabled) {
-            debugLog("[VOICE_DEBUG] toggle:off");
             await this.disableVoice();
         } else {
-            debugLog("[VOICE_DEBUG] toggle:on");
             await this.enableVoice();
         }
     }
 
     async enableVoice() {
-        if (this.destroyed || !this.isAvailable()) return;
-        this.isEnabled = true;
-        this.isSpeaking = true;
+        if (this.isEnabled || this.capturePending || !this.isAvailable()) return false;
+        const room = this.game?.network?.room;
+        const epoch = ++this.captureEpoch;
+        this.voiceRoom = room;
+        this.capturePending = true;
+        this.addCaptureListeners();
+        this.setStatus(this.voiceText("voice-requesting", "Requesting microphone access"));
+        this.syncVisibility();
 
-        debugLog("[VOICE_DEBUG] getUserMedia:start");
+        let stream;
         try {
-            this.localStream = await navigator.mediaDevices.getUserMedia({
-                audio: {
-                    echoCancellation: true,
-                    noiseSuppression: true,
-                    autoGainControl: true
-                },
+            stream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
                 video: false
             });
-            this.localAudioTrack = this.localStream.getAudioTracks()[0] || null;
-            if (this.localAudioTrack) {
-                this.localAudioTrack.enabled = true;
+            if (epoch !== this.captureEpoch || room !== this.game?.network?.room
+                || globalThis.document?.visibilityState === "hidden") {
+                this.releaseTracks(stream);
+                if (epoch === this.captureEpoch) this.resetRoom();
+                return false;
             }
-            debugLog("[VOICE_DEBUG] getUserMedia:success");
-        } catch (error) {
-            debugLog("[VOICE_DEBUG] getUserMedia:error");
-            this.isEnabled = false;
+            const tracks = stream.getAudioTracks();
+            if (!tracks.length) throw Object.assign(new Error("No microphone"), { name: "NotFoundError" });
+            for (const track of tracks) track.enabled = false;
+            this.localStream = stream;
+            this.localAudioTrack = tracks[0];
+            this.capturePending = false;
+            this.isEnabled = true;
             this.isSpeaking = false;
-            this.setStatus(this.game?.t?.("voice-denied") || "Microphone access denied");
-            this.game?.renderer?.showMessage?.(this.game?.t?.("voice-denied") || "Microphone access denied", 2200);
-            return;
-        }
+            const track = this.localAudioTrack;
+            track.addEventListener?.("ended", () => {
+                if (this.localAudioTrack !== track) return;
+                void this.disableVoice();
+                this.showCaptureError({ name: "NotReadableError" });
+            }, { once: true });
+            this.sendLocalVoiceState();
 
-        debugLog("[VOICE_DEBUG] voice:state:send enabled true");
-        this.game.network.sendVoiceSignal({
-            kind: "state",
-            enabled: true,
-            speaking: true,
-            name: this.game?.playerName || ""
-        });
-
-        const remoteSessions = this.getRemoteHumanSessions();
-        for (const sessionId of remoteSessions) {
-            if (this.voiceEnabledBySessionId.get(sessionId) === true) {
-                this.connectPeer(sessionId);
+            for (const sessionId of this.getRemoteHumanSessions()) {
+                if (this.voiceEnabledBySessionId.get(sessionId) === true) this.connectPeer(sessionId);
             }
+            this.setStatus(this.voiceText("voice-push-to-talk", "Hold to talk"));
+            this.syncVisibility();
+            this.updateSpeakerUi();
+            return true;
+        } catch (error) {
+            if (this.localStream !== stream) this.releaseTracks(stream);
+            if (epoch !== this.captureEpoch) return false;
+            await this.disableVoice();
+            this.showCaptureError(error);
+            return false;
         }
+    }
 
-        this.setStatus(this.game?.t?.("voice-speaking") || "Speaking");
+    showCaptureError(error) {
+        const messages = {
+            NotAllowedError: ["voice-denied", "Microphone access denied"],
+            SecurityError: ["voice-denied", "Microphone access denied"],
+            NotFoundError: ["voice-no-microphone", "No microphone available"],
+            NotReadableError: ["voice-microphone-busy", "Microphone unavailable or in use"],
+            AbortError: ["voice-microphone-busy", "Microphone unavailable or in use"]
+        };
+        const [key, fallback] = messages[error?.name] || ["voice-unavailable", "Voice unavailable"];
+        const text = this.voiceText(key, fallback);
+        this.setStatus(text);
+        this.game?.renderer?.showMessage?.(text, 2200);
+    }
+
+    async disableVoice() {
+        const shouldSignal = this.isEnabled && this.voiceRoom === this.game?.network?.room;
+        this.clearCapture();
+        if (shouldSignal) this.sendLocalVoiceState();
+
+        for (const sessionId of new Set([...this.peersBySessionId.keys(), ...this.remoteAudioBySessionId.keys()])) {
+            this.closePeer(sessionId, "local-disabled");
+        }
+        this.setStatus(this.voiceText("voice-join-muted", "Join voice with microphone muted"));
         this.syncVisibility();
         this.updateSpeakerUi();
     }
 
-    async disableVoice() {
+    clearCapture() {
+        this.captureEpoch += 1;
+        this.capturePending = false;
         this.isEnabled = false;
         this.isSpeaking = false;
-
-        debugLog("[VOICE_DEBUG] voice:state:send enabled false");
-        this.game.network.sendVoiceSignal({
-            kind: "state",
-            enabled: false,
-            speaking: false,
-            name: this.game?.playerName || ""
-        });
-
-        for (const sessionId of Array.from(this.peersBySessionId.keys())) {
-            this.closePeer(sessionId, "local-disabled");
-        }
-
-        if (this.localAudioTrack) {
-            try { this.localAudioTrack.stop(); } catch {}
-            this.localAudioTrack = null;
-        }
-        if (this.localStream) {
-            for (const track of this.localStream.getTracks()) {
-                try { track.stop(); } catch {}
-            }
-            this.localStream = null;
-        }
-
-        debugLog("[VOICE_DEBUG] voice:off:cleanup");
-
-        this.setStatus(this.game?.t?.("voice-ready") || "Voice ready");
-        this.syncVisibility();
-        this.updateSpeakerUi();
+        this.voiceRoom = null;
+        this.activeTalkInput = null;
+        clearTimeout(this.stopTalkTimer);
+        this.stopTalkTimer = null;
+        this.removeCaptureListeners();
+        this.releaseTracks();
+        this.localAudioTrack = null;
+        this.localStream = null;
     }
 
     connectPeer(remoteSessionId) {
@@ -318,21 +466,19 @@ export class VoiceChatManager {
         }
         this.peersBySessionId.set(targetSessionId, peer);
 
-        if (this.localStream) {
-            for (const track of this.localStream.getAudioTracks()) {
-                peer.addTrack(track, this.localStream);
-                debugLog(`[VOICE_DEBUG] peer:addTrack ${track.id} ${track.readyState} ${track.enabled}`);
-            }
+        if (this.localStream && this.localAudioTrack) {
+            peer.addTrack(this.localAudioTrack, this.localStream);
         }
 
         peer.onicecandidate = (event) => {
-            if (event.candidate) {
+            if (event.candidate && this.peersBySessionId.get(targetSessionId) === peer) {
                 debugLog(`[VOICE_DEBUG] ice:send ${targetSessionId}`);
                 this.sendSignal(targetSessionId, "candidate", { candidate: event.candidate });
             }
         };
 
         peer.ontrack = (event) => {
+            if (this.peersBySessionId.get(targetSessionId) !== peer || this.isPlayerMuted(targetSessionId)) return;
             debugLog(`[VOICE_DEBUG] remote:ontrack ${targetSessionId}`);
             const stream = event.streams?.[0] || (event.track ? new MediaStream([event.track]) : null);
             if (stream) {
@@ -353,6 +499,7 @@ export class VoiceChatManager {
         try {
             const offer = await peer.createOffer();
             await peer.setLocalDescription(offer);
+            if (this.peersBySessionId.get(remoteSessionId) !== peer) return;
             debugLog(`[VOICE_DEBUG] offer:send ${remoteSessionId}`);
             this.sendSignal(remoteSessionId, "offer", { description: peer.localDescription });
         } catch (error) {
@@ -421,6 +568,7 @@ export class VoiceChatManager {
                 await this.flushQueuedCandidates(peer);
                 const answer = await peer.createAnswer();
                 await peer.setLocalDescription(answer);
+                if (this.peersBySessionId.get(fromSessionId) !== peer) return;
                 debugLog(`[VOICE_DEBUG] answer:send ${fromSessionId}`);
                 this.sendSignal(fromSessionId, "answer", { description: peer.localDescription });
                 return;
@@ -473,6 +621,7 @@ export class VoiceChatManager {
     }
 
     attachRemoteStream(sessionId, stream) {
+        if (!this.isEnabled || this.voiceRoom !== this.game?.network?.room || this.isPlayerMuted(sessionId)) return;
         let audio = this.remoteAudioBySessionId.get(sessionId);
         if (!audio) {
             audio = document.createElement("audio");
@@ -491,12 +640,14 @@ export class VoiceChatManager {
         audio.srcObject = stream;
         
         audio.play().then(() => {
+            if (this.remoteAudioBySessionId.get(sessionId) !== audio) return;
             debugLog(`[VOICE_DEBUG] audio:play:success ${sessionId}`);
             this.remoteAudioPlayback.set(sessionId, true);
-            this.audioPlaybackBlocked = false;
+            this.audioPlaybackBlocked = Array.from(this.remoteAudioPlayback.values()).some((playing) => playing === false);
             this.updateAudioUnlockUi();
             this.updateSpeakerUi();
         }).catch((error) => {
+            if (this.remoteAudioBySessionId.get(sessionId) !== audio) return;
             this.remoteAudioPlayback.set(sessionId, false);
             this.audioPlaybackBlocked = true;
             debugLog(`[VOICE_DEBUG] audio:play:error ${sessionId} ${error?.name || error}`);
@@ -528,13 +679,13 @@ export class VoiceChatManager {
         this.updateSpeakerUi();
     }
 
-    resetRoom() {
-        this.isEnabled = false;
-        this.isSpeaking = false;
-        this.statusText = "";
+    resetRoom({ preserveMutes = false } = {}) {
+        this.clearCapture();
+        this.roomState = null;
+        this.setStatus("");
         this.audioPlaybackBlocked = false;
-        this.mutedPlayers.clear();
-        for (const sessionId of Array.from(this.peersBySessionId.keys())) {
+        if (!preserveMutes) this.mutedPlayers.clear();
+        for (const sessionId of new Set([...this.peersBySessionId.keys(), ...this.remoteAudioBySessionId.keys()])) {
             this.closePeer(sessionId, "room-reset");
         }
         this.peersBySessionId.clear();
@@ -542,22 +693,14 @@ export class VoiceChatManager {
         this.voiceEnabledBySessionId.clear();
         this.remoteSpeaking.clear();
         this.remoteAudioPlayback.clear();
-        this.updateAudioUnlockUi();
+        this.syncVisibility();
+        this.updateSpeakerUi();
     }
 
     destroy() {
         this.resetRoom();
-        if (this.localAudioTrack) {
-            try { this.localAudioTrack.stop(); } catch {}
-            this.localAudioTrack = null;
-        }
-        if (this.localStream) {
-            for (const track of this.localStream.getTracks()) {
-                try { track.stop(); } catch {}
-            }
-            this.localStream = null;
-        }
-        this.setStatus("");
+        this.pressToTalkButton?.remove();
+        this.pressToTalkButton = null;
     }
 
     updateAudioUnlockUi() {
@@ -586,16 +729,18 @@ export class VoiceChatManager {
                 audio.muted = false;
                 audio.volume = 1;
                 await audio.play();
+                if (this.remoteAudioBySessionId.get(sessionId) !== audio) continue;
                 debugLog(`[VOICE_DEBUG] audio:play:success ${sessionId}`);
                 this.remoteAudioPlayback.set(sessionId, true);
                 unlocked = true;
             } catch (error) {
+                if (this.remoteAudioBySessionId.get(sessionId) !== audio) continue;
                 this.remoteAudioPlayback.set(sessionId, false);
                 debugLog(`[VOICE_DEBUG] audio:play:error ${sessionId} ${error?.name || error}`);
             }
         }
 
-        this.audioPlaybackBlocked = !unlocked && audioEntries.length > 0;
+        this.audioPlaybackBlocked = Array.from(this.remoteAudioPlayback.values()).some((playing) => playing === false);
         this.updateAudioUnlockUi();
         this.updateSpeakerUi();
         return unlocked;

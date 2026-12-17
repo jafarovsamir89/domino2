@@ -206,3 +206,216 @@
         animation: none;
     }
 }
+
+/* Studio pass: one play hierarchy, with the same shell for both rulesets. */
+#start-screen .start-hero {
+    min-height: clamp(110px, 17vh, 152px);
+    padding-block: 18px;
+    background:
+        radial-gradient(ellipse at 12% 52%, #57738d70, transparent 55%),
+        linear-gradient(145deg, #29465e, #172a3b 72%);
+}
+#start-screen .brand-lockup {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 4.5vw, 26px);
+    max-width: 390px;
+    margin-inline: auto;
+    padding-inline: 6px;
+}
+#start-screen .brand-copy { justify-items: start; text-align: left; }
+#start-screen .start-title-row { justify-content: start; }
+#start-screen .game-title {
+    font-size: clamp(1.33rem, 5.9vw, 2.25rem);
+    text-wrap: unset;
+    overflow-wrap: anywhere;
+    margin: 0;
+}
+#start-screen .start-hero-subtitle {
+    margin: 0;
+    color: #c9dae5;
+    font-size: clamp(.75rem, 3vw, .9rem);
+    font-weight: 650;
+    line-height: 1.3;
+}
+#start-screen .domino-logo .tile {
+    box-shadow: 0 3px #b8a677, 0 7px 14px #080f16b0;
+    transform: rotate(-8deg);
+}
+#start-screen .baku-play-icon {
+    display: grid;
+    place-items: center;
+    width: 31px;
+    height: 31px;
+    border-radius: 10px;
+    background: #12392e26;
+    font-size: .9rem;
+}
+#start-screen .baku-quick-play #quick-practice-note { font-weight: 550; }
+#start-screen .auth-landing-card {
+    border-color: #426071;
+    opacity: 1;
+}
+#start-screen .auth-landing-card .auth-landing-head h2 {
+    color: #e4eef2;
+    font-size: clamp(1.13rem, 5vw, 1.35rem);
+}
+#start-screen .auth-landing-card .modal-desc { line-height: 1.4; }
+#start-screen .auth-landing-card .auth-provider-btn { margin: 0; }
+
+:is(#menu-screen, #round-end-screen, #game-over-screen) {
+    --studio-ink: #fff1d7;
+    --studio-body: #d6e3ec;
+    --studio-edge: #536e82;
+    --studio-panel: #182b3d;
+    --studio-surface: #223b50;
+    --studio-action: #80e0c3;
+    --studio-action-ink: #132927;
+}
+#menu-screen.screen.overlay {
+    padding: clamp(10px, 4vw, 22px);
+    background: #0b141dd9;
+    backdrop-filter: none;
+}
+#menu-screen .menu-panel {
+    display: grid;
+    gap: 10px;
+    width: min(100%, 370px);
+    max-height: calc(100dvh - 2 * max(12px, env(safe-area-inset-top)));
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: clamp(15px, 5vw, 23px);
+    border-color: var(--studio-edge);
+    border-radius: 20px;
+    background: var(--studio-panel);
+    box-shadow: 0 14px 36px #0006;
+    backdrop-filter: none;
+}
+#menu-screen .menu-panel h2 {
+    margin: 0 0 3px;
+    color: var(--studio-ink);
+    font-size: clamp(1.25rem, 5vw, 1.5rem);
+    letter-spacing: -.025em;
+}
+#menu-screen .menu-panel .btn,
+:is(#round-end-screen, #game-over-screen) .overlay-content .btn {
+    min-height: 48px;
+    margin: 0;
+    padding-inline: 10px;
+    border-radius: 12px;
+    white-space: normal;
+    line-height: 1.25;
+}
+#menu-screen .menu-panel .btn:not(.is-hidden) { width: 100%; }
+#menu-screen .menu-panel :is(#menu-next-track, #menu-toggle-mute, #menu-newgame),
+#game-over-screen .overlay-content #game-over-quit-btn {
+    border-color: var(--studio-edge);
+    background: var(--studio-surface);
+    color: var(--studio-body);
+}
+#menu-screen .menu-panel #menu-quit {
+    border-color: #ad7268;
+    background: #513638;
+    color: #ffdfd8;
+}
+#menu-screen .menu-panel #menu-resume,
+#round-end-screen .overlay-content #next-round-btn,
+#game-over-screen .overlay-content #new-game-btn {
+    border-color: #c4f1e3;
+    background: var(--studio-action);
+    color: var(--studio-action-ink);
+    font-weight: 800;
+}
+#menu-screen .menu-panel #menu-resume:active,
+#round-end-screen .overlay-content #next-round-btn:active,
+#game-over-screen .overlay-content #new-game-btn:active { background: #acf1dc; }
+:is(#menu-screen, #round-end-screen, #game-over-screen) button:focus-visible,
+:is(#solo-modal, #online-modal) :is(button, input):focus-visible {
+    outline: 2px solid #fff0c6;
+    outline-offset: 2px;
+}
+#menu-screen .menu-copyright {
+    position: static;
+    margin: 3px 0 0;
+    padding-top: 0;
+    color: #b4c7d5;
+    text-align: center;
+}
+:is(#solo-modal, #online-modal) .modal-card {
+    border-color: #536e82;
+    background: #182b3d;
+    box-shadow: 0 14px 36px #0006;
+}
+:is(#solo-modal, #online-modal) :is(.btn-option, .modal-close-btn, .modal-footer .btn, input[type="text"]) {
+    min-height: 48px;
+}
+:is(#solo-modal, #online-modal) .btn-option.active {
+    border-color: #80e0c3;
+    background: #2c554e;
+    color: #e3fff6;
+    box-shadow: inset 0 -2px #80e0c3;
+}
+:is(#solo-modal, #online-modal) .settings-group label { color: #d6e3ec; }
+:is(#round-end-screen, #game-over-screen).result-overlay-test .overlay-content {
+    max-height: calc(100dvh - 36px);
+    padding: clamp(15px, 4.5vw, 21px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-color: var(--studio-edge);
+    background: #182b3df5 !important;
+    box-shadow: 0 14px 36px #0006;
+}
+:is(#round-end-screen, #game-over-screen).result-overlay-test .overlay-content :is(h2, h3, p, div) {
+    color: var(--studio-ink);
+    text-shadow: none;
+}
+:is(#round-end-screen, #game-over-screen).result-overlay-test .overlay-content .btn {
+    transform: none;
+    margin-top: 10px;
+    box-shadow: none;
+}
+:is(#round-end-screen, #game-over-screen) .btn-review-toggle {
+    min-width: 42px;
+    min-height: 42px;
+}
+@media (max-width: 370px) and (max-height: 650px) {
+    #start-screen .start-hero { padding-block: 15px; }
+    #start-screen .domino-logo .tile { scale: .84; transform-origin: left center; }
+    #start-screen .brand-lockup { gap: 0; }
+    #start-screen .auth-landing-card .auth-landing-actions { gap: 8px; }
+}
+@media (max-height: 470px) and (orientation: landscape) {
+    #menu-screen .menu-panel { max-height: calc(100dvh - 24px); }
+}
+
+#solo-modal #dloss-setting {
+    min-width: 56px;
+    padding-inline: 10px;
+    border: 1px solid #536e82;
+    border-radius: 12px;
+    background: #223b50;
+    color: #fff1d7;
+    font-variant-numeric: tabular-nums;
+}
+#solo-modal .toggle-card {
+    min-height: 48px;
+    color: #d6e3ec;
+}
+#solo-modal #instant-win-setting { accent-color: #80e0c3; }
+#solo-modal #start-game-btn {
+    border-color: #c4f1e3;
+    background: #80e0c3;
+    color: #132927;
+    box-shadow: none;
+}
+#game-over-screen .game-over-actions .btn { text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+    #start-screen .auth-landing-card,
+    :is(#round-end-screen, #game-over-screen) .overlay-content {
+        animation: none;
+        transition: none;
+    }
+}

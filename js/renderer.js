@@ -1100,9 +1100,13 @@ export class Renderer {
             const value = document.createElement('span');
             value.className = 'score-value';
             value.textContent = String(safeScore);
+            value.title = this.app.format('domino-score-points', { count: safeScore });
+            value.setAttribute('aria-label', value.title);
             const wins = document.createElement('span');
             wins.className = 'score-wins';
-            wins.textContent = ` ${safeRoundWins}`;
+            wins.textContent = ` · ${safeRoundWins}`;
+            wins.title = this.app.format('domino-score-wins', { count: safeRoundWins });
+            wins.setAttribute('aria-label', wins.title);
             it.appendChild(name);
             it.appendChild(document.createTextNode(' '));
             it.appendChild(value);
@@ -1114,7 +1118,7 @@ export class Renderer {
     renderInfo(mr, deal, by, sum, stakeLabel = '') {
         const rText = this.app.t('label-round-short');
         const sText = this.app.t('label-deal-short');
-        this.roundInfoEl.textContent = `${rText}${mr}/3 В· ${sText}${deal}`;
+        this.roundInfoEl.textContent = `${rText}${mr}/3 · ${sText}${deal}`;
         if (!this.stakeInfoEl) this.stakeInfoEl = document.getElementById('stake-info');
         if (this.stakeInfoEl) {
             const hud = this.app?.getTopRightHudState?.() || null;
@@ -1132,7 +1136,14 @@ export class Renderer {
             this.stakeInfoEl.dataset.source = hud?.sourceField || '';
             this.stakeInfoEl.dataset.value = stakeLabel || '';
         }
-        this.boneyardInfoEl.textContent = `${this.app.t('label-boneyard-short')}: ${sum}`;
+        this.boneyardInfoEl.textContent = `${this.app.t('label-boneyard-short')}: ${by}`;
+        const previousHint = this._openEndsHint || '';
+        const total = Number(sum);
+        this._openEndsHint = this.app.mode === 'telefon' && this.app.board?.nodes?.length && Number.isFinite(total)
+            ? this.app.format('domino-score-open-ends', { total }) : '';
+        if (this.messageEl && (!this.messageEl.textContent || this.messageEl.textContent === previousHint)) {
+            this.messageEl.textContent = this._openEndsHint;
+        }
         this.renderBoneyard(by);
     }
 
@@ -1159,13 +1170,13 @@ export class Renderer {
         this.messageEl.textContent = t;
         if (dur > 0) {
             setTimeout(() => {
-                if (this.messageEl.textContent === t) this.messageEl.textContent = '';
+                if (this.messageEl.textContent === t) this.messageEl.textContent = this._openEndsHint || '';
             }, dur);
         }
     }
 
     clearMessage() {
-        this.messageEl.textContent = '';
+        this.messageEl.textContent = this._openEndsHint || '';
     }
 
     showScorePopup(pts) {

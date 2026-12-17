@@ -245,6 +245,8 @@ export class KonvaBoardRenderer {
         });
         this.layer = new Konva.Layer({ listening: false });
         this.stage.add(this.layer);
+        // Stage options do not propagate to the layer's scene canvas.
+        this.layer.getCanvas?.()?.setPixelRatio?.(pixelRatio);
 
         if (window.ResizeObserver) {
             this.resizeObserver = new ResizeObserver(() => {
@@ -614,6 +616,7 @@ export class KonvaBoardRenderer {
             anchor.dataset.orientation = node.orientation || 'horizontal';
             anchor.style.cssText = [
                 'position:absolute',
+                'transform:none',
                 `left:${rect.left}px`,
                 `top:${rect.top}px`,
                 `width:${rect.width}px`,
@@ -1070,6 +1073,8 @@ export class KonvaBoardRenderer {
                 button.style.cursor = 'pointer';
                 button.style.background = '#20374C';
                 button.style.boxShadow = 'inset 0 0 0 2px #80E0C3';
+                button.style.filter = 'none';
+                button.style.animation = 'none';
                 button.style.color = '#FFF1D7';
                 button.style.lineHeight = '1';
                 button.textContent = ({ left: '‹', right: '›', top: '↑', bottom: '↓' })[side] || '+';

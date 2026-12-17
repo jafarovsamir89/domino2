@@ -4,11 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Telefon - Domino</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/studio-font.css?v=1">
     <link rel="stylesheet" href="css/style.css?v=round-stage-68-gift-center-fix">
-    <link rel="stylesheet" href="css/baku.css?v=1">
+    <link rel="stylesheet" href="css/baku.css?v=2">
+    <link rel="stylesheet" href="css/practice-guide.css?v=1">
     <link rel="icon" href="assets/icon.png">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f1923">
@@ -97,6 +96,7 @@
                                 <div class="start-title-row">
                                     <h1 class="game-title" data-i18n="game-title-telefon" data-mode-text="title">Domino (Telefon)</h1>
                                 </div>
+                                <p class="start-hero-subtitle" data-i18n="game-subtitle-telefon" data-mode-text="subtitle">Azərbaycan Dominosu</p>
                             </div>
                         </div>
                     </section>
@@ -123,6 +123,7 @@
                                 <div class="start-title-row">
                                     <h1 class="game-title" data-i18n="game-title-101" data-mode-text="title">Domino (101)</h1>
                                 </div>
+                                <p class="start-hero-subtitle" data-i18n="game-subtitle-101" data-mode-text="subtitle">Klassik domino</p>
                                 <div class="start-mode-note" data-mode-text="status"></div>
                             </div>
                         </div>
@@ -242,12 +243,12 @@
                     </div>
 
                     <div class="settings-group field-span-2">
-                        <label data-i18n="label-name">Name</label>
+                        <label for="player-name" data-i18n="label-name">Adınız</label>
                         <input type="text" id="player-name" data-i18n="placeholder-player-name" placeholder="Enter your name" maxlength="12" required>
                     </div>
 
                     <div class="rule-grid field-span-2">
-                        <div class="rule-title" data-i18n="label-dloss">Məğlubiyyət həddi</div>
+                        <label class="rule-title" for="dloss-setting" data-i18n="label-dloss">Məğlubiyyət həddi</label>
                         <div class="rule-bottom">
                             <input type="text" id="dloss-setting" class="loss-input" value="255" inputmode="numeric" pattern="[0-9]*" maxlength="3">
                             <label class="toggle-card" for="instant-win-setting">
@@ -696,15 +697,15 @@
         <span id="connection-banner-text"></span>
     </div>
 
-        <div id="menu-screen" class="screen overlay">
+    <div id="menu-screen" class="screen overlay" aria-labelledby="menu-screen-title">
         <div class="overlay-content menu-panel">
-            <h2 data-i18n="menu-title">Menyu</h2>
+            <h2 id="menu-screen-title" data-i18n="menu-title">Menyu</h2>
             <button class="btn btn-menu" id="menu-resume" data-i18n="menu-resume">Davam et</button>
             <button class="btn btn-menu" id="menu-newgame" data-i18n="menu-new">Yeni oyun</button>
             <button class="btn btn-menu" id="menu-next-track" data-i18n="menu-next-track">Növbəti musiqi</button>
             <button class="btn btn-menu" id="menu-toggle-mute" data-i18n="menu-toggle-mute">Səsi söndür</button>
             <button class="btn btn-menu" id="menu-quit" data-i18n="menu-quit">Çıxış</button>
-            <div class="screen-copyright menu-copyright">Все права защищены © SimpleSoft - Domino ver 1.33</div>
+            <div class="screen-copyright menu-copyright">© SimpleSoft · Domino</div>
         </div>
     </div>
 
@@ -740,10 +741,10 @@
     <script src="shared/domino-board-core.cjs" defer></script>
     <script src="shared/domino-rulesets.cjs" defer></script>
     <script src="js/network.js?v=round-stage-68-gift-center-fix" defer></script>
-    <script type="module" src="js/app.js?v=baku-1" defer></script>
+    <script type="module" src="js/app.js?v=baku-2" defer></script>
     <script>
         (() => {
-            const SW_VERSION = 'browser-baku-offline-v1';
+            const SW_VERSION = 'browser-baku-offline-v2';
             const SW_RELOAD_FLAG = 'dominoSwReloadedForVersion';
             let pendingSwReload = false;
 

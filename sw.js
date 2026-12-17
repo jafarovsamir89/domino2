@@ -1,13 +1,19 @@
-const CACHE_NAME = 'domino-baku-v1';
-const SW_VERSION = 'sw-baku-offline-v1';
+const CACHE_NAME = 'domino-baku-v2';
+const SW_VERSION = 'sw-baku-offline-v2';
 const ASSETS = [
     '/',
     '/index.html',
+    '/css/studio-font.css?v=1',
+    '/assets/fonts/Inter-cyrillic.woff2',
+    '/assets/fonts/Inter-latin-ext.woff2',
+    '/assets/fonts/Inter-latin.woff2',
     '/css/style.css',
     '/css/style.css?v=round-stage-68-gift-center-fix',
-    '/css/baku.css?v=1',
+    '/css/baku.css?v=2',
+    '/css/practice-guide.css?v=1',
     '/js/splash.js?v=baku-1',
-    '/js/app.js?v=baku-1',
+    '/js/app.js?v=baku-2',
+    '/js/practice-guide.js',
     '/js/endpoints.js',
     '/js/network.js?v=round-stage-68-gift-center-fix',
     '/js/account.js',

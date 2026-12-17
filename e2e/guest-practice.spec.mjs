@@ -1,9 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 
 const appOrigin = "http://127.0.0.1:4173";
 const unavailableApi = `${appOrigin}/test-api`;
 
-async function enterUnauthenticatedApp(page, { skipSplash = true } = {}) {
+async function enterUnauthenticatedApp(page, { skipSplash = true, urlPath = '/index.html' } = {}) {
   const postBootRequests = [];
   let countRequests = false;
 
@@ -40,7 +40,7 @@ async function enterUnauthenticatedApp(page, { skipSplash = true } = {}) {
     };
   }, { skipSplash, unavailableApi, appOrigin });
 
-  await page.goto("/index.html");
+  await page.goto(urlPath);
   await expect(page.getByTestId("guest-play")).toBeVisible();
   return {
     postBootRequests,
@@ -67,11 +67,7 @@ for (const [handle, mode] of [["telefon", "telefon"], ["101", "classic101"]]) {
   });
 }
 
-test("guest can play a visible legal tile without signing in", async ({ page }) => {
-  await enterUnauthenticatedApp(page);
-  await page.getByTestId("guest-mode-telefon").click();
-  await page.getByTestId("guest-play").click();
-
+async function playFirstLegalMove(page, { touch = false } = {}) {
   // Find a legal single-end move without performing internal game actions.
   // The test only clicks a tile, exactly as a user does on this fixture.
   const position = await page.waitForFunction(() => {
@@ -95,7 +91,9 @@ test("guest can play a visible legal tile without signing in", async ({ page }) 
     };
   });
   const selected = await position.jsonValue();
-  await page.locator(`#player-hand .playable[data-hand-index="${selected.tileIndex}"]`).click();
+  const tile = page.locator(`#player-hand .playable[data-hand-index="${selected.tileIndex}"]`);
+  if (touch) await tile.tap();
+  else await tile.click();
   await expect.poll(() => page.evaluate(
     (tileId) => window.game?.board?.nodes?.filter(({ tile }) => String(tile.id) === tileId).length,
     selected.tileId
@@ -104,6 +102,14 @@ test("guest can play a visible legal tile without signing in", async ({ page }) 
     (tileId) => window.game?.hands?.[window.game.humanPlayerIndex]?.some(({ id }) => String(id) === tileId),
     selected.tileId
   )).toBe(false);
+}
+
+test("guest can play a visible legal tile without signing in", async ({ page }) => {
+  await enterUnauthenticatedApp(page);
+  await page.getByTestId("guest-mode-telefon").click();
+  await page.getByTestId("guest-play").click();
+
+  await playFirstLegalMove(page);
 });
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 412, height: 915 }]) {
@@ -137,8 +143,10 @@ test("a previously loaded browser can reopen Telefon with no network", async ({ 
     }
   });
   await expect.poll(() => page.evaluate(async () => {
-    const c = await caches.open('domino-baku-v1');
-    return Boolean(await c.match('/js/app.js?v=baku-1')) && Boolean(await c.match('/shared/domino-rulesets.cjs'));
+    const appScript = document.querySelector('script[src^="js/app.js"]');
+    return Boolean(appScript?.src && await caches.match(appScript.src))
+      && Boolean(await caches.match('/shared/domino-rulesets.cjs'))
+      && Boolean(await caches.match('/js/practice-guide.js'));
   })).toBe(true);
   await context.setOffline(true);
   await page.reload();
@@ -147,3 +155,130 @@ test("a previously loaded browser can reopen Telefon with no network", async ({ 
   await expect(page.locator('#player-hand .tile').first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.game?.offlinePractice)).toBe(true);
 });
+
+
+test("quick rules follow selected mode and restore keyboard focus", async ({ page }) => {
+  await enterUnauthenticatedApp(page);
+  const opener = page.locator("#practice-rules-open");
+  const dialog = page.locator("#practice-rules-dialog");
+  await page.getByTestId("guest-mode-telefon").click();
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("h2")).toContainText("365");
+  await expect(dialog).toContainText("2 + 3 = 5");
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(opener).toBeFocused();
+
+  await page.getByTestId("guest-mode-101").click();
+  await opener.click();
+  await expect(dialog.locator("h2")).toContainText("101");
+  await expect(dialog).toContainText("13");
+  await expect(dialog).not.toContainText("2 + 3 = 5");
+  await dialog.getByRole("button").click();
+  await expect(opener).toBeFocused();
+});
+
+test("practice difficulty persists and starts the same real bot mode", async ({ page }) => {
+  await enterUnauthenticatedApp(page);
+  const details = page.locator("#practice-options");
+  await details.locator("summary").click();
+  await details.locator("select").selectOption("hard");
+  await page.reload();
+  await details.locator("summary").click();
+  await expect(details.locator("select")).toHaveValue("hard");
+  await page.getByTestId("guest-play").click();
+  await expect(page.locator("#game-screen")).toHaveClass(/\bactive\b/);
+  await expect.poll(() => page.evaluate(() => ({ difficulty: window.game?.difficulty, offline: window.game?.offlinePractice })))
+    .toEqual({ difficulty: "hard", offline: true });
+});
+
+
+test("a private invitation is visible but never joins or signs in by itself", async ({ page }) => {
+  await enterUnauthenticatedApp(page, { urlPath: "/index.html?room=ABCD&keep=1" });
+  const card = page.locator("#shared-room-preview");
+  await expect(card).toContainText("ABCD");
+  await expect.poll(() => page.evaluate(() => window.game?.network?.isMultiplayer)).not.toBe(true);
+  await page.getByTestId("shared-room-review").click();
+  await expect(page.locator("#landing-google-login-btn")).toBeFocused();
+  await expect(page.locator("#online-modal")).not.toHaveClass(/\bactive\b/);
+  await page.getByTestId("shared-room-dismiss").click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("guest-play")).toBeFocused();
+  const url = new URL(page.url());
+  expect(url.searchParams.has("room")).toBe(false);
+  expect(url.searchParams.get("keep")).toBe("1");
+});
+
+test("invalid invitation links show no join prompt", async ({ page }) => {
+  await enterUnauthenticatedApp(page, { urlPath: "/index.html?room=I0O1" });
+  await expect(page.getByTestId("shared-room-review")).toHaveCount(0);
+});
+
+
+test.describe("Android touch (Pixel 7 emulation)", () => {
+  const { defaultBrowserType: _browserType, ...pixel7 } = devices["Pixel 7"];
+  test.use(pixel7);
+
+  test("guest can tap a legal tile and replay from match result", async ({ page }, testInfo) => {
+    const stub = await enterUnauthenticatedApp(page);
+    await page.getByTestId("guest-mode-telefon").tap();
+    stub.recordRequests();
+    await page.getByTestId("guest-play").tap();
+    await playFirstLegalMove(page, { touch: true });
+    await expect(page.locator("#board-container")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("android-practice-first-legal-move.png") });
+
+    // Advance directly to the terminal fixture rather than making a full 365-point
+    // match timing-dependent. The visible Replay button starts a fresh real match.
+    const { previousSessionId, winnerName } = await page.evaluate(() => {
+      const game = window.game;
+      const winner = game.humanPlayerIndex === 0 ? 1 : 0;
+      game.clearNextDealAdvanceTimeout();
+      game.clearTurnTimers();
+      game._turnCycleId += 1;
+      game.gameActive = false;
+      game.roundOver = true;
+      game.matchOver = true;
+      game.scores = game.playerNames.map((_, i) => i === winner ? game.ruleset.matchTarget : 0);
+      game.roundWins = game.playerNames.map((_, i) => i === winner ? 1 : 0);
+      game.showMatchResult();
+      return { previousSessionId: game.currentMatchSessionId, winnerName: game.playerNames[winner] };
+    });
+    await expect(page.locator("#game-over-screen")).toHaveClass(/\bactive\b/);
+    await expect(page.locator("#game-over-title")).toContainText(winnerName);
+    await page.locator("#new-game-btn").tap();
+    await expect.poll(() => page.evaluate((previousId) => {
+      const game = window.game;
+      return Boolean(game?.currentMatchSessionId && game.currentMatchSessionId !== previousId
+        && game.offlinePractice && game.gameActive && !game.matchOver && !game.roundOver
+        && game.hands.every((hand) => hand?.length));
+    }, previousSessionId)).toBe(true);
+    await expect(page.locator("#game-over-screen")).not.toHaveClass(/\bactive\b/);
+    expect(stub.postBootRequests.filter((url) => /economy|presence|match|result|settle|reserve/i.test(url))).toEqual([]);
+  });
+});
+
+
+for (const lang of ["az", "ru"]) {
+  test(`320px large-text settings and rules stay readable in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript((value) => window.localStorage.setItem("domino-lang", value), lang);
+    await enterUnauthenticatedApp(page);
+    await page.addStyleTag({ content: "html { font-size:200%; }" });
+    await page.locator("#practice-options summary").click();
+    const picker = page.locator("#practice-difficulty");
+    await expect(picker).toBeVisible();
+    const bounds = await picker.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(321);
+    await page.locator("#practice-rules-open").click();
+    const rules = page.locator("#practice-rules-dialog");
+    await expect(rules).toBeVisible();
+    await expect(rules.locator("h2")).toBeFocused();
+    expect(await rules.evaluate((dialog) => dialog.scrollTop)).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#practice-rules-open")).toBeFocused();
+  });
+}

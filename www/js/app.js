@@ -4,6 +4,7 @@ import { Board, cloneBoard, reconstructBoard } from './board.js';
 import { AIPlayer } from './ai.js';
 import { Renderer } from './renderer.js?v=social-live-2';
 import { translations } from './translations.js';
+import { mountPracticeGuide } from './practice-guide.js';
 import { AccountClient } from './account.js';
 import { VoiceChatManager } from './voice.js';
 import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, nextTrack, toggleMute, stopMusic } from './sounds.js?v=social-live-1';
@@ -973,6 +974,7 @@ class DominoGame {
         this.setLanguage(this.currentLang);
         this.syncStartModeUI();
 
+        mountPracticeGuide(this);
         const quickPracticeBtn = document.getElementById('quick-practice-btn');
         if (quickPracticeBtn) {
             quickPracticeBtn.disabled = false;
@@ -5038,12 +5040,14 @@ class DominoGame {
             this.renderSocialInboxPanel();
         }
 
+        const generation = this._deletedThreadGeneration || 0;
         this._inboxLoadInFlight = (async () => {
             try {
                 const [data, threadData] = await Promise.all([
                     this.account.getInbox(),
                     this.loadMessageThreads().catch(() => [])
                 ]);
+                if ((this._deletedThreadGeneration || 0) !== generation) return this.socialInboxState?.items || [];
                 const items = Array.isArray(data?.items) ? data.items : [];
                 const threads = Array.isArray(threadData) ? threadData : [];
                 const unreadCount = Math.max(0, Number(data?.unreadCount || 0));
@@ -5058,6 +5062,7 @@ class DominoGame {
                 await this.loadSocialSummary();
                 return items;
             } catch (err) {
+                if ((this._deletedThreadGeneration || 0) !== generation) return this.socialInboxState?.items || [];
                 this.socialInboxState = {
                     items: [],
                     unreadCount: 0,
@@ -5389,7 +5394,26 @@ class DominoGame {
                     e.stopPropagation();
                     deleteBtn.disabled = true;
                     try {
+                        const pendingInbox = this._inboxLoadInFlight;
+                        const pendingThreads = this._messageThreadsLoadInFlight;
                         await this.account.deleteMessageThread(playerId);
+                        this._deletedThreadGeneration = (this._deletedThreadGeneration || 0) + 1;
+                        const withoutDeleted = (threads) => (Array.isArray(threads) ? threads : [])
+                            .filter((thread) => String(thread?.player?.id || thread?.playerId || thread?.id || '').trim() !== playerId);
+                        this.accountMessagesState = {
+                            ...this.accountMessagesState,
+                            threads: withoutDeleted(this.accountMessagesState?.threads),
+                            activePlayerId: this.accountMessagesState?.activePlayerId === playerId ? '' : this.accountMessagesState?.activePlayerId
+                        };
+                        this.socialInboxState = {
+                            ...this.socialInboxState,
+                            threads: withoutDeleted(this.socialInboxState?.threads)
+                        };
+                        this.renderSocialInboxPanel();
+                        this.renderAccountMessagesPanel();
+                        const owner = String(this.account?.playerId || this.account?.id || '').trim();
+                        if (owner) await this.saveCachedThreads(owner, this.accountMessagesState.threads);
+                        await Promise.allSettled([pendingInbox, pendingThreads]);
                         await this.loadInboxPage();
                     } catch (err) {
                         this.renderer.showMessage(err?.message || this.t('messages-load-failed'), 1800);
@@ -5592,6 +5616,7 @@ class DominoGame {
             return this._messageThreadsLoadInFlight;
         }
 
+        const generation = this._deletedThreadGeneration || 0;
         const currentState = this.accountMessagesState || {};
         const currentThreads = Array.isArray(currentState.threads) ? currentState.threads : [];
         const shouldShowLoading = !currentThreads.length;
@@ -5607,7 +5632,7 @@ class DominoGame {
 
             if (currentPlayerId) {
                 this.getCachedThreads(currentPlayerId).then((cached) => {
-                    if (cached && cached.length && !this.accountMessagesState?.threads?.length) {
+                    if ((this._deletedThreadGeneration || 0) === generation && cached && cached.length && !this.accountMessagesState?.threads?.length) {
                         this.accountMessagesState = {
                             ...(this.accountMessagesState || {}),
                             threads: cached,
@@ -5622,6 +5647,7 @@ class DominoGame {
         this._messageThreadsLoadInFlight = (async () => {
             try {
                 const items = await this.account.getMessageThreads();
+                if ((this._deletedThreadGeneration || 0) !== generation) return this.accountMessagesState?.threads || [];
                 const threads = Array.isArray(items) ? items : [];
                 const currentActiveId = String(this.accountMessagesState?.activePlayerId || '').trim();
                 const mergedThreads = this.mergeConversationThreads(currentThreads.length ? currentThreads : (this.accountMessagesState?.threads || []), threads, currentActiveId);
@@ -5655,6 +5681,7 @@ class DominoGame {
                 }
                 return mergedThreads;
             } catch (err) {
+                if ((this._deletedThreadGeneration || 0) !== generation) return this.accountMessagesState?.threads || [];
                 const message = err?.message || this.t('messages-load-failed') || this.t('chats-load-failed');
                 this.accountMessagesState = {
                     ...(this.accountMessagesState || {}),
@@ -14251,7 +14278,8 @@ class DominoGame {
             this.openRooms = this._allOpenRooms;
             this.renderOpenRoomsFiltered();
         } catch (err) {
-            this.setSummaryMessage(list, err.message || this.t('account-server-unavailable'));
+            debugLog('Could not load public rooms:', err);
+            if (modal?.classList.contains('active')) this.setSummaryMessage(list, this.t('domino-club-load-failed'));
         }
     }
 
@@ -15127,6 +15155,7 @@ class DominoGame {
                 this.network.joinGame(nextCode, () => {
                     this.sendSocialPresenceUpdate('in_game', { roomCode: nextCode }).catch(() => {});
                     this.setJoinStatus(this.t('online-room-status-joined'));
+                    this.clearSharedRoomPreview(nextCode);
                     resolve(true);
                 }, (err) => {
                     reject(new Error(err));
@@ -15205,67 +15234,150 @@ class DominoGame {
         return code && code !== '....' ? code : '';
     }
 
+    normalizeSharedRoomCode(value) {
+        const code = String(value || '').trim().toUpperCase();
+        return /^[A-HJ-NP-Z2-9]{4}$/.test(code) ? code : '';
+    }
+
     getRoomShareUrl(roomCode) {
-        const code = String(roomCode || '').trim().toUpperCase();
-        if (!code) return window.location.href;
+        const code = this.normalizeSharedRoomCode(roomCode);
+        if (!code) return '';
         try {
-            const url = new URL(window.location.href);
+            const native = typeof window.Capacitor?.isNativePlatform === 'function'
+                ? window.Capacitor.isNativePlatform()
+                : Boolean(window.Capacitor?.getPlatform && window.Capacitor.getPlatform() !== 'web');
+            const base = native
+                ? (globalThis.DOMINO_ENDPOINTS?.GAME_HTTP_BASE || 'https://gamed.simplesoft.az')
+                : window.location.origin;
+            const url = new URL('/', base);
+            if (native ? url.protocol !== 'https:' : !['https:', 'http:'].includes(url.protocol)) return '';
+            url.username = '';
+            url.password = '';
             url.searchParams.set('room', code);
-            url.hash = '';
             return url.toString();
-        } catch {
-            return window.location.href;
-        }
+        } catch { return ''; }
     }
 
     buildRoomShareMessage(roomCode) {
-        const code = String(roomCode || '').trim().toUpperCase();
-        const roomUrl = this.getRoomShareUrl(code);
-        return this.format('online-room-share-message', {
-            code,
-            url: roomUrl
-        });
+        const code = this.normalizeSharedRoomCode(roomCode);
+        const url = this.getRoomShareUrl(code);
+        return url ? this.format('online-room-share-message', { code, url }) : '';
     }
 
     async shareCurrentRoomCode() {
-        const code = this.getCurrentRoomCode();
-        if (!code) return;
-        const roomUrl = this.getRoomShareUrl(code);
+        const code = this.normalizeSharedRoomCode(this.getCurrentRoomCode());
         const message = this.buildRoomShareMessage(code);
+        if (!message) {
+            this.setHostStatus(this.t('online-room-share-fail'));
+            return;
+        }
         try {
             if (navigator.share) {
-                await navigator.share({
-                    title: this.t('online-room-share-title'),
-                    text: message,
-                    url: roomUrl
-                });
+                await navigator.share({ title: this.t('online-room-share-title'), text: message });
                 this.setHostStatus(this.t('online-room-share-opened'));
                 return;
             }
+        } catch (error) {
+            if (error?.name === 'AbortError') return;
+        }
+        try {
             if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(`${message}\n${roomUrl}`);
+                await navigator.clipboard.writeText(message);
                 this.setHostStatus(this.t('online-room-share-copied'));
                 return;
             }
-        } catch (error) {
-            debugLog('Room share failed:', error);
-        }
+        } catch (error) { debugLog('Room share failed:', error); }
         this.setHostStatus(this.t('online-room-share-fail'));
+    }
+
+    clearSharedRoomPreview(code) {
+        if (this.pendingSharedRoomCode !== code) return;
+        this.pendingSharedRoomCode = '';
+        document.getElementById('shared-room-preview')?.remove();
+        try {
+            window.sessionStorage.removeItem('domino-shared-room');
+            const url = new URL(window.location.href);
+            if (this.normalizeSharedRoomCode(url.searchParams.get('room') || url.searchParams.get('code')) === code) {
+                url.searchParams.delete('room');
+                url.searchParams.delete('code');
+                window.history.replaceState(window.history.state, '', url.toString());
+            }
+        } catch {}
+    }
+
+    openSharedRoomPreview(code) {
+        if (this.pendingSharedRoomCode !== code || this.network?.isMultiplayer || this.gameActive) return;
+        // Preview is read-only. Joining still goes through the normal Join button.
+        if (!this.hasAuthenticatedAccount()) {
+            document.getElementById('auth-landing-card')?.scrollIntoView?.({ block: 'nearest' });
+            document.getElementById('landing-google-login-btn')?.focus?.({ preventScroll: true });
+            return;
+        }
+        this.setOnlineSubmenuOpen(false);
+        this.resetMultiplayerPanels(false);
+        this.showStartModal('online');
+        this.showOnlineJoinFlow();
+        const input = document.getElementById('join-code-input');
+        if (input) input.value = code;
+        document.getElementById('connect-btn')?.focus?.();
+    }
+
+    renderSharedRoomPreview(code) {
+        const practice = document.getElementById('quick-practice-btn');
+        if (!practice?.parentElement || document.getElementById('shared-room-preview')) return;
+        const panel = document.createElement('div');
+        panel.id = 'shared-room-preview';
+        panel.className = 'baku-quick-play';
+        const description = document.createElement('p');
+        description.id = 'shared-room-preview-label';
+        const label = document.createElement('span');
+        label.dataset.i18n = 'online-room-code';
+        label.textContent = this.t('online-room-code');
+        const value = document.createElement('strong');
+        value.textContent = ' · ' + code;
+        description.append(label, value);
+        const review = document.createElement('button');
+        review.type = 'button';
+        review.className = 'btn btn-action btn-large';
+        review.setAttribute('aria-describedby', description.id);
+        review.dataset.i18n = 'online-choice-connect';
+        review.dataset.testid = 'shared-room-review';
+        review.textContent = this.t('online-choice-connect');
+        review.addEventListener('click', () => this.openSharedRoomPreview(code));
+        const dismiss = document.createElement('button');
+        dismiss.type = 'button';
+        dismiss.className = 'btn btn-menu';
+        dismiss.dataset.i18n = 'online-room-cancel';
+        dismiss.dataset.testid = 'shared-room-dismiss';
+        dismiss.textContent = this.t('online-room-cancel');
+        dismiss.addEventListener('click', () => {
+            this.clearSharedRoomPreview(code);
+            const input = document.getElementById('join-code-input');
+            if (input?.value === code) input.value = '';
+            practice.focus?.();
+        });
+        const menu = document.createElement('div');
+        menu.className = 'shared-room-preview-actions';
+        menu.append(review, dismiss);
+        panel.append(description, menu);
+        practice.parentElement.insertBefore(panel, practice);
     }
 
     applySharedRoomCodeFromUrl() {
         if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        let code = this.normalizeSharedRoomCode(params.get('room') || params.get('code'));
         try {
-            const params = new URLSearchParams(window.location.search);
-            const roomCode = String(params.get('room') || params.get('code') || '').trim().toUpperCase();
-            if (roomCode) {
-                this.pendingSharedRoomCode = roomCode;
-                const input = document.getElementById('join-code-input');
-                if (input && !String(input.value || '').trim()) {
-                    input.value = roomCode;
-                }
+            if (params.has('room') || params.has('code')) {
+                if (code) window.sessionStorage.setItem('domino-shared-room', code);
+                else window.sessionStorage.removeItem('domino-shared-room');
+            } else {
+                code = this.normalizeSharedRoomCode(window.sessionStorage.getItem('domino-shared-room'));
             }
         } catch {}
+        if (!code) return;
+        this.pendingSharedRoomCode = code;
+        this.renderSharedRoomPreview(code);
     }
 
     onRoomStateUpdate(roomState) {
@@ -15867,7 +15979,7 @@ class DominoGame {
 
         if (payload.reconnecting) {
             this.lastAccidentalDisconnectAt = Date.now();
-            this.voice?.stopSpeaking?.();
+            this.voice?.resetRoom?.({ preserveMutes: true });
             this.renderer.showMessage(this.t('domino-reconnect-wait'), 2200);
         }
     }
@@ -17324,7 +17436,7 @@ class DominoGame {
         button.disabled = true;
         try {
             this.playerCount = 2;
-            this.difficulty = 'easy';
+            this.difficulty = this.quickPracticeDifficulty || 'easy';
             this.playerName = this.t('domino-practice-player');
             this.isTeamMode = false;
             this.setOnlineSubmenuOpen(false);
@@ -17373,7 +17485,7 @@ class DominoGame {
         this.playerMissingSuits = Array.from({ length: this.playerCount }, () => new Set());
         this.playerNames = [this.playerName];
         for (let i=1;i<this.playerCount;i++) {
-            this.playerNames.push(`${this.currentLang==='az'?'Komp':'AI'} ${i}`);
+            this.playerNames.push(this.format('domino-practice-bot-seat', { index: i }));
         }
         this.roundWins = new Array(this.playerCount).fill(0);
         this.teamScores=[0,0]; this.teamRoundWins=[0,0];
@@ -17507,6 +17619,7 @@ class DominoGame {
         const deal = this.dealHandsWithValidation();
         this.hands = deal.hands;
         this.boneyard = deal.boneyard;
+        this.playerMissingSuits = Array.from({ length: this.playerCount }, () => new Set());
         debugLog('[startDeal] Hands dealt, boneyard:', this.boneyard.length);
         if(this.lastDealWinner!==null){
             const fp=this.lastDealWinner;
@@ -19793,6 +19906,7 @@ class DominoGame {
         }
 
         this.hands[pi].push(this.boneyard.pop());
+        this.playerMissingSuits[pi]?.clear();
         this.playSound('draw'); this.broadcastMsg(this.t('msg-took-bazaar'), 1500); this.renderState();
     }
 
@@ -19815,6 +19929,7 @@ class DominoGame {
             const drawnTile = this.boneyard.pop();
             if (!drawnTile) break;
             this.hands[pi].push(drawnTile);
+            this.playerMissingSuits[pi]?.clear();
             this.playSound('draw');
             this.renderState();
             await new Promise((resolve) => setTimeout(resolve, delay));
@@ -20353,7 +20468,11 @@ class DominoGame {
             ? (this.onlineEconomyMode === 'coins' ? { ...this.onlineCoinSummary } : null)
             : (this.soloEconomyMode === 'coins' ? { ...this.coinMatchSummary } : null);
         const isTeamMode = this.resolveRoomModeState(this.currentRoomState, null).isTeamMode;
-        const forcedWinner = Number.isInteger(Number(winnerIndex)) ? Number(winnerIndex) : null;
+        const hasWinner = typeof winnerIndex === 'number'
+            || (typeof winnerIndex === 'string' && /^\d+$/.test(winnerIndex.trim()));
+        const winnerSeat = hasWinner ? Number(winnerIndex) : -1;
+        const forcedWinner = Number.isInteger(winnerSeat) && winnerSeat >= 0 && winnerSeat < this.playerCount
+            ? winnerSeat : null;
         if(isTeamMode){
             const w=forcedWinner === null ? (this.teamScores[0]>=this.teamScores[1]?0:1) : this.getTeam(forcedWinner);
             this.renderer.renderGameOver(w===0?this.getTeamDisplayName(0):this.getTeamDisplayName(1),[

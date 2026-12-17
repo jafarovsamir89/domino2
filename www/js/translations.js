@@ -53,13 +53,13 @@ export const translations = {
         "msg-your-turn": "Sizin gedişiniz",
         "msg-opp-turn": "Rəqibin gedişi",
         "msg-no-moves": "Gediş yoxdur, pas verilir",
-        "msg-wait-bazaar": "Əvvəl bazardan götürün",
+        "msg-wait-bazaar": "Əvvəl bazardan daş götürün",
         "msg-has-move": "Sizin gedişiniz var",
         "msg-took-bazaar": "Bazardan götürüldü",
         "msg-player-took-bazaar": "{player} bazardan götürdü",
-        "msg-fish": "Bağlandı!",
+        "msg-fish": "Balıq! Gediş qalmadı",
         "turn-postmove-capture": "Goşa pəncərəsi • {seconds}s",
-        "msg-first-turn": "{player} ilk gedişə başlayır",
+        "msg-first-turn": "İlk gediş: {player}",
         "msg-last-winner-starts": "{player} əvvəlki oyunun qalibi kimi başlayır",
         "msg-gosha": "{player} Qoşa gəldi!",
         "stage-search-opening": "İlk gediş axtarılır...",
@@ -70,15 +70,15 @@ export const translations = {
         "stage-opening-required": "{tile} daşını yerləşdirin",
         "stage-opening-required-title": "Yanlış ilk gediş",
         "stage-opening-ai-desc": "{player} başlayır",
-        "stage-ai-thinking": "AI düşünür...",
-        "stage-ai-playing": "AI gediş edir",
+        "stage-ai-thinking": "Bot düşünür…",
+        "stage-ai-playing": "Bot gediş edir",
         "stage-ai-gosha": "AI Qoşa gəlir",
         "stage-last-winner-starts": "Əvvəlki raundun qalibi başlayır",
         "stage-final-tile-title": "{player} sonuncu daşı qoydu",
         "stage-final-tile-subtitle": "Raund bitdi",
         "stage-final-gosha-title": "{player} oyunu Qoşa ilə bitirdi",
         "stage-final-gosha-subtitle": "{count} daş birdən oynanıldı",
-        "stage-final-fish-title": "Rıba (Bağlanma)",
+        "stage-final-fish-title": "Balıq!",
         "stage-final-fish-subtitle": "Qalıq xalların hesablanması",
         "stage-final-instant-win-title": "Məsafəli qələbə",
         "stage-final-instant-win-desc": "{player} lazımi xalları topladı",
@@ -144,7 +144,7 @@ export const translations = {
         "account-skins-open-shop": "Mağazaya keç",
         "new-game-btn": "Yeni oyun",
         "menu-open": "Menyu",
-        "board-empty": "İlk daşı gəlin",
+        "board-empty": "İlk daşı yerləşdirin",
         "label-round-short": "R",
         "label-deal-short": "Ə",
         "label-boneyard-short": "Bazar",
@@ -192,7 +192,7 @@ export const translations = {
         "online-choice-create": "Otaq yarat",
         "online-choice-connect": "Qoşul",
         "online-room-share": "Paylaş",
-        "online-room-share-title": "Domino otaq dəvəti",
+        "online-room-share-title": "Domino otağına dəvət",
         "online-room-share-message": "Domino otağıma qoşul. Kod: {code}. Link: {url}",
         "online-room-share-opened": "Paylaşma pəncərəsi açıldı",
         "online-room-share-copied": "Dəvət linki kopyalandı",
@@ -247,7 +247,7 @@ export const translations = {
         "social-error": "Xəta",
         "social-unread": "Oxunmamış bildirişlər",
         "inbox-title": "Mesajlar",
-        "inbox-empty": "Hələ inbox yoxdur",
+        "inbox-empty": "Hələ gələn mesaj yoxdur",
         "social-badge-label": "Oxunmamış bildirişlər",
         "inbox-read": "Oxundu",
         "inbox-unread": "Oxunmamış",
@@ -483,9 +483,9 @@ export const translations = {
         "online-create-title-open": "Açıq otaq yarat",
         "label-ai-slots": "AI botlar",
         "online-room-summary": "{humans} insan + {bots} AI bot, cəmi {total}",
-        "online-bot-slot": "AI {index}"
-        ,"bot-takeover-playing": "AI Bot oynayır"
-        ,"bot-takeover-active": "AI Bot Oynayır"
+        "online-bot-slot": "Bot {index}"
+        ,"bot-takeover-playing": "Bot oynayır"
+        ,"bot-takeover-active": "Bot sizin yerinizə oynayır"
         ,"bot-takeover-return-control": "Oyuna qayıt"
         ,"bot-takeover-you-back": "Yenidən oyundasınız."
         ,"bot_takeover": "{name} ayrıldı, indi onun yerinə bot oynayır"
@@ -507,7 +507,7 @@ export const translations = {
         ,"account-auth-kicker": "Giriş"
         ,"account-auth-title": "Hesaba daxil ol"
         ,"account-profile-title": "Hesab"
-        ,"account-auth-desc": "Reytinqin, oyun tarixçən və Google girişi üçün hesabına daxil ol."
+        ,"account-auth-desc": "Reytinqini və oyun tarixçəni saxla."
         ,"account-edit-name": "Adı dəyiş"
         ,"account-change-name-title": "Adı yenilə"
         ,"account-change-name-desc": "Bu ad yalnız göstərilən addır. Player ID dəyişmir."
@@ -540,7 +540,7 @@ export const translations = {
         ,"account-profile": "Profil"
         ,"account-profile-empty": "Hələ profil yoxdur"
         ,"account-profile-loading": "Profil yüklənir..."
-        ,"account-guest-profile": "Qonaq profil"
+        ,"account-guest-profile": "Qonaq profili"
         ,"account-gift-vault": "Hədiyyə anbarı"
         ,"account-leaderboard": "Liderlər cədvəli"
         ,"account-rating": "Reyting"
@@ -645,12 +645,12 @@ export const translations = {
         ,"stage-opening-turn-desc": "İlk gediş: {player}"
         ,"stage-opening-you": "Siz başlayırsınız"
         ,"stage-opening-wait": "İlk gediş gözlənilir"
-        ,"stage-opening-ai": "AI başlayır"
+        ,"stage-opening-ai": "Bot başlayır"
         ,"stage-opening-ai-desc": "{player} başlayır"
         ,"stage-opening-required": "{tile} ilə başlamalısınız"
         ,"stage-opening-required-title": "Yanlış ilk gediş"
-        ,"stage-ai-thinking": "AI düşünür..."
-        ,"stage-ai-playing": "AI gediş edir"
+        ,"stage-ai-thinking": "Bot düşünür…"
+        ,"stage-ai-playing": "Bot gediş edir"
         ,"stage-ai-gosha": "AI Qoşa oynayır"
         ,"stage-player-turn": "{player} oyunçunun gedişi"
         ,"stage-your-turn": "Sizin gedişiniz"
@@ -658,7 +658,7 @@ export const translations = {
         ,"stage-final-tile-subtitle": "Raund bitdi"
         ,"stage-final-gosha-title": "{player} oyunu Qoşa ilə bağladı"
         ,"stage-final-gosha-subtitle": "{count} daş birdən oynanıldı"
-        ,"stage-final-fish-title": "Bağlandı (Rıba)!"
+        ,"stage-final-fish-title": "Balıq!"
         ,"stage-final-fish-subtitle": "Qalıqların hesablanması"
         ,"stage-final-instant-win-title": "Dərhal qələbə"
         ,"stage-final-instant-win-desc": "{player} lazımi xalları topladı"
@@ -672,7 +672,7 @@ export const translations = {
         ,"stage-last-winner-starts": "Əvvəlki oyunun qalibi başlayır"
         ,"stage-kicker-deal": "Paylanma"
         ,"stage-kicker-opening": "İlk gediş"
-        ,"stage-kicker-ai": "AI gedişi"
+        ,"stage-kicker-ai": "Botun gedişi"
         ,"stage-kicker-your-turn": "Sizin gedişiniz"
         ,"stage-kicker-final": "Son daş"
         ,"stage-kicker-counting": "Hesab"
@@ -681,7 +681,7 @@ export const translations = {
         "game-title": "Domino (Telephone)",
         "game-subtitle": "Azerbaijani Domino",
         "game-title-telefon": "Domino (Muggins)",
-        "game-title-101": "Domino (Classic)",
+        "game-title-101": "Domino (101)",
         "game-subtitle-telefon": "Azerbaijani Domino",
         "game-subtitle-101": "Classic domino",
         "mode-switch-telefon": "Muggins",
@@ -731,11 +731,11 @@ export const translations = {
         "msg-your-turn": "Your turn",
         "msg-opp-turn": "Opponent's turn",
         "msg-no-moves": "No moves, passing",
-        "msg-wait-bazaar": "Draw from the bazaar first",
+        "msg-wait-bazaar": "Draw a tile from the boneyard first",
         "msg-has-move": "You already have a move",
         "msg-took-bazaar": "Drew from the bazaar",
         "msg-player-took-bazaar": "{player} drew from the bazaar",
-        "msg-fish": "Fish!",
+        "msg-fish": "Blocked! No moves left",
         "turn-postmove-capture": "Gosha window • {seconds}s",
         "msg-first-turn": "{player} makes the opening move",
         "msg-last-winner-starts": "{player} starts as the previous deal winner",
@@ -748,15 +748,15 @@ export const translations = {
         "stage-opening-required": "Play {tile}",
         "stage-opening-required-title": "Invalid opening move",
         "stage-opening-ai-desc": "{player} starts",
-        "stage-ai-thinking": "AI is thinking...",
-        "stage-ai-playing": "AI is playing",
+        "stage-ai-thinking": "Bot is thinking…",
+        "stage-ai-playing": "Bot is making a move",
         "stage-ai-gosha": "AI plays Gosha",
         "stage-last-winner-starts": "Previous winner starts",
         "stage-final-tile-title": "{player} played the last tile",
         "stage-final-tile-subtitle": "Round ended",
         "stage-final-gosha-title": "{player} closed the game with a Gosha",
         "stage-final-gosha-subtitle": "{count} tiles played instantly",
-        "stage-final-fish-title": "Fish",
+        "stage-final-fish-title": "Blocked game",
         "stage-final-fish-subtitle": "Counting remaining points",
         "stage-final-instant-win-title": "Instant Victory",
         "stage-final-instant-win-desc": "{player} reached win score limit",
@@ -822,7 +822,7 @@ export const translations = {
         "account-skins-open-shop": "Open shop",
         "new-game-btn": "New game",
         "menu-open": "Menu",
-        "board-empty": "Make the first move",
+        "board-empty": "Place the first tile",
         "label-round-short": "R",
         "label-deal-short": "D",
         "label-boneyard-short": "Bazaar",
@@ -1026,7 +1026,7 @@ export const translations = {
         "social-error": "Error",
         "social-unread": "Unread notifications",
         "inbox-title": "Messages",
-        "inbox-empty": "No inbox items yet",
+        "inbox-empty": "No messages yet",
         "social-badge-label": "Unread notifications",
         "inbox-read": "Read",
         "inbox-unread": "Unread",
@@ -1161,9 +1161,9 @@ export const translations = {
         "online-create-title-open": "Create open room",
         "label-ai-slots": "AI slots",
         "online-room-summary": "{humans} humans + {bots} AI, {total} total",
-        "online-bot-slot": "AI {index}"
-        ,"bot-takeover-playing": "AI Bot is playing"
-        ,"bot-takeover-active": "AI Bot is playing"
+        "online-bot-slot": "Bot {index}"
+        ,"bot-takeover-playing": "A bot is playing"
+        ,"bot-takeover-active": "A bot is playing in your place"
         ,"bot-takeover-return-control": "Return to game"
         ,"bot-takeover-you-back": "You are back in the game."
         ,"bot_takeover": "{name} left, a bot is now playing"
@@ -1185,7 +1185,7 @@ export const translations = {
         ,"account-auth-kicker": "Access"
         ,"account-auth-title": "Sign in to your account"
         ,"account-profile-title": "Account"
-        ,"account-auth-desc": "Use your account to keep rating, match history, and Google login in one place."
+        ,"account-auth-desc": "Keep your rating and match history."
         ,"account-edit-name": "Edit name"
         ,"account-change-name-title": "Update name"
         ,"account-change-name-desc": "This is the display name only. Player ID never changes."
@@ -1337,12 +1337,12 @@ export const translations = {
         ,"stage-opening-turn-desc": "First Move: {player}"
         ,"stage-opening-you": "You start"
         ,"stage-opening-wait": "Waiting for first move"
-        ,"stage-opening-ai": "AI starts"
+        ,"stage-opening-ai": "Bot starts"
         ,"stage-opening-ai-desc": "{player} starts"
         ,"stage-opening-required": "Must start with {tile}"
         ,"stage-opening-required-title": "Invalid first move"
-        ,"stage-ai-thinking": "AI is thinking..."
-        ,"stage-ai-playing": "AI makes a move"
+        ,"stage-ai-thinking": "Bot is thinking…"
+        ,"stage-ai-playing": "Bot is making a move"
         ,"stage-ai-gosha": "AI plays Gosha combo"
         ,"stage-player-turn": "{player}'s turn"
         ,"stage-your-turn": "Your turn"
@@ -1350,7 +1350,7 @@ export const translations = {
         ,"stage-final-tile-subtitle": "Round over"
         ,"stage-final-gosha-title": "{player} closed with Gosha"
         ,"stage-final-gosha-subtitle": "{count} tiles played at once"
-        ,"stage-final-fish-title": "Fish!"
+        ,"stage-final-fish-title": "Blocked game"
         ,"stage-final-fish-subtitle": "Counting leftovers"
         ,"stage-final-instant-win-title": "Instant Win"
         ,"stage-final-instant-win-desc": "{player} reached the target score"
@@ -1364,7 +1364,7 @@ export const translations = {
         ,"stage-last-winner-starts": "Last deal winner starts"
         ,"stage-kicker-deal": "Dealing"
         ,"stage-kicker-opening": "Opening move"
-        ,"stage-kicker-ai": "AI turn"
+        ,"stage-kicker-ai": "Bot’s turn"
         ,"stage-kicker-your-turn": "Your turn"
         ,"stage-kicker-final": "Last tile"
         ,"stage-kicker-counting": "Counting"
@@ -1373,7 +1373,7 @@ export const translations = {
         "game-title": "Домино (Телефон)",
         "game-subtitle": "Азербайджанское домино",
         "game-title-telefon": "Домино (Пятёрочка)",
-        "game-title-101": "Домино (Классик)",
+        "game-title-101": "Домино (101)",
         "game-subtitle-telefon": "Азербайджанское домино",
         "game-subtitle-101": "Классическое домино",
         "mode-switch-telefon": "Пятёрочка",
@@ -1420,11 +1420,11 @@ export const translations = {
         "msg-your-turn": "Ваш ход",
         "msg-opp-turn": "Ход соперника",
         "msg-no-moves": "Ходов нет, пас",
-        "msg-wait-bazaar": "Сначала возьмите с базара",
+        "msg-wait-bazaar": "Сначала возьмите кость из базара",
         "msg-has-move": "У вас уже есть ход",
         "msg-took-bazaar": "Взяли с базара",
         "msg-player-took-bazaar": "{player} взял с базара",
-        "msg-fish": "Рыба!",
+        "msg-fish": "Рыба! Ходов больше нет",
         "turn-postmove-capture": "Окно гоши • {seconds}s",
         "msg-first-turn": "{player} делает первый ход",
         "msg-last-winner-starts": "{player} начинает как победитель прошлой сдачи",
@@ -1437,15 +1437,15 @@ export const translations = {
         "stage-opening-required": "Поставьте {tile}",
         "stage-opening-required-title": "Неверный первый ход",
         "stage-opening-ai-desc": "{player} начинает",
-        "stage-ai-thinking": "AI думает...",
-        "stage-ai-playing": "AI ходит",
+        "stage-ai-thinking": "Бот думает…",
+        "stage-ai-playing": "Бот делает ход",
         "stage-ai-gosha": "AI играет Гошу",
         "stage-last-winner-starts": "Начинает победитель прошлой раздачи",
         "stage-final-tile-title": "{player} поставил последний камень",
         "stage-final-tile-subtitle": "Раунд окончен",
         "stage-final-gosha-title": "{player} закрыл игру Гошей",
         "stage-final-gosha-subtitle": "{count} камня сыграны сразу",
-        "stage-final-fish-title": "Рыба",
+        "stage-final-fish-title": "Рыба!",
         "stage-final-fish-subtitle": "Подсчёт остатков",
         "stage-final-instant-win-title": "Мгновенная победа",
         "stage-final-instant-win-desc": "{player} набрал нужные очки",
@@ -1511,7 +1511,7 @@ export const translations = {
         "account-skins-open-shop": "В магазин",
         "new-game-btn": "Новая игра",
         "menu-open": "Меню",
-        "board-empty": "Сделайте первый ход",
+        "board-empty": "Поставьте первую кость",
         "label-round-short": "Р",
         "label-deal-short": "С",
         "label-boneyard-short": "Базар",
@@ -1707,7 +1707,7 @@ export const translations = {
         "social-error": "Ошибка",
         "social-unread": "Непрочитанные уведомления",
         "inbox-title": "Сообщения",
-        "inbox-empty": "Во входящих пока пусто",
+        "inbox-empty": "Во входящих пока нет сообщений",
         "social-badge-label": "Непрочитанные уведомления",
         "inbox-read": "Прочитано",
         "inbox-unread": "Непрочитано",
@@ -1852,9 +1852,9 @@ export const translations = {
         "online-create-title-open": "Создать открытую комнату",
         "label-ai-slots": "AI botlar",
         "online-room-summary": "{humans} человек + {bots} AI, всего {total}",
-        "online-bot-slot": "AI {index}"
-        ,"bot-takeover-playing": "Играет AI-бот"
-        ,"bot-takeover-active": "Играет AI-бот"
+        "online-bot-slot": "Бот {index}"
+        ,"bot-takeover-playing": "Играет бот"
+        ,"bot-takeover-active": "За вас играет бот"
         ,"bot-takeover-return-control": "Вернуться в игру"
         ,"bot-takeover-you-back": "Вы снова в игре."
         ,"bot_takeover": "{name} выбыл, теперь за него играет бот"
@@ -1876,7 +1876,7 @@ export const translations = {
         ,"account-auth-kicker": "Доступ"
         ,"account-auth-title": "Войти в аккаунт"
         ,"account-profile-title": "Аккаунт"
-        ,"account-auth-desc": "Используйте аккаунт, чтобы хранить рейтинг, историю матчей и вход через Google."
+        ,"account-auth-desc": "Сохраните рейтинг и историю матчей."
         ,"account-edit-name": "Изменить имя"
         ,"account-change-name-title": "Обновить имя"
         ,"account-change-name-desc": "Это только отображаемое имя. Player ID не меняется."
@@ -2006,12 +2006,12 @@ export const translations = {
         ,"stage-opening-turn-desc": "Первый ход: {player}"
         ,"stage-opening-you": "Вы начинаете"
         ,"stage-opening-wait": "Ожидание первого хода"
-        ,"stage-opening-ai": "AI начинает"
+        ,"stage-opening-ai": "Бот начинает"
         ,"stage-opening-ai-desc": "{player} начинает"
         ,"stage-opening-required": "Начать нужно с {tile}"
         ,"stage-opening-required-title": "Неверный первый ход"
-        ,"stage-ai-thinking": "AI думает..."
-        ,"stage-ai-playing": "AI ходит"
+        ,"stage-ai-thinking": "Бот думает…"
+        ,"stage-ai-playing": "Бот делает ход"
         ,"stage-ai-gosha": "AI играет Гошу"
         ,"stage-player-turn": "Ход игрока {player}"
         ,"stage-your-turn": "Ваш ход"
@@ -2033,7 +2033,7 @@ export const translations = {
         ,"stage-last-winner-starts": "Победитель прошлой раздачи начинает"
         ,"stage-kicker-deal": "Раздача"
         ,"stage-kicker-opening": "Первый ход"
-        ,"stage-kicker-ai": "Ход AI"
+        ,"stage-kicker-ai": "Ход бота"
         ,"stage-kicker-your-turn": "Ваш ход"
         ,"stage-kicker-final": "Последний камень"
         ,"stage-kicker-counting": "Подсчёт"
@@ -2042,11 +2042,11 @@ export const translations = {
 
 // Shared launch/table vocabulary for the app and its packaged web mirror.
 const bakiMasasiCopy = [
-    ['home-practice', 'Botla oyna', 'Play a bot', 'Играть с ботом'],
+    ['home-practice', 'Botla oyna', 'Play against a bot', 'Играть с ботом'],
     ['home-online', 'Onlayn oyna', 'Play online', 'Играть онлайн'],
     ['home-friends', 'Dostlarla oyna', 'Play with friends', 'Играть с друзьями'],
     ['guest-continue', 'Qonaq kimi davam et', 'Continue as guest', 'Продолжить как гость'],
-    ['practice-note', 'Qeydiyyatsız · İnternetsiz · 2 oyunçu', 'No account · Offline · 2 players', 'Без аккаунта · Офлайн · 2 игрока'],
+    ['practice-note', 'Qeydiyyatsız · Oflayn · 1 bot', 'No account · Offline · 1 bot', 'Без аккаунта · Офлайн · 1 бот'],
     ['practice-save-first', 'Əvvəlcə saxlanmış oyuna qayıdın', 'Resume the saved game first', 'Сначала вернитесь к сохранённой партии'],
     ['practice-player', 'Oyunçu', 'Player', 'Игрок'],
     ['club-online', 'Onlayn klub', 'Online club', 'Онлайн-клуб'],
@@ -2072,3 +2072,22 @@ for (const [key, az, en, ru] of bakiMasasiCopy) {
     translations.en[`domino-${key}`] = en;
     translations.ru[`domino-${key}`] = ru;
 }
+
+const studioCopy = [
+    ['domino-practice-bot-seat', 'Bot {index}', 'Bot {index}', 'Бот {index}'],
+    ['domino-score-points', '{count} xal', '{count} points', 'Очки: {count}'],
+    ['domino-score-wins', '{count} qələbə', 'Wins: {count}', 'Победы: {count}'],
+    ['voice-join-muted', 'Mikrofon bağlı olaraq səsli çata qoşul', 'Join voice with microphone muted', 'Войти в голосовой чат с выключенным микрофоном'],
+    ['voice-leave', 'Səsli çatdan çıx', 'Leave voice chat', 'Выйти из голосового чата'],
+    ['voice-push-to-talk', 'Danışmaq üçün basıb saxla', 'Hold to talk', 'Удерживай, чтобы говорить'],
+    ['voice-requesting', 'Mikrofon üçün icazə gözlənilir', 'Waiting for microphone access', 'Ожидание доступа к микрофону'],
+    ['voice-no-microphone', 'Mikrofon tapılmadı', 'No microphone available', 'Микрофон не найден'],
+    ['voice-microphone-busy', 'Mikrofon əlçatan deyil və ya istifadədədir', 'Microphone unavailable or in use', 'Микрофон недоступен или занят'],
+];
+for (const [id, az, en, ru] of studioCopy) {
+    translations.az[id] = az;
+    translations.en[id] = en;
+    translations.ru[id] = ru;
+}
+translations.ru['mode-switch-telefon'] = 'Телефон';
+translations.ru['mode-switch-101'] = '101';
