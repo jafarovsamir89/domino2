@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
 import {assessImeBack, assessMatchBack, assessNativeBack, osFocus, osImeVisibility, packageId as p} from './native-back-evidence.mjs';
+import {expression,matchFixtureOwnership} from './native-back-scenarios.mjs';
 const focus = {activity:true,input:true};
 const good = {before:focus,after:focus,documentSame:true,callbacks:1,rootVisible:true,profileVisible:false};
 test('reads top activity and focused default-display window independently', () => {
@@ -87,4 +89,22 @@ test('IME second Back only leaves the conversation, must reach the bridge and ke
     assert.equal(assessImeBack({...chat,callbacks:2}),'FAILED_DUPLICATE_CALLBACK');
     assert.equal(assessImeBack({...chat,afterIme:true}),'FAILED_IME_REOPENED');
     assert.equal(assessImeBack({...chat,friendsVisible:false}),'FAILED_WRONG_SCREEN');
+});
+
+test('fixture reset cannot clear an online, unowned, active, or non-Studio save', () => {
+    let stored={kind:'solo',offlinePractice:true,sessionId:'synthetic-owned'}, cleared=0, studio=true;
+    const keys = new Map([['domino.qa.native.practice-owner','synthetic-owned'],['unrelated','keep']]);
+    const game={authResolved:true,network:{},account:{getStoredGameResumeState:()=>stored,clearStoredGameResumeState:()=>{cleared++;stored=null;}},refreshResumeBanner:()=>{}};
+    const fixture=()=>runInNewContext(expression(matchFixtureOwnership,'prepare'),{
+        document:{querySelector:()=>studio?{}:null},window:{game},localStorage:{getItem:k=>keys.get(k),removeItem:k=>keys.delete(k)},
+    });
+    studio=false; assert.equal(fixture(),'STUDIO_UNAVAILABLE'); studio=true;
+    game.network.getStoredReconnectionToken=()=> 'synthetic-online';
+    assert.equal(fixture(),'ONLINE_RESUME_PROTECTED'); delete game.network.getStoredReconnectionToken;
+    game.gameActive=true; assert.equal(fixture(),'ACTIVE_MATCH_PROTECTED'); game.gameActive=false;
+    stored.sessionId='not-owned'; assert.equal(fixture(),'UNKNOWN_RESUME_PROTECTED'); stored.sessionId='synthetic-owned';
+    stored.kind='online'; assert.equal(fixture(),'UNKNOWN_RESUME_PROTECTED'); stored.kind='solo';
+    assert.equal(cleared,0);
+    assert.equal(fixture(),'OWNED_PRACTICE_RESET'); assert.equal(cleared,1); assert.equal(stored,null);
+    assert.equal(keys.get('unrelated'),'keep'); assert.equal(fixture(),'PRACTICE_READY');
 });

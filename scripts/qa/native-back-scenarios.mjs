@@ -3,9 +3,37 @@
 export const expression = (fn, ...args) => `(${fn.toString()})(${args.map(x => JSON.stringify(x)).join(',')})`;
 
 export function trackBack(token) {
+    if (window.__studioQA) return window.__studioQA.token===token;
     window.__studioQA = {token, count:0, sendAttempts:0};
     window.addEventListener('domino-android-back', () => window.__studioQA.count++);
     return true;
+}
+
+export function matchFixtureOwnership(action) {
+    const key = 'domino.qa.native.practice-owner';
+    const app = window.game;
+    if (!document.querySelector('meta[name="domino-studio-build"][content="offline-tester"]') ||
+        !app?.authResolved || !app.account || !app.network) return 'STUDIO_UNAVAILABLE';
+    if (app.network.isMultiplayer || app.network.room || app.network.getStoredReconnectionToken?.()) return 'ONLINE_RESUME_PROTECTED';
+    const saved = app.account.getStoredGameResumeState?.();
+    try {
+        if (action==='mark') {
+            if (!app.gameActive || !app.offlinePractice || !app.currentMatchSessionId) return 'PRACTICE_NOT_STARTED';
+            if (saved?.sessionId && (saved.kind!=='solo' || saved.offlinePractice!==true || saved.sessionId!==app.currentMatchSessionId))
+                return 'UNKNOWN_RESUME_PROTECTED';
+            localStorage.setItem(key,app.currentMatchSessionId);
+            return 'OWNED_PRACTICE_MARKED';
+        }
+        if (action!=='prepare' || app.gameActive) return 'ACTIVE_MATCH_PROTECTED';
+        if (!saved?.sessionId) return 'PRACTICE_READY';
+        if (saved.kind!=='solo' || saved.offlinePractice!==true || saved.roomId || saved.reconnectionToken ||
+            localStorage.getItem(key)!==saved.sessionId) return 'UNKNOWN_RESUME_PROTECTED';
+        app.account.clearStoredGameResumeState();
+        if (app.account.getStoredGameResumeState()?.sessionId) return 'PRACTICE_RESET_NOT_CONFIRMED';
+        app.refreshResumeBanner(null);
+        localStorage.removeItem(key);
+        return 'OWNED_PRACTICE_RESET';
+    } catch { return 'PRACTICE_STORAGE_UNAVAILABLE'; }
 }
 
 export async function installFixedChoice() {

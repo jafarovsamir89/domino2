@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {expression,installFixedChoice,readComposer,readMatch,trackBack,trackComposer,visibleCenter} from '../scripts/qa/native-back-scenarios.mjs';
+import {expression,installFixedChoice,matchFixtureOwnership,readComposer,readMatch,trackBack,trackComposer,visibleCenter} from '../scripts/qa/native-back-scenarios.mjs';
 
 // Validate the exact probe's setup/observations in the staged DOM, not Android
 // delivery. No simulated Back or IME event is used in these fixture checks.
@@ -23,6 +23,36 @@ test('native match probe can reach a real practice match and prepare a two-end c
     await expect.poll(()=>page.evaluate(expression(readMatch,'fixture'))).toEqual({documentSame:true,callbacks:0,
         matchSame:true,matchActive:true,choiceVisible:true,choiceCount:2,selected:true,menuVisible:false});
     expect(await page.evaluate(expression(readMatch,'wrong-document'))).toEqual({documentSame:false});
+});
+
+test('cold-started native scenarios reset only their own saved offline practice',async({page})=>{
+    const own = action => page.evaluate(expression(matchFixtureOwnership,action));
+    const practice = page.getByTestId('guest-play');
+    const board = page.locator('#game-screen.active');
+    const coldStart = async() => { await page.reload();await page.waitForFunction(()=>window.game?.authResolved); };
+    const startPractice = async() => { await practice.evaluate(el=>el.click());await expect(board.locator('#player-hand .tile')).toHaveCount(7); };
+    expect(await own('prepare')).toBe('PRACTICE_READY');
+    await startPractice();
+    expect(await own('mark')).toBe('OWNED_PRACTICE_MARKED');
+    await page.evaluate(()=>{
+        window.game.persistGameResumeSnapshot();
+        localStorage.setItem('domino.qa.unrelated-preference','untouched');
+    });
+    await coldStart();
+    // Reproduce the previous positive key case leaving the next one stuck at home.
+    await practice.evaluate(el=>el.click());
+    await expect(page.locator('#resume-session-banner')).toBeVisible();
+    await expect(board).toHaveCount(0);
+    expect(await own('prepare')).toBe('OWNED_PRACTICE_RESET');
+    await expect(page.locator('#resume-session-banner')).toBeHidden();
+    expect(await page.evaluate(()=>localStorage.getItem('domino.qa.unrelated-preference'))).toBe('untouched');
+    await startPractice();
+    await page.evaluate(()=>window.game.persistGameResumeSnapshot());
+    await coldStart();
+    // This second session was never marked: its snapshot is not ours to clear.
+    expect(await own('prepare')).toBe('UNKNOWN_RESUME_PROTECTED');
+    await expect(page.locator('#resume-session-banner')).toBeVisible();
+    expect(await page.evaluate(()=>Boolean(window.game.account.getStoredGameResumeState()?.sessionId))).toBe(true);
 });
 
 test('native IME probe finds the actual Studio composer without overwriting an existing draft',async({page})=>{

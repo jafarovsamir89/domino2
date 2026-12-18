@@ -1,11 +1,11 @@
 // Local-only diagnostic for a disposable Android emulator with a debug Studio
-// build installed. Independent cold starts; no app-data clearing, root, screenshot,
+// build installed. Independent cold starts; no whole-app data wipe, root, screenshot,
 // user accounts, network to providers, private logs or navigation-setting changes.
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {assessImeBack, assessMatchBack, assessNativeBack, osFocus, osImeVisibility, packageId as pkg} from './native-back-evidence.mjs';
-import {expression, installFixedChoice, readComposer, readMatch, trackBack, trackComposer, visibleCenter} from './native-back-scenarios.mjs';
+import {expression, installFixedChoice, matchFixtureOwnership, readComposer, readMatch, trackBack, trackComposer, visibleCenter} from './native-back-scenarios.mjs';
 
 const suite = process.argv[2] || 'profile';
 if (process.argv.length>3 || !['profile','match','ime','all'].includes(suite)) {
@@ -36,6 +36,14 @@ const ready = async (fn, timeout=12000) => {
     do { try { const val = await fn(); if(val) return val; } catch {} await delay(200); } while (Date.now() < until);
     return null;
 };
+class ProbePhaseError extends Error {
+    constructor(phase) { super('Studio QA phase unavailable'); this.phase=phase; }
+}
+async function at(phase,operation) {
+    try { return await operation(); }
+    catch(error) { if (error instanceof ProbePhaseError) throw error; throw new ProbePhaseError(phase); }
+}
+const phaseOf = (error,fallback) => error instanceof ProbePhaseError ? error.phase : fallback;
 async function target() {
     const pid = shell('pidof',pkg).split(' ')[0];
     if (!/^\d+$/.test(pid)) throw Error('No target PID');
@@ -87,42 +95,57 @@ const click = sel => evaluate(`(() => {const el=${q(sel)};if(!el || el.disabled 
 const gestureMode = () => shell('cmd','overlay','list','--user','0').split('\n')
     .some(line=>line.trim()==='[x] com.android.internal.systemui.navbar.gestural');
 async function startAtHome() {
-    shell('am','force-stop',pkg);
-    shell('am','start','-W','-n',component);
-    return ready(()=>evaluate('window.Capacitor?.getPlatform?.()==="android" && !!window.game?.authResolved && '+home),18000);
+    // At most one clean setup retry, always before a Back could have been injected.
+    for (let attempt=0;attempt<2;attempt++) {
+        await at('activity-force-stop',()=>shell('am','force-stop',pkg));
+        await delay(350);
+        const status=await at('activity-launch',()=>shell('am','start','-W','-n',component));
+        if (!/^Status:\s*ok$/m.test(status)) continue;
+        if (!await ready(()=>evaluate('window.Capacitor?.getPlatform?.()==="android" && !!window.game?.authResolved && '+home),18000)) continue;
+        if (await ready(()=>{const active=focus();return active.activity===true && active.input===true;},5000)) return true;
+    }
+    return false;
 }
 
-async function injectBack(kind) {
-    if(kind==='key') { shell('input','keyevent','KEYCODE_BACK'); return null; }
+async function injectBack(kind,onAttempt) {
+    if(kind==='key') { onAttempt(); shell('input','keyevent','KEYCODE_BACK'); return null; }
     // wm size is the unrotated coordinate space. screen size, not the
     // keyboard-shrunk layout/visual viewport, identifies portrait orientation.
-    if(!await evaluate('screen.width < screen.height')) return 'INCONCLUSIVE_ORIENTATION';
-    const dims=[...shell('wm','size').matchAll(/(?:Physical|Override) size: (\d+)x(\d+)/g)].at(-1);
+    if(!await at('edge-orientation',()=>evaluate('screen.width < screen.height'))) return 'INCONCLUSIVE_ORIENTATION';
+    const display=await at('edge-display',()=>shell('wm','size'));
+    const dims=[...display.matchAll(/(?:Physical|Override) size: (\d+)x(\d+)/g)].at(-1);
     if(!dims) return 'INCONCLUSIVE_DISPLAY';
     const w=Number(dims[1]), h=Number(dims[2]), x=kind==='left'?2:w-3, y=Math.round(h*.42);
+    onAttempt();
     shell('input','touchscreen','swipe',String(x),String(y),String(kind==='left'?Math.round(w*.4):Math.round(w*.6)),String(y),'330');
     return null;
 }
 
 async function probeStep(kind,{stage,read,assess,checkIme,initialCallbacks=0}) {
     const header = stage ? {kind,stage} : {kind};
-    const before=focus();
-    if (before.activity!==true || before.input!==true) return {...header,before,result:'INCONCLUSIVE_SETUP_FOCUS'};
-    const beforeIme=checkIme ? imeVisible() : undefined;
-    if (checkIme && beforeIme!==(stage==='dismiss-ime')) return {...header,before,beforeIme,result:'INCONCLUSIVE_IME_SETUP'};
-    const unavailable=await injectBack(kind);
-    if (unavailable) return {...header,before,beforeIme,result:unavailable};
-    await delay(650);
-    if(checkIme && imeVisible()!==false) {
-        await ready(()=>imeVisible()===false,4000);
+    let input='not-attempted';
+    try {
+        const before=await at('before-focus',focus);
+        if (before.activity!==true || before.input!==true) return {...header,before,input,result:'INCONCLUSIVE_SETUP_FOCUS'};
+        const beforeIme=checkIme ? await at('before-ime-insets',imeVisible) : undefined;
+        if (checkIme && beforeIme!==(stage==='dismiss-ime')) return {...header,before,beforeIme,input,result:'INCONCLUSIVE_IME_SETUP'};
+        const unavailable=await at('back-input',()=>injectBack(kind,()=>{input='attempted';}));
+        if (unavailable) return {...header,before,beforeIme,input,result:unavailable};
+        input='adb-returned'; // Not evidence of delivery; the classifiers still require OS/WebView observations.
+        await delay(650);
+        if(checkIme && await at('after-ime-insets',imeVisible)!==false) {
+            await ready(()=>imeVisible()===false,4000);
+        }
+        let after=await at('after-focus',focus);
+        if (after.activity!==true || after.input!==true) {await delay(700);after=await at('after-focus',focus);}
+        const afterIme=checkIme ? await at('after-ime-insets',imeVisible) : undefined;
+        const obs=await ready(read,4500) || {};
+        const callbacks = Number.isInteger(obs.callbacks) ? obs.callbacks - initialCallbacks : null;
+        const evidence={...header,before,after,beforeIme,afterIme,...obs,callbacks,input};
+        return {...evidence,result:assess(evidence)};
+    } catch(error) {
+        return {...header,input,phase:phaseOf(error,'evidence-assessment'),result:'INCONCLUSIVE_PROBE_PHASE'};
     }
-    let after=focus();
-    if (after.activity!==true || after.input!==true) {await delay(700);after=focus();}
-    const afterIme=checkIme ? imeVisible() : undefined;
-    const obs=await ready(read,4500) || {};
-    const callbacks = Number.isInteger(obs.callbacks) ? obs.callbacks - initialCallbacks : null;
-    const evidence={...header,before,after,beforeIme,afterIme,...obs,callbacks};
-    return {...evidence,result:assess(evidence)};
 }
 
 async function profileFlow(kind,token,report) {
@@ -137,11 +160,17 @@ async function matchFlow(kind,token,report) {
     const tile = '#player-hand .tile.playable[data-hand-index="0"]';
     const read = () => evaluate(expression(readMatch,token));
     const init = 'window.game?.gameActive === true && document.querySelectorAll("#player-hand .tile").length === 7';
-    if (!await ready(()=>click('[data-testid="guest-play"]')) || !await ready(()=>evaluate(init)) ||
-        !await evaluate(expression(installFixedChoice)) || !await ready(()=>click(tile)) ||
-        !await ready(async()=>{const row=await read();return row.matchActive && row.matchSame && row.choiceVisible && row.choiceCount===2 && row.selected && !row.menuVisible && row.callbacks===0;})) {
-        report({kind,stage:'cancel-choice',result:'INCONCLUSIVE_MATCH_SETUP',os:focus()}); return;
-    }
+    const setupFailure = (phase,setup) => report({kind,stage:'cancel-choice',input:'not-attempted',phase,setup,result:'INCONCLUSIVE_MATCH_SETUP'});
+    const prepared=await at('match-resume-precheck',()=>evaluate(expression(matchFixtureOwnership,'prepare')));
+    if (!['PRACTICE_READY','OWNED_PRACTICE_RESET'].includes(prepared)) return setupFailure('match-resume-precheck',prepared);
+    if (!await ready(()=>click('[data-testid="guest-play"]'))) return setupFailure('practice-button');
+    if (!await ready(()=>evaluate(init))) return setupFailure('practice-start');
+    const owned=await at('match-resume-mark',()=>evaluate(expression(matchFixtureOwnership,'mark')));
+    if (owned!=='OWNED_PRACTICE_MARKED') return setupFailure('match-resume-mark',owned);
+    if (!await at('match-position',()=>evaluate(expression(installFixedChoice)))) return setupFailure('match-position');
+    if (!await ready(()=>click(tile))) return setupFailure('match-playable-tile');
+    if (!await ready(async()=>{const row=await read();return row.matchActive && row.matchSame && row.choiceVisible && row.choiceCount===2 && row.selected && !row.menuVisible && row.callbacks===0;}))
+        return setupFailure('match-two-end-choice');
     let initialCallbacks=0;
     for (const stage of ['cancel-choice','open-menu','resume-match']) {
         const row=await probeStep(kind,{stage,read,assess:assessMatchBack,initialCallbacks});
@@ -171,28 +200,30 @@ async function imeFlow(kind,token,report) {
     const read=()=>evaluate(expression(readComposer,token));
     const draft='StudioNativeDraft';
     const accountReady='window.game?.accountOnline === true';
-    if (!await evaluate(accountReady)) {
+    const accountState=await ready(async()=>({online:await evaluate(accountReady)}),5000);
+    if (!accountState) {report({kind,stage,input:'not-attempted',phase:'studio-auth-state',result:'INCONCLUSIVE_STUDIO_AUTH'});return;}
+    if (!accountState.online) {
         if (!await ready(()=>click('#studio-tester-login')) || !await ready(()=>evaluate(accountReady))) {
-            report({kind,stage,result:'INCONCLUSIVE_STUDIO_AUTH'});return;
+            report({kind,stage,input:'not-attempted',phase:'studio-auth-entry',result:'INCONCLUSIVE_STUDIO_AUTH'});return;
         }
     }
     // Studio's offline tester login intentionally reloads the page. Only set
     // the document marker after that expected setup reload, never after Back.
-    if (!await evaluate(expression(trackBack,token))) {
-        report({kind,stage,result:'INCONCLUSIVE_BACK_TRACKER'});return;
+    if (!await ready(()=>evaluate(expression(trackBack,token)),5000)) {
+        report({kind,stage,input:'not-attempted',phase:'ime-webview-tracker',result:'INCONCLUSIVE_BACK_TRACKER'});return;
     }
     if (!await ready(()=>click('#open-social-btn')) ||
         !await ready(()=>click('#social-friends-panel .friend-card .message-action-btn')) ||
         !await ready(()=>evaluate(seen(composer)+' && !'+q(composer)+'?.disabled')) ||
-        !await evaluate(expression(trackComposer,draft))) {
-        report({kind,stage,result:'INCONCLUSIVE_CHAT_SETUP'});return;
+        !await at('ime-draft-tracker',()=>evaluate(expression(trackComposer,draft)))) {
+        report({kind,stage,input:'not-attempted',phase:'ime-conversation-setup',result:'INCONCLUSIVE_CHAT_SETUP'});return;
     }
-    if (!await tapComposer() || !await ready(async()=> (await read()).inputFocused && imeVisible()===true,8000)) {
-        report({kind,stage,result:'INCONCLUSIVE_IME_NOT_SHOWN',ime:imeVisible()});return;
+    if (!await at('ime-composer-touch',tapComposer) || !await ready(async()=> (await read()).inputFocused && imeVisible()===true,8000)) {
+        report({kind,stage,input:'not-attempted',phase:'ime-keyboard-visibility',result:'INCONCLUSIVE_IME_NOT_SHOWN',ime:await at('ime-keyboard-visibility',imeVisible)});return;
     }
-    shell('input','text',draft);
+    await at('ime-draft-input',()=>shell('input','text',draft));
     if (!await ready(async()=>{const row=await read();return row.chatVisible && row.sameConversation && row.draftSame && row.inputFocused && row.callbacks===0 && row.sendAttempts===0;})) {
-        report({kind,stage,result:'INCONCLUSIVE_DRAFT_SETUP'});return;
+        report({kind,stage,input:'not-attempted',phase:'ime-draft-observation',result:'INCONCLUSIVE_DRAFT_SETUP'});return;
     }
     const row=await probeStep(kind,{stage,read,assess:assessImeBack,checkIme:true});
     report(row);
@@ -209,14 +240,16 @@ for (const flow of suite==='all' ? Object.keys(flows) : [suite]) {
             if(row.result!=='PASS') success=false;
         };
         try {
-            if (kind!=='key' && !gestureMode()) report({kind,result:'INCONCLUSIVE_GESTURE_MODE'});
-            else if (!await startAtHome()) report({kind,result:'INCONCLUSIVE_HOME_STARTUP',os:focus()});
+            if (kind!=='key' && !await at('gesture-mode',gestureMode)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_GESTURE_MODE'});
+            else if (!await at('cold-start',startAtHome)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_HOME_STARTUP',os:await at('startup-focus',focus)});
             else {
                 const token=randomUUID();
-                if (flow!=='ime' && !await evaluate(expression(trackBack,token))) report({kind,result:'INCONCLUSIVE_BACK_TRACKER'});
+                if (flow!=='ime' && !await ready(()=>evaluate(expression(trackBack,token)),5000)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_BACK_TRACKER'});
                 else await flows[flow](kind,token,report);
             }
-        } catch(e) {report({kind,result:'INCONCLUSIVE_PROBE',error:e.name});}
+        } catch(e) {
+            report({kind,input:'not-attempted',phase:phaseOf(e,'flow-setup'),result:'INCONCLUSIVE_PROBE_PHASE'});
+        }
     }
 }
 process.exitCode=success?0:1;
