@@ -78,6 +78,11 @@ const inspect = p=>p.evaluate(()=>({mode:game.getSelectedGameMode(),saved:localS
 async function assertSeated(p,table,mode,saved) {
     const state=await wait(async()=>{const s=await inspect(p);return s.self&&s.confirmed===table.roomId&&s.mode===mode?s:null;},'authoritative room_state with own seat');
     assert.equal(state.socket,table.roomId);assert.equal(state.saved,saved);assert.equal(state.code,table.code);
+    // A server receipt on its own isn't enough: the confirmed peer must get its
+    // private hand and see a playable table rather than a blocked modal.
+    await p.waitForFunction(()=>game.gameActive && Array.isArray(game.myHand) && game.myHand.length>0
+        && document.querySelector('#game-screen.active') && !document.querySelector('#online-modal.active'),
+        null,{ timeout:18000 });
 }
 async function checkDialog(p,code,mode) {
     const dlg=p.locator("#room-mode-confirm[open]");await dlg.waitFor();

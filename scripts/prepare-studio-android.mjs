@@ -7,7 +7,7 @@ import { studioVersion } from "./studio-demo/version.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const [dir, overrideCode] = process.argv.slice(2);
-if (!dir || process.argv.length > 4) throw Error("Usage: node scripts/prepare-studio-android.mjs <new-output-dir> [version-code>26]");
+if (!dir || process.argv.length > 4) throw Error("Usage: node scripts/prepare-studio-android.mjs <new-output-dir> [version-code]");
 const version = studioVersion(overrideCode);
 const out = resolve(dir);
 await mkdir(out); // No modifying an existing checkout or previous Android build.

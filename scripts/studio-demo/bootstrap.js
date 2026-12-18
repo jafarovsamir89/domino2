@@ -73,6 +73,7 @@
     const versionLabel = versionName && versionCode ? ' · ' + versionName + ' (' + versionCode + ')' : '';
     const copy = {
         ru: {
+            paymentMatrix: 'Как работают монеты в Studio', testWallet: 'Монеты и скины: тестовые, только на этом устройстве.', noAds: 'Реклама за награду: недоступна. В Studio нет рекламного сервиса.', noBilling: 'Покупки Google Play: отключены. Деньги не списываются.',
             badge: 'Тестовый режим', rankSample: 'Пример рейтинга · тестовые игроки', login: 'Войти как тестер', title: 'Тестовый профиль',
             body: 'Открой меню и магазин с тестовыми монетами. Можно также играть с ботом без входа.',
             notice: 'Реальный онлайн, Google / Apple, реклама и платежи недоступны в тестовой сборке.',
@@ -82,6 +83,7 @@
             no: 'Отмена', yes: 'Сбросить', unavailable: 'Тестовый профиль сейчас недоступен. Игра с ботом по-прежнему доступна.'
         },
         az: {
+            paymentMatrix: 'Studio-da coinlər necə işləyir?', testWallet: 'Coinlər və skinlər: yalnız bu cihazda sınaq üçündür.', noAds: 'Mükafatlı reklam: əlçatan deyil. Studio-da reklam xidməti yoxdur.', noBilling: 'Google Play alışları: söndürülüb. Pul tutulmur.',
             badge: 'Sınaq rejimi', rankSample: 'Reytinq nümunəsi · sınaq oyunçuları', login: 'Sınaqçı kimi daxil ol', title: 'Sınaq profili',
             body: 'Menyu və mağazanı sınaq coinləri ilə yoxla. Daxil olmadan botla da oynamaq olar.',
             notice: 'Sınaq versiyasında canlı onlayn oyun, Google / Apple, reklam və ödənişlər əlçatan deyil.',
@@ -91,6 +93,7 @@
             no: 'Ləğv et', yes: 'Sıfırla', unavailable: 'Sınaq profili əlçatan deyil. Botla oynamaq mümkündür.'
         },
         en: {
+            paymentMatrix: 'How coins work in Studio', testWallet: 'Coins and skins: test-only on this device.', noAds: 'Rewarded ads: unavailable. Studio has no ad provider.', noBilling: 'Google Play purchases: disabled. No money is charged.',
             badge: 'Test mode', rankSample: 'Sample standings · test players', login: 'Enter as a tester', title: 'Test profile',
             body: 'Explore the menu and shop with test coins. You can still play against a bot without signing in.',
             notice: 'Live online play, Google / Apple, ads and payments are disabled in this test build.',
@@ -130,6 +133,20 @@
     function mount() {
         if (document.getElementById('studio-demo-status')) return;
         document.documentElement.classList.add('studio-demo-build');
+        const coinFootnote = document.getElementById('coin-shop-footnote');
+        if (coinFootnote) {
+            // An explanation, not three dead action buttons or an imitation SDK.
+            const matrix = labeled('details', '', 'studio-coin-capabilities');
+            const heading = labeled('summary', 'paymentMatrix');
+            const list = document.createElement('ul');
+            for (const [key,state] of [['testWallet','test-only'],['noBilling','disabled'],['noAds','unavailable']]) {
+                const li = labeled('li', key);
+                li.dataset.capabilityState = state;
+                list.appendChild(li);
+            }
+            matrix.append(heading,list);
+            coinFootnote.after(matrix);
+        }
         const rankDescription = document.getElementById('leaderboard-modal-desc');
         rankDescription?.before(labeled('p', 'rankSample', 'studio-rank-sample', 'studio-room-note'));
         const settings = document.getElementById('account-studio-settings');

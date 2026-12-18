@@ -11,7 +11,7 @@ import { mountPracticeGuide } from './practice-guide.js';
 import { installAndroidBack } from './android-back.js';
 import { AccountClient } from './account.js?v=baku-9-android';
 import { VoiceChatManager } from './voice.js';
-import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, stopMusic, installAudioControls, destroyAudio, setAudioVoiceActive } from './sounds.js?v=baku-audio-2';
+import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, stopMusic, installAudioControls, destroyAudio, setAudioVoiceActive } from './sounds.js?v=baku-audio-3';
 // NetworkManager is loaded as global script
 // The separately packaged tester reads local fixtures, never live social transports.
 const STUDIO_OFFLINE_BUILD = Boolean(document.head.querySelector('meta[name="domino-studio-build"][content="offline-tester"]'));
@@ -14391,6 +14391,7 @@ class DominoGame {
         modal.style.zIndex = '';
         modal.classList.add('active');
         this.resetOpenRoomsModalState();
+        document.getElementById('open-rooms-heading')?.focus({ preventScroll: true });
         void this.loadOpenRooms();
         this.startOpenRoomsAutoRefresh();
     }
@@ -14404,6 +14405,10 @@ class DominoGame {
     }
 
     closeOnlineModalToSource() {
+        if (this._roomJoinAttempt && !this.network?.room) {
+            this._roomJoinAttempt.cancelled = true;
+            this.network.cancelPendingRoomJoin();
+        }
         if (this.network?.room) {
             this.showStartModal(null);
             this.resetMultiplayerPanels(true);
@@ -14426,6 +14431,8 @@ class DominoGame {
     hideOpenRoomsModal({ restorePreviousScreen = false } = {}) {
         document.getElementById('open-rooms-modal')?.classList.remove('active');
         this.stopOpenRoomsAutoRefresh();
+        this._openRoomsLoadId = (this._openRoomsLoadId || 0) + 1;
+        this._openRoomsLoadState = '';
         if (restorePreviousScreen) {
             const prevScreenId = this.openRoomsPrevScreen || 'start-screen';
             const gameActive = document.getElementById('game-screen')?.classList.contains('active');
@@ -14437,7 +14444,10 @@ class DominoGame {
     }
 
     closeOpenRoomsModal() {
+        const fromGame = this.openRoomsPrevScreen === 'game-screen';
         this.hideOpenRoomsModal({ restorePreviousScreen: true });
+        const selector = fromGame ? '#game-screen.active #menu-btn' : '#start-screen.active #open-online-group-btn';
+        document.querySelector(selector)?.focus({ preventScroll: true });
     }
 
     resetOpenRoomsModalState() {
@@ -14457,7 +14467,6 @@ class DominoGame {
             const next = !chip.classList.contains('is-active');
             chip.classList.toggle('is-active', next);
             chip.setAttribute('aria-pressed', next ? 'true' : 'false');
-            chip.blur?.();
             this.onlineRoomFilters.roomModes = Array.from(document.querySelectorAll('.open-room-mode-toggle.is-active'))
                 .map((button) => button.dataset.roomMode || '')
                 .filter(Boolean);
@@ -14691,32 +14700,111 @@ class DominoGame {
         count.textContent = `${joined}/${seats}`;
     }
 
+    announceOpenRooms(text) {
+        const live = document.getElementById('open-rooms-announcement');
+        if (live && live.textContent !== text) live.textContent = text;
+    }
+
+    createOpenRoomsNotice(title, { description = '', action = '', onAction } = {}) {
+        const notice = document.createElement('div');
+        notice.className = 'open-rooms-notice';
+        const heading = document.createElement('h3');
+        heading.textContent = title;
+        notice.append(heading);
+        if (description) {
+            const body = document.createElement('p');
+            body.textContent = description;
+            notice.append(body);
+        }
+        if (action && onAction) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-action open-rooms-notice-action';
+            button.textContent = action;
+            button.addEventListener('click', onAction);
+            notice.append(button);
+        }
+        return notice;
+    }
+
     async loadOpenRooms() {
         const list = document.getElementById('open-rooms-list');
         const modal = document.getElementById('open-rooms-modal');
         if (!list || !modal?.classList.contains('active')) return;
-        this.setSummaryMessage(list, this.t('account-profile-loading'));
+        const requestId = this._openRoomsLoadId = (this._openRoomsLoadId || 0) + 1;
+        const isCurrent = () => this._openRoomsLoadId === requestId && modal.classList.contains('active');
+        const hadSnapshot = ['loaded', 'stale'].includes(this._openRoomsLoadState);
+        if (!hadSnapshot) {
+            this._openRoomsLoadState = 'loading';
+            const loading = this.t('account-profile-loading');
+            list.replaceChildren(this.createOpenRoomsNotice(loading));
+            this.announceOpenRooms(loading);
+        }
         try {
             const rooms = await this.account.getOpenRooms();
-            if (!modal?.classList.contains('active')) return;
+            if (!isCurrent()) return;
             this._allOpenRooms = Array.isArray(rooms) ? rooms : [];
             this.openRooms = this._allOpenRooms;
+            this._openRoomsLoadState = 'loaded';
             this.renderOpenRoomsFiltered();
         } catch (err) {
+            if (!isCurrent()) return;
             debugLog('Could not load public rooms:', err);
-            if (modal?.classList.contains('active')) this.setSummaryMessage(list, this.t('domino-club-load-failed'));
+            this._openRoomsLoadState = hadSnapshot ? 'stale' : 'error';
+            if (hadSnapshot) {
+                this.renderOpenRoomsFiltered();
+            } else {
+                const label = this.t('open-rooms-load-failed');
+                list.replaceChildren(this.createOpenRoomsNotice(label, {
+                    action: this.t('open-rooms-retry'), onAction: () => this.retryOpenRooms()
+                }));
+                this.announceOpenRooms(label);
+            }
         }
+    }
+
+    retryOpenRooms() {
+        // The notice is replaced during load; move keyboard focus to a control that survives it.
+        document.getElementById('open-rooms-heading')?.focus({ preventScroll: true });
+        void this.loadOpenRooms();
+    }
+
+    resetOpenRoomBrowseFilters() {
+        this.onlineRoomFilters.search = '';
+        this.onlineRoomFilters.roomModes = ['ffa', 'team'];
+        this.onlineRoomFilters.stakeKeys = ['stake_200', 'stake_500', 'stake_1000', 'stake_5000'];
+        this.resetOpenRoomsModalState();
+        document.getElementById('open-rooms-heading')?.focus({ preventScroll: true });
+        this.renderOpenRoomsFiltered();
     }
 
     renderOpenRoomsList(rooms = []) {
         const list = document.getElementById('open-rooms-list');
         if (!list) return;
-        if (!rooms.length) {
-            this.setSummaryMessage(list, this.t('no-open-rooms'));
-            return;
+        const queryHasMatchesElsewhere = !rooms.length && Boolean(this._allOpenRooms?.length);
+        const focused = document.activeElement;
+        const hadJoinFocus = list.contains(focused) && focused?.matches('.open-room-join-btn');
+        const focusKey = hadJoinFocus ? focused.dataset.roomBrowseKey : '';
+        // Replace DOM only when the public list or its presentation changes. Interval refresh
+        // should not flash a loading state, remove keyboard focus or re-read the same list.
+        const signature = JSON.stringify([this.currentLang, this._openRoomsLoadState, queryHasMatchesElsewhere, rooms]);
+        if (signature === this._openRoomsRenderSignature && list.childElementCount && this._openRoomsRenderRoot === list.firstElementChild) return;
+        const fragment = document.createDocumentFragment();
+        const stale = this._openRoomsLoadState === 'stale';
+        let announcement = this.format('open-rooms-found', { count: rooms.length });
+        if (stale) fragment.append(this.createOpenRoomsNotice(this.t('open-rooms-refresh-failed'), {
+            action: this.t('open-rooms-retry'), onAction: () => this.retryOpenRooms()
+        }));
+        if (!rooms.length && !stale) {
+            const label = this.t(queryHasMatchesElsewhere ? 'open-rooms-no-match' : 'no-open-rooms');
+            const description = this.t(queryHasMatchesElsewhere ? 'open-rooms-no-match-desc' : 'open-rooms-empty-desc');
+            fragment.append(this.createOpenRoomsNotice(label, { description,
+                action: queryHasMatchesElsewhere ? this.t('open-rooms-reset-filters') : '',
+                onAction: () => this.resetOpenRoomBrowseFilters() }));
+            announcement = label;
         }
 
-        list.innerHTML = '';
+        let matchingButton = null;
         rooms.forEach((room) => {
             const card = document.createElement('div');
             card.className = 'open-room-card';
@@ -14730,7 +14818,7 @@ class DominoGame {
 
             const ownerSpan = document.createElement('span');
             ownerSpan.className = 'open-room-owner';
-            ownerSpan.textContent = room.hostName || room.roomId || this.t('room-open');
+            ownerSpan.textContent = room.hostName || room.roomCode || this.t('room-open');
             topRow.appendChild(ownerSpan);
 
             if (room.roomCode) {
@@ -14746,13 +14834,12 @@ class DominoGame {
             const modeSpan = document.createElement('span');
             modeSpan.className = 'open-room-mode';
             modeSpan.textContent = modeLabel;
-            topRow.appendChild(modeSpan);
 
             const modeBadgeRow = document.createElement('div');
             modeBadgeRow.className = 'open-room-badges';
             const gameModeBadge = this.createRoomBadge('mode', this.getModeLabel(roomGameMode));
             gameModeBadge.classList.add('open-room-mode-badge', `open-room-mode-badge-${roomGameMode}`);
-            modeBadgeRow.appendChild(gameModeBadge);
+            modeBadgeRow.append(gameModeBadge, modeSpan);
 
             const bottomRow = document.createElement('div');
             bottomRow.className = 'open-room-card-bottom';
@@ -14795,7 +14882,14 @@ class DominoGame {
 
             const joinBtn = document.createElement('button');
             joinBtn.className = 'btn btn-action btn-strong open-room-join-btn';
+            joinBtn.type = 'button';
             joinBtn.textContent = this.t('room-join');
+            joinBtn.dataset.roomBrowseKey = String(room.roomId || room.roomCode || '');
+            joinBtn.setAttribute('aria-label', this.format(
+                room.roomCode ? 'open-rooms-join-named-code' : 'open-rooms-join-named',
+                { name: ownerSpan.textContent, code: room.roomCode || '' }
+            ));
+            if (focusKey && focusKey === joinBtn.dataset.roomBrowseKey) matchingButton = joinBtn;
             joinBtn.addEventListener('click', async () => {
                 const joined = await this.joinOnlineRoom(room);
                 if (joined) this.hideOpenRoomsModal();
@@ -14803,11 +14897,17 @@ class DominoGame {
 
             card.appendChild(infoContainer);
             card.appendChild(joinBtn);
-            list.appendChild(card);
+            fragment.appendChild(card);
         });
+        list.replaceChildren(fragment);
+        this._openRoomsRenderSignature = signature;
+        this._openRoomsRenderRoot = list.firstElementChild;
+        this.announceOpenRooms(stale ? this.t('open-rooms-refresh-failed') : announcement);
+        if (hadJoinFocus) (matchingButton || document.getElementById('open-rooms-heading'))?.focus({ preventScroll: true });
     }
 
     renderOpenRoomsFiltered() {
+        if (this._openRoomsLoadState === 'loading' || this._openRoomsLoadState === 'error') return;
         const { modes, stakes, search } = this.getOpenRoomFilterState();
         const sourceRooms = Array.isArray(this._allOpenRooms) ? this._allOpenRooms : [];
         const filtered = sourceRooms.filter((room) => {
@@ -15544,9 +15644,11 @@ class DominoGame {
     async joinOnlineRoom(codeOrContext) {
         if (this._roomJoinBusy || this.network?.isMultiplayer || this.gameActive) return false;
         this._roomJoinBusy = true;
+        const attempt = this._roomJoinAttempt = { cancelled: false };
         try {
-            return await this.performExplicitRoomJoin(codeOrContext);
+            return await this.performExplicitRoomJoin(codeOrContext, attempt);
         } finally {
+            this._roomJoinAttempt = null;
             this._roomJoinBusy = false;
         }
     }
@@ -15584,7 +15686,7 @@ class DominoGame {
         });
     }
 
-    async performExplicitRoomJoin(codeOrContext) {
+    async performExplicitRoomJoin(codeOrContext, attempt) {
         const context = typeof codeOrContext === 'object' && codeOrContext !== null
             ? codeOrContext
             : { roomCode: codeOrContext };
@@ -15608,7 +15710,9 @@ class DominoGame {
                 ? openRooms.find((room) => String(room?.roomCode || '').trim().toUpperCase() === nextCode) || null
                 : null;
         }
+        if (attempt.cancelled) return false;
         const live = await this.network.resolveRoomPreview(nextCode);
+        if (attempt.cancelled) return false;
         const expectedRoomId = String(context?.roomId || '').trim();
         // Addresses the exact invited table, not a reused code; no player or join
         // permission is inferred from a preview. Old servers may omit gameMode.
@@ -15621,7 +15725,7 @@ class DominoGame {
         if (roomGameMode !== selectedGameMode && !await this.confirmExplicitRoomMode(nextCode, roomGameMode)) {
             return false;
         }
-        if (this.network?.isMultiplayer || this.gameActive) return false;
+        if (attempt.cancelled || this.network?.isMultiplayer || this.gameActive) return false;
         if (!this.canJoinRoomWithWalletGate(context, roomMeta, { roomId: String(context?.roomId || '').trim(), inviteId: String(context?.inviteId || '').trim() })) {
             return false;
         }
@@ -15632,6 +15736,7 @@ class DominoGame {
         const name = this.requirePlayerName('online');
         if (!name) return false;
         const profile = await this.requireRegisteredAccount('account-registration-required-online');
+        if (attempt.cancelled) return false;
         if (!profile) {
             this.setJoinStatus(this.t('account-registration-required-online'));
             return false;
@@ -18694,7 +18799,7 @@ class DominoGame {
         }
         const openRoomsCreateBtn = document.getElementById('open-rooms-create-btn');
         if (openRoomsCreateBtn) {
-            const createLabel = t['open-rooms-create'] || translations.en?.['open-rooms-create'] || translations.az?.['open-rooms-create'] || 'Create';
+            const createLabel = t['open-rooms-create-table'] || translations.en?.['open-rooms-create-table'] || 'Create table';
             openRoomsCreateBtn.title = createLabel;
             openRoomsCreateBtn.setAttribute('aria-label', createLabel);
         }

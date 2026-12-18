@@ -337,14 +337,14 @@
             </section>
         </div>
 
-        <div id="open-rooms-modal" class="screen">
+        <div id="open-rooms-modal" class="screen" aria-labelledby="open-rooms-heading">
             <section class="modal-card modal-card-wide open-rooms-page">
                 <div class="modal-header account-modal-header">
                     <div class="account-modal-title-wrap">
-                        <h2 data-i18n="open-rooms-title">Açıq otaqlar</h2>
+                        <h2 id="open-rooms-heading" tabindex="-1" data-i18n="open-rooms-title">Açıq otaqlar</h2>
                     </div>
                     <div class="header-actions">
-                        <button class="btn btn-primary open-rooms-create-btn-header" id="open-rooms-create-btn" type="button" data-i18n="open-rooms-create">Yarat</button>
+                        <button class="btn btn-primary open-rooms-create-btn-header" id="open-rooms-create-btn" type="button" data-i18n="open-rooms-create-table">Masa yarat</button>
                         <button class="btn btn-menu modal-close-btn account-modal-close-btn" id="open-rooms-modal-close" type="button" aria-label="Close" title="Close">×</button>
                     </div>
                 </div>
@@ -352,19 +352,23 @@
                 <div id="open-rooms-list-ui">
                     <div class="open-rooms-filter-panel">
                         <div class="open-rooms-filter-search-row">
-                            <input type="search" id="open-room-search-input" data-i18n="open-rooms-search-placeholder" placeholder="Otaq kodu və ya oyunçu adı ilə axtar">
+                            <label class="open-rooms-visually-hidden" for="open-room-search-input" data-i18n="open-rooms-search-placeholder">Otaq kodu və ya oyunçu adı ilə axtar</label>
+                            <input type="search" id="open-room-search-input" data-i18n="open-rooms-search-short" placeholder="Kod və ya oyunçu adı">
                         </div>
-                        <div class="open-rooms-filter-modes-row">
+                        <div class="open-rooms-filter-modes-row" role="group" aria-labelledby="open-room-filter-modes-label">
+                            <span class="open-rooms-visually-hidden" id="open-room-filter-modes-label" data-i18n="label-mode">Oyun rejimi</span>
                             <button class="btn btn-menu open-room-mode-toggle is-active" type="button" data-room-mode="ffa" aria-pressed="true" data-i18n="mode-ffa">Hər kəs özü üçün</button>
                             <button class="btn btn-menu open-room-mode-toggle is-active" type="button" data-room-mode="team" aria-pressed="true" data-i18n="mode-team">2 - 2</button>
                         </div>
-                        <div class="open-rooms-filter-stakes-row">
+                        <div class="open-rooms-filter-stakes-row" role="group" aria-labelledby="open-room-filter-stakes-label">
+                            <span class="open-rooms-visually-hidden" id="open-room-filter-stakes-label" data-i18n="label-stake-table">Coin</span>
                             <button class="btn btn-menu open-room-stake-toggle is-active" type="button" data-stake-key="stake_200" aria-pressed="true">200</button>
                             <button class="btn btn-menu open-room-stake-toggle is-active" type="button" data-stake-key="stake_500" aria-pressed="true">500</button>
                             <button class="btn btn-menu open-room-stake-toggle is-active" type="button" data-stake-key="stake_1000" aria-pressed="true">1000</button>
                             <button class="btn btn-menu open-room-stake-toggle is-active" type="button" data-stake-key="stake_5000" aria-pressed="true">5000</button>
                         </div>
                     </div>
+                    <span id="open-rooms-announcement" class="open-rooms-visually-hidden" role="status" aria-atomic="true"></span>
                     <div id="open-rooms-list" class="room-player-list"></div>
                 </div>
             </section>
@@ -463,7 +467,7 @@
                     </div>
                     <button class="btn btn-menu modal-close-btn account-modal-close-btn" id="coin-shop-modal-close" type="button" aria-label="Close">×</button>
                 </div>
-                <p class="modal-desc coin-shop-intro" data-i18n="coin-shop-desc">View your coin balance. Google Play purchases and rewarded ads will be enabled in a later update.</p>
+                <p class="modal-desc coin-shop-intro" data-i18n="coin-shop-desc">Your coin balance and daily bonus.</p>
 
                 <div class="coin-shop-hero">
                     <div class="coin-shop-wallet">
@@ -513,7 +517,7 @@
                     </section>
                 </div>
 
-                <p id="coin-shop-footnote" class="account-legal-copy" data-i18n="coin-shop-footnote-disabled">Google Play purchases and rewarded ads will be enabled after setup. Coins are for in-game use only.</p>
+                <p id="coin-shop-footnote" class="account-legal-copy" data-i18n="coin-shop-footnote-disabled">Google Play purchases are disabled. Rewarded ads are unavailable. Coins are for in-game use only.</p>
             </section>
         </div>
 

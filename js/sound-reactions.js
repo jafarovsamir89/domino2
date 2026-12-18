@@ -1,4 +1,4 @@
-import { playStudioVoiceSample } from "./sounds.js?v=baku-audio-2";
+import { captureStudioReactionPlayback, playStudioVoiceSample } from "./sounds.js?v=baku-audio-3";
 
 const reactions = Object.freeze({ wow: "😮", laugh: "😄" });
 const text = {
@@ -6,7 +6,6 @@ const text = {
     ru: { wow: "Вау!", laugh: "Ха-ха!", title: "Звуковые реакции", enable: "Звуковые реакции соперников", theirs: "Соперник", yours: "Вы" },
     en: { wow: "Wow!", laugh: "Ha-ha!", title: "Sound reactions", enable: "Opponent sound reactions", theirs: "Opponent", yours: "You" }
 };
-const pref = "dominoSoundReactionsEnabled";
 const file = id => new URL(`../assets/sounds/reactions/${id}.mp3`, import.meta.url);
 
 export function installSoundReactions(app) {
@@ -15,7 +14,6 @@ export function installSoundReactions(app) {
     const opener = root.querySelector("#sound-reaction-btn");
     const picker = root.querySelector("#sound-reaction-picker");
     const status = document.getElementById("sound-reaction-status");
-    const enableControls = [...document.querySelectorAll("[data-sound-reaction-enabled]")];
     const muteLabels = [...document.querySelectorAll("[data-sound-reaction-enabled-label]")];
     const buttons = [...picker.querySelectorAll("[data-sound-reaction]")];
     const locale = () => text[app.currentLang] || text.en;
@@ -24,16 +22,23 @@ export function installSoundReactions(app) {
     const samples = new Map();
     let hideTimer, cooldownTimer, cooldown = 0, lastRoom = null;
     let cueSerial = 0, renderedLocale = null;
-    let audioEnabled = true;
-    try { audioEnabled = localStorage.getItem(pref) !== "0"; } catch {}
-    for (const control of enableControls) {
-        control.checked = audioEnabled;
-        control.addEventListener("change", () => {
-            audioEnabled = control.checked;
-            for (const other of enableControls) other.checked = audioEnabled;
-            try { localStorage.setItem(pref, audioEnabled ? "1" : "0"); } catch {}
-        });
+    const newestBySeat = new Map();
+    const recentLegacyByCue = new Map();
+    let receiptScope = null;
+    const receiveScope = () => {
+        const room = app.network?.room;
+        return room?.roomId || room?.id || room || null;
+    };
+    function advanceScope() {
+        const next = receiveScope();
+        if (!next || next === receiptScope) return;
+        receiptScope = next;
+        newestBySeat.clear();
+        recentLegacyByCue.clear();
     }
+    function invalidatePlayback() { ++cueSerial; }
+    document.addEventListener("visibilitychange", invalidatePlayback);
+    window.addEventListener("pagehide", invalidatePlayback);
     function close(focus = false) {
         const wasOpen = !picker.hidden;
         picker.hidden = true;
@@ -47,6 +52,7 @@ export function installSoundReactions(app) {
         }
     }
     function refresh() {
+        advanceScope();
         const room = app.network?.room || null;
         if (room !== lastRoom) {
             lastRoom = room;
@@ -114,13 +120,29 @@ export function installSoundReactions(app) {
     return {
         refresh,
         receive(payload) {
+            advanceScope();
             const id = payload?.id;
             const seat = payload?.seat;
             if (!active() || !Object.hasOwn(reactions, id) || !Number.isInteger(seat)
                 || seat < 0 || seat > 3 || seat === app.humanPlayerIndex) return;
+            const now = performance.now();
+            const sequence = payload?.sequence;
+            if (Number.isSafeInteger(sequence) && sequence > 0) {
+                if (sequence <= (newestBySeat.get(seat) || 0)) return;
+                newestBySeat.set(seat, sequence);
+            } else {
+                // Older servers supplied only seat + preset. Their 2s cooldown
+                // means an identical echo this soon cannot be a fresh send.
+                const cueKey = `${seat}:${id}`;
+                if (now - (recentLegacyByCue.get(cueKey) ?? -Infinity) < 1800) return;
+                recentLegacyByCue.set(cueKey, now);
+            }
+            if (document.hidden) return; // Count receipt, never queue for return.
             cue(id, "theirs");
-            const serial = cueSerial, room = lastRoom;
-            const allowed = () => audioEnabled && active() && room === app.network.room && cueSerial === serial;
+            const serial = cueSerial, room = app.network.room;
+            const stillAllowed = captureStudioReactionPlayback();
+            const allowed = () => stillAllowed?.() && !document.hidden && canSend() && room === app.network.room
+                && cueSerial === serial && performance.now() - now < 1200;
             if (!allowed()) return;
             prepare();
             void samples.get(id).then(bytes => {

@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../../js/network.js"), "utf8");
 
-function loadManager(game = {}) {
+function loadManager(game = {}, clock = {setTimeout,clearTimeout}) {
     const listeners = {};
     const values = new Map();
     const window = {
@@ -17,7 +17,7 @@ function loadManager(game = {}) {
             removeItem: (key) => values.delete(key)
         }
     };
-    vm.runInNewContext(source, { window, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout });
+    vm.runInNewContext(source, { window, console: { log() {}, warn() {}, error() {} }, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
     return new window.NetworkManager(game);
 }
 
@@ -138,4 +138,70 @@ test("expired transport uses the existing snapshot-restore path exactly once", a
 
 test("packaged web app includes the same reconnect logic", () => {
     assert.equal(fs.readFileSync(path.join(__dirname, "../../www/js/network.js"), "utf8"), source);
+});
+
+function provisionalFixture({ replay = false, clock } = {}) {
+    const next = room("target"), receipt = {
+        roomId: next.roomId, gameMode: "classic101",
+        players: [{sessionId: next.sessionId, isConnected: true, isBot: false}]
+    };
+    const seen = [], ready = [], errors = [];
+    const channels = new Map(), signals = new Map();
+    next.connection = {isOpen: true};
+    next.reconnection = {enabled: true};
+    next.onMessage = (type, fn) => {
+        let set = channels.get(type);
+        if (!set) { set = new Set(); channels.set(type, set); }
+        set.add(fn);
+        if (replay && type === "room_state") { replay = false; fn(receipt); }
+        return () => set.delete(fn);
+    };
+    for (const k of ["onLeave","onError"]) {
+        const set = new Set();signals.set(k,set);
+        next[k] = fn => { set.add(fn); };
+        next[k].remove = fn => set.delete(fn);
+    }
+    const manager = loadManager({onRoomStateUpdate: s=>seen.push(s)}, clock);
+    manager.client = {http:{}, joinById: async () => next};
+    manager.buildJoinOptions = options => options;
+    manager.resolveRoomId = async () => next.roomId;
+    manager.setStoredReconnectionToken("previous-table");
+    const run = () => manager.connect("join", id=>ready.push(id), msg=>errors.push(msg),"ABCD",
+        {gameMode:"classic101", expectedRoomId:"target"});
+    return {next,manager,run,channels,signals,seen,ready,errors};
+}
+
+test("provisional join captures a server receipt replayed during listener registration", async () => {
+    const f = provisionalFixture({replay:true});
+    await f.run();
+    assert.deepEqual(f.ready,["target"]);assert.deepEqual(f.errors,[]);
+    assert.equal(f.manager.getStoredReconnectionToken(),f.next.reconnectionToken);
+    assert.equal(f.seen.length,1);assert.equal(f.manager.room,f.next);
+    assert.equal(f.next.reconnection.enabled,true);
+    assert.equal(f.channels.get("room_state").size,1); // only the live game listener remains
+});
+
+test("provisional join times out after retry, without claiming a seat, leaking listeners or erasing the previous token", async () => {
+    const f = provisionalFixture({clock:{setTimeout:(fn,ms)=>setTimeout(fn, ms===9000 ? 20 : ms===1500 ? 4 : ms),clearTimeout}});
+    await f.run();
+    assert.deepEqual(f.ready,[]);assert.equal(f.errors.length,1);assert.equal(f.manager.room,null);
+    assert.equal(f.manager.getStoredReconnectionToken(),"previous-table");
+    assert.deepEqual(f.next.leaves,[false]);assert.equal(f.next.reconnection.enabled,false);
+    assert.deepEqual(f.next.sent.map(([event])=>event),["sync_request","sync_request"]);
+    assert.equal(f.manager._cancelSeatWait,null);
+    assert([...f.channels.values(),...f.signals.values()].every(set=>set.size===0));
+});
+
+test("closing the join flow before the SDK returns cannot open the late table", async () => {
+    const f = provisionalFixture();
+    const started=deferred(), socket=deferred();
+    f.manager.client.joinById=()=>{ started.resolve();return socket.promise; };
+    const run=f.run();
+    await started.promise;
+    f.manager.cancelPendingRoomJoin();
+    socket.resolve(f.next);
+    await run;
+    assert.deepEqual(f.ready,[]);assert.equal(f.errors.length,1);assert.equal(f.manager.room,null);
+    assert.equal(f.manager.getStoredReconnectionToken(),"previous-table");
+    assert.deepEqual(f.next.leaves,[false]);assert.equal(f.next.sent.length,0);
 });

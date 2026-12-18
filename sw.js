@@ -1,4 +1,4 @@
-const CACHE_NAME = 'domino-baku-v9-android';
+const CACHE_NAME = 'domino-baku-v9-audio3';
 const SW_VERSION = 'sw-baku-offline-v9-android';
 const ASSETS = [
     '/',
@@ -34,7 +34,7 @@ const ASSETS = [
     '/js/ai.js',
     '/js/renderer.js?v=baku-9',
     '/js/konvaBoardRenderer.js?v=club-board-9',
-    '/js/sounds.js?v=baku-audio-2',
+    '/js/sounds.js?v=baku-audio-3',
     '/js/translations.js',
     '/js/voice.js',
     '/js/vendor/colyseus.js',

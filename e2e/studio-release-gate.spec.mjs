@@ -28,7 +28,19 @@ test('paid providers stay disabled and tester sees exact artifact version in pro
     await expect(page.locator('#coin-shop-video-btn')).toBeHidden();
     await expect(page.locator('#coin-shop-packs-grid button')).toHaveCount(0);
     await expect(page.locator('#coin-shop-footnote')).toBeVisible();
-    expect(await page.evaluate(() => window.DOMINO_MONETIZATION_FLAGS)).toEqual({adsEnabled:false,billingEnabled:false});
+    const details = page.locator('#studio-coin-capabilities');
+    await details.locator('summary').tap();
+    await expect(details.locator('[data-capability-state="test-only"]')).toContainText('на этом устройстве');
+    await expect(details.locator('[data-capability-state="disabled"]')).toContainText('Деньги не списываются');
+    await expect(details.locator('[data-capability-state="unavailable"]')).toContainText('нет рекламного сервиса');
+    await expect(details.locator('button,a')).toHaveCount(0);
+    const state = await page.evaluate(async () => {
+        const app = window.game;
+        const reward = await app.showRewardedAdForDailyBonus();
+        return {flags:window.DOMINO_MONETIZATION_FLAGS,provider:app.getDailyBonusRewardedAdProvider(),
+            started:reward.started,completed:reward.completed};
+    });
+    expect(state).toEqual({flags:{adsEnabled:false,billingEnabled:false},provider:null,started:false,completed:false});
 });
 
 test('standings explain all scopes, preserve empty vs retry, and whole row opens a sample player', async ({page}) => {

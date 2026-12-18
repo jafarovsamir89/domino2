@@ -41,3 +41,13 @@
 #studio-demo-status :focus-visible, #studio-reset-dialog :focus-visible { outline: 2px solid #ffe19b; outline-offset: 2px; }
 #studio-tester-login { width: 100%; min-height: 48px; white-space: normal; }
 .studio-room-note { margin: 6px 0 0; color: #c1c9c1; font-size: .8rem; line-height: 1.4; }
+
+#studio-coin-capabilities {
+    font-size: .88rem;
+    margin-block: 4px;
+    color: var(--club-ink, #efe9de);
+}
+#studio-coin-capabilities summary { cursor: pointer; min-height: 44px; align-content: center; }
+#studio-coin-capabilities summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#studio-coin-capabilities ul { margin: 0; padding-inline-start: 1.35rem; }
+#studio-coin-capabilities li + li { margin-block-start: 4px; }

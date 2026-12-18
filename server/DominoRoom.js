@@ -90,6 +90,7 @@ function isRoomTeamMode(room) {
 class DominoRoom extends Room {
     maxClients = 2;
     lastSoundReactionAtBySeat = new Map();
+    soundReactionSequence = 0;
 
     getActiveRuleset() {
         const mode = String(this.state?.gameMode || this.state?.mode || this.gameMode || this.mode || "telefon").trim() || "telefon";
@@ -3750,7 +3751,8 @@ class DominoRoom extends Room {
         if (!recipients.length) return;
 
         this.lastSoundReactionAtBySeat.set(seat, now);
-        for (const peer of recipients) peer.send("reaction:played", { id: message.id, seat });
+        const event = { id: message.id, seat, sequence: ++this.soundReactionSequence };
+        for (const peer of recipients) peer.send("reaction:played", event);
     }
 
     handleReaction(client, message) {

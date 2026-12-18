@@ -1,7 +1,9 @@
 // Offline procedural audio for Bakı Studio. Never captures audio or touches WebRTC.
 export const AUDIO_PREFS_KEY = "domino_audio_v3";
 const DEFAULTS = Object.freeze({ effects: true, music: false, effectsVolume: 55, musicVolume: 25 });
-const VOLUME = { effects: 0.26, music: 0.17 };
+const REACTION_PREFS_KEY = "dominoSoundReactionsEnabled";
+const VOLUME = { effects: 0.26, music: 0.17, reactions: 0.21 };
+const MAX_CUE_AGE_MS = 1200;
 const PITCH = (midi) => 440 * 2 ** ((midi - 69) / 12);
 const CUES = {
     place: [[178, 0, .086, .58, "triangle"], [279, .008, .040, .18], [132, .030, .055, .18]],
@@ -66,6 +68,12 @@ export class StudioAudio {
         this.createContext = createContext;
         this.isHidden = isHidden || (() => false);
         this.prefs = readAudioPreferences(storage);
+        this.reactionsEnabled = true;
+        try { this.reactionsEnabled = storage?.getItem(REACTION_PREFS_KEY) !== "0"; } catch {}
+        this.decodedReactions = new WeakMap();
+        this.reactionSources = new Set();
+        this.reactionRevision = 0;
+        this.pageSuspended = false;
         this.context = null;
         this.buses = {};
         this.ambientBuffer = null;
@@ -93,10 +101,40 @@ export class StudioAudio {
         this.prefs[key] = typeof DEFAULTS[key] === "boolean"
             ? Boolean(value)
             : boundedPercent(value, this.prefs[key]);
+        if ((key === "effects" || key === "effectsVolume") && (!this.prefs.effects || !this.prefs.effectsVolume)) {
+            this.stopSources(this.activeSources);
+        }
         try { this.storage?.setItem(AUDIO_PREFS_KEY, JSON.stringify(this.prefs)); } catch {}
         this.applyMix();
         this.refreshMusic();
         this.onChange?.();
+    }
+
+    setReactionsEnabled(enabled) {
+        const next = Boolean(enabled);
+        if (next === this.reactionsEnabled) return;
+        this.reactionsEnabled = next;
+        if (!next) this.stopReactions();
+        try { this.storage?.setItem(REACTION_PREFS_KEY, next ? "1" : "0"); } catch {}
+        this.applyMix();
+        this.onChange?.();
+    }
+
+    audioVisible() {
+        return !this.pageSuspended && !this.isHidden() && !this.closed;
+    }
+
+    stopSources(sources) {
+        for (const source of sources) {
+            try { source.stop(); } catch {}
+            try { source.disconnect(); } catch {}
+        }
+        sources.clear();
+    }
+
+    stopReactions() {
+        ++this.reactionRevision;
+        this.stopSources(this.reactionSources);
     }
 
     armScene(scene) {
@@ -120,13 +158,15 @@ export class StudioAudio {
         this.buses.music = context.createGain();
         this.buses.effects.connect(context.destination);
         this.buses.music.connect(context.destination);
+        this.buses.reactions = context.createGain();
+        this.buses.reactions.connect(context.destination);
         this.applyMix();
         return context;
     }
 
     unlock({ gesture = false } = {}) {
-        if (!this.canUseAudio() || this.isHidden() || (!gesture && !this.unlocked)) return Promise.resolve(false);
-        if ((!this.prefs.effects || !this.prefs.effectsVolume) && (!this.prefs.music || !this.prefs.musicVolume)) {
+        if (!this.canUseAudio() || !this.audioVisible() || (!gesture && !this.unlocked)) return Promise.resolve(false);
+        if (!this.reactionsEnabled && (!this.prefs.effects || !this.prefs.effectsVolume) && (!this.prefs.music || !this.prefs.musicVolume)) {
             return Promise.resolve(false);
         }
         if (this.resumeFlight) return this.resumeFlight;
@@ -139,8 +179,8 @@ export class StudioAudio {
                 return Promise.resolve(true);
             }
             this.resumeFlight = Promise.resolve(context.resume()).then(() => {
-                if (this.closed || this.isHidden() || context.state !== "running") {
-                    if (this.isHidden() && !this.closed) this.pauseAudio();
+                if (!this.audioVisible() || context.state !== "running") {
+                    if (!this.audioVisible() && !this.closed) this.pauseAudio();
                     return false;
                 }
                 this.unlocked = true;
@@ -158,18 +198,21 @@ export class StudioAudio {
         const now = this.context.currentTime;
         // Preserve separate voice playback volume; only duck our own music/SFX busses.
         for (const kind of ["effects", "music"]) {
-            const gain = this.prefs[kind] && !this.isHidden()
+            const gain = this.prefs[kind] && this.audioVisible()
                 ? VOLUME[kind] * this.prefs[`${kind}Volume`] / 100
                     * (this.duck ? (kind === "music" ? .18 : .68) : 1)
                     * (kind === "music" && this.scene === "game" ? .78 : 1)
                 : 0;
             this.buses[kind].gain.setTargetAtTime(gain, now, .018);
         }
+        this.buses.reactions.gain.setTargetAtTime(
+            this.reactionsEnabled && this.audioVisible() ? VOLUME.reactions * (this.duck ? .45 : 1) : 0, now, .018
+        );
     }
 
     refreshMusic() {
         const context = this.context;
-        if (!this.unlocked || this.closed || this.isHidden() || context?.state !== "running"
+        if (!this.unlocked || !this.audioVisible() || context?.state !== "running"
             || !this.prefs.music || !this.prefs.musicVolume || !this.scene) {
             this.stopLoop();
             return;
@@ -204,8 +247,8 @@ export class StudioAudio {
     play(name) {
         const context = this.context;
         const cue = Object.hasOwn(CUES, name) ? CUES[name] : null;
-        if (!cue || !this.unlocked || this.closed || !this.prefs.effects || !this.prefs.effectsVolume
-            || this.isHidden() || context?.state !== "running") return false;
+        if (!cue || !this.unlocked || !this.audioVisible() || !this.prefs.effects || !this.prefs.effectsVolume
+            || context?.state !== "running") return false;
         const now = context.currentTime;
         if (now - (this.lastCueAt.get(name) ?? -Infinity) < (name === "win" ? .55 : .045)) return false;
         if (this.activeSources.size + cue.length > 24) return false;
@@ -236,20 +279,59 @@ export class StudioAudio {
         }
     }
 
-    pauseAudio() {
-        this.stopLoop();
-        for (const source of this.activeSources) {
-            try { source.stop(); } catch {}
+    async playReaction(bytes, allowed = () => true) {
+        const { context, reactionRevision } = this;
+        const startedAt = performance.now();
+        const canPlay = () => allowed() && this.unlocked && this.audioVisible() && this.reactionsEnabled
+            && this.reactionRevision === reactionRevision && context?.state === "running"
+            && performance.now() - startedAt < MAX_CUE_AGE_MS;
+        if (!canPlay()) return false;
+        try {
+            let decoded = this.decodedReactions.get(bytes);
+            if (!decoded) {
+                decoded = Promise.resolve(context.decodeAudioData(bytes.slice(0))).catch(error => {
+                    this.decodedReactions.delete(bytes);
+                    throw error;
+                });
+                this.decodedReactions.set(bytes, decoded);
+            }
+            const buffer = await decoded;
+            if (!canPlay() || this.reactionSources.size >= 2) return false;
+            const source = context.createBufferSource();
+            source.buffer = buffer;
+            source.connect(this.buses.reactions);
+            source.onended = () => { this.reactionSources.delete(source); source.disconnect(); };
+            source.start();
+            this.reactionSources.add(source);
+            return true;
+        } catch {
+            return false;
         }
+    }
+
+    pauseAudio() {
+        this.pageSuspended = true;
+        this.stopLoop();
+        this.stopSources(this.activeSources);
+        this.stopReactions();
+        this.applyMix();
         const context = this.context;
         if (context && context.state !== "closed") {
             try { void Promise.resolve(context.suspend()).catch(() => {}); } catch {}
         }
     }
 
+    resumePageAudio() {
+        this.pageSuspended = false;
+        this.applyMix();
+        // Only a previously unlocked context can resume here. Effects and
+        // reactions are not queued; only explicitly enabled music may resume.
+        return this.unlock();
+    }
+
     destroy() {
-        this.closed = true;
         this.pauseAudio();
+        this.closed = true;
         this.onChange = null;
         try { void Promise.resolve(this.context?.close()).catch(() => {}); } catch {}
     }
@@ -266,12 +348,12 @@ const mixer = new StudioAudio({
 let cleanup = null;
 export function installAudioControls() {
     if (cleanup || !globalThis.document) return;
-    const controls = Array.from(document.querySelectorAll("[data-audio-pref]"));
+    const controls = Array.from(document.querySelectorAll("[data-audio-pref], [data-sound-reaction-enabled]"));
     const render = () => {
         const prefs = mixer.getPreferences();
         for (const control of controls) {
             const key = control.dataset.audioPref;
-            const value = prefs[key];
+            const value = key ? prefs[key] : mixer.reactionsEnabled;
             if (typeof value === "boolean") control.checked = value;
             else {
                 control.value = String(value);
@@ -287,7 +369,8 @@ export function installAudioControls() {
     const onControl = (event) => {
         const { target } = event;
         const key = target.dataset.audioPref;
-        mixer.setPreference(key, target.type === "checkbox" ? target.checked : Number(target.value));
+        if (key) mixer.setPreference(key, target.type === "checkbox" ? target.checked : Number(target.value));
+        else mixer.setReactionsEnabled(target.checked);
         if (event.isTrusted) void mixer.unlock({ gesture: true });
     };
     const unlock = (event) => {
@@ -295,10 +378,7 @@ export function installAudioControls() {
     };
     const onVisibility = () => {
         if (document.visibilityState === "hidden") mixer.pauseAudio();
-        else {
-            mixer.applyMix();
-            void mixer.unlock();
-        }
+        else void mixer.resumePageAudio();
     };
     const onPageHide = () => mixer.pauseAudio();
     mixer.onChange = render;
@@ -330,27 +410,9 @@ export function sndPass() { return mixer.play("pass"); }
 export function sndWin() { return mixer.play("win"); }
 export function sndGosha() { return mixer.play("gosha"); }
 
-const decodedVoiceSamples = new WeakMap();
-export async function playStudioVoiceSample(bytes, allowed = () => true) {
-    const context = mixer.context;
-    const canPlay = () => allowed() && mixer.unlocked && !mixer.closed && !mixer.isHidden()
-        && mixer.prefs.effects && mixer.prefs.effectsVolume > 0 && context?.state === "running";
-    if (!canPlay()) return false;
-    try {
-        let buffer = decodedVoiceSamples.get(bytes);
-        if (!buffer) {
-            buffer = await context.decodeAudioData(bytes.slice(0));
-            decodedVoiceSamples.set(bytes, buffer);
-        }
-        if (!canPlay() || mixer.activeSources.size >= 24) return false;
-        const source = context.createBufferSource();
-        source.buffer = buffer;
-        source.connect(mixer.buses.effects);
-        source.onended = () => { mixer.activeSources.delete(source); source.disconnect(); };
-        source.start();
-        mixer.activeSources.add(source);
-        return true;
-    } catch {
-        return false;
-    }
+export function captureStudioReactionPlayback() {
+    const revision = mixer.reactionRevision;
+    if (!mixer.audioVisible() || !mixer.unlocked || !mixer.reactionsEnabled) return null;
+    return () => mixer.reactionRevision === revision && mixer.audioVisible() && mixer.reactionsEnabled;
 }
+export function playStudioVoiceSample(bytes, allowed) { return mixer.playReaction(bytes, allowed); }

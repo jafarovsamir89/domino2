@@ -13,7 +13,7 @@ function fakeContext() {
     const sources = [];
     const params = [];
     const calls = [];
-    const connect = () => ({ connect(next) { return next; }, disconnect() {} });
+    const connect = () => ({ connect(next) { this.connectedTo = next; return next; }, disconnect() {} });
     const ctx = {
         state: "suspended", currentTime: 2, destination: {}, sources, params, calls,
         createGain() {
@@ -32,6 +32,7 @@ function fakeContext() {
             return result;
         },
         createBufferSource() { return this.source("buffer"); },
+        async decodeAudioData() { return { duration: .35 }; },
         createOscillator() { return this.source("oscillator"); },
         async resume() { calls.push("resume"); this.state = "running"; },
         async suspend() { calls.push("suspend"); this.state = "suspended"; },
@@ -89,10 +90,62 @@ test("untrusted background events never acquire context; trusted gesture starts 
     assert.equal(context.state, "suspended");
     assert.equal(await mixer.unlock({ gesture: true }), false);
     hidden = false;
-    assert.equal(await mixer.unlock(), true);
+    assert.equal(await mixer.resumePageAudio(), true);
     assert.equal(context.sources.filter(s => s.kind === "buffer").length, 2);
     mixer.destroy();
     assert.equal(context.state, "closed");
+});
+
+test("effects, optional music and reactions use independent buses and survive reload", async () => {
+    const { StudioAudio } = await load;
+    const preferenceStore = store();
+    const context = fakeContext();
+    const mixer = new StudioAudio({ storage: preferenceStore, createContext: () => context });
+    mixer.setPreference("effects", false);
+    mixer.setPreference("effectsVolume", 0);
+    assert.equal(await mixer.unlock(), false);
+    assert.equal(await mixer.unlock({ gesture: true }), true);
+    assert.equal(mixer.play("place"), false);
+    assert.equal(await mixer.playReaction(new ArrayBuffer(4)), true);
+    const reaction = context.sources[0];
+    assert.equal(reaction.connectedTo, mixer.buses.reactions);
+    assert.equal(context.params[0].value, 0);
+    assert.equal(context.params[1].value, 0); // background music stays off
+    mixer.setReactionsEnabled(false);
+    assert.equal(reaction.stops, 1);
+    assert.equal(context.params[2].value, 0);
+    assert.equal(await mixer.playReaction(new ArrayBuffer(4)), false);
+    mixer.setPreference("effectsVolume", 55);
+    mixer.setPreference("effects", true);
+    mixer.setPreference("music", true);
+    assert.equal(mixer.play("place"), true);
+    assert.ok(context.params[0].value > 0);
+    assert.ok(context.params[1].value > 0);
+    const restored = new StudioAudio({ storage: preferenceStore });
+    assert.equal(restored.reactionsEnabled, false);
+    assert.equal(restored.getPreferences().effects, true);
+    assert.equal(restored.getPreferences().music, true);
+});
+
+test("returning from background or toggling mute does not play a delayed reaction", async () => {
+    const { StudioAudio } = await load;
+    const context = fakeContext();
+    let settleDecode;
+    context.decodeAudioData = () => new Promise(resolve => { settleDecode = resolve; });
+    const mixer = new StudioAudio({ createContext: () => context });
+    assert.equal(await mixer.unlock({ gesture: true }), true);
+    const oldSound = mixer.playReaction(new ArrayBuffer(4));
+    mixer.pauseAudio();
+    assert.equal(mixer.play("place"), false);
+    await mixer.resumePageAudio();
+    settleDecode({ duration: .35 });
+    assert.equal(await oldSound, false);
+    const pending = mixer.playReaction(new ArrayBuffer(8));
+    mixer.setReactionsEnabled(false);
+    mixer.setReactionsEnabled(true);
+    settleDecode({ duration: .35 });
+    assert.equal(await pending, false);
+    assert.equal(context.sources.length, 0);
 });
 
 test("browser-blocked context resume remains silent and fails soft", async () => {

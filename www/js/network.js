@@ -392,31 +392,51 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         }
     }
 
-    waitForOwnRoomState(room, gameMode) {
-        // Socket admission isn't a seat. A server may accept the transport only to
-        // send room_closed. Require matching room, ruleset and our connected human.
-        return new Promise((resolve, reject) => {
-            const finish = (ok) => {
-                clearTimeout(timer);
-                if (this._seatReceipt === receipt) this._seatReceipt = null;
-                if (ok) resolve(true);
-                else reject(new Error(this.game.t?.('play-entry-unconfirmed') || 'Table entry not confirmed'));
-            };
-            const receipt = {
-                room, fail: () => finish(false),
-                observe: state => {
-                    const id = room.roomId || room.id;
-                    if (state?.roomId !== id || state.gameMode !== gameMode) return;
-                    if (state.players?.some(p => p.sessionId === room.sessionId && p.isConnected && !p.isBot)) finish(true);
-                }
-            };
-            const timer = setTimeout(receipt.fail, 9000);
-            this._seatReceipt?.fail();
-            this._seatReceipt = receipt;
-        });
+    cancelPendingRoomJoin() {
+        this._entryEpoch = (this._entryEpoch || 0) + 1;
+        this._cancelSeatWait?.();
+    }
+
+    async waitForOwnRoomState(room, gameMode) {
+        // Don't activate the transport or persist its token until the server confirms
+        // our own human seat. Attach listeners before requesting state. Cleanup runs
+        // even if the SDK immediately replays a cached room_state during subscription.
+        const subscriptions = [];
+        let resolveSeat;
+        const waiting = new Promise(resolve => { resolveSeat = resolve; });
+        const fail = () => resolveSeat(null);
+        const observe = state => {
+            if (state?.roomId === (room.roomId || room.id) && state.gameMode === gameMode
+                && state.players?.some(p => p.sessionId === room.sessionId && p.isConnected && !p.isBot)) {
+                resolveSeat(state);
+            }
+        };
+        const sync = () => { try { room.send("sync_request", {}); } catch { fail(); } };
+        this._cancelSeatWait = fail;
+        const timeout = setTimeout(fail, 9000);
+        const retry = setTimeout(sync, 1500);
+        try {
+            subscriptions.push(room.onMessage("room_state", observe));
+            subscriptions.push(room.onMessage("room_closed", fail));
+            for (const signal of [room.onError, room.onLeave]) {
+                signal(fail);
+                subscriptions.push(() => signal.remove?.(fail));
+            }
+            sync();
+            return await waiting;
+        } finally {
+            clearTimeout(timeout);
+            clearTimeout(retry);
+            if (this._cancelSeatWait === fail) this._cancelSeatWait = null;
+            for (const unsubscribe of subscriptions) {
+                if (typeof unsubscribe === "function") unsubscribe();
+            }
+        }
     }
 
     async connect(mode, onReady, onError, roomId = null, extraOptions = {}) {
+        this.cancelPendingRoomJoin();
+        const entryEpoch = this._entryEpoch;
         this.cancelReconnect();
         const initialized = await this.initClient();
         if (!initialized) {
@@ -451,13 +471,31 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                 room = await this.client.joinById(resolvedRoomId, options);
             }
 
+            let confirmed = null;
+            if (mode === "join" && expectedRoomId) {
+                const automatic = room.reconnection?.enabled;
+                if (room.reconnection) room.reconnection.enabled = false;
+                try {
+                    if (entryEpoch === this._entryEpoch) confirmed = await this.waitForOwnRoomState(room, options.gameMode);
+                    if (!confirmed || entryEpoch !== this._entryEpoch || room.connection?.isOpen === false) {
+                        throw new Error(this.game.t?.('play-entry-unconfirmed') || 'Table entry not confirmed');
+                    }
+                    if (room.reconnection) room.reconnection.enabled = automatic;
+                } catch (error) {
+                    // No explicit_leave, auto-resume, reconnect-token overwrite or orphan socket.
+                    if (room.connection?.isOpen !== false) {
+                        try { void Promise.resolve(room.leave(false)).catch(() => {}); } catch {}
+                    }
+                    throw error;
+                }
+            }
             const connectedRoomId = this.activateRoom(room, {
                 isHost: mode === "create",
                 isGuest: mode !== "create"
             });
             debugLog("Connected! Room ID:", connectedRoomId);
             this.game.resetOnlineCoinSummary?.();
-            if (mode === "join" && expectedRoomId) await this.waitForOwnRoomState(room, options.gameMode);
+            if (confirmed) this.game.onRoomStateUpdate(confirmed);
             if (onReady) onReady(connectedRoomId);
             if (mode === "create") {
                 this.resolveRoomCode(connectedRoomId).then((inviteCode) => {
@@ -504,7 +542,6 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                     }))
                     : []
             });
-            if (this._seatReceipt?.room === activeRoom) this._seatReceipt.observe(roomState);
             this.game.onRoomStateUpdate(roomState);
         });
 
@@ -602,12 +639,10 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
 
         onMessage("room_closed", (payload) => {
             debugLog("[CLIENT_DEBUG] room_closed received", payload || {});
-            if (this._seatReceipt?.room === activeRoom) this._seatReceipt.fail();
             this.game.onRoomClosed(payload);
         });
 
         activeRoom.onLeave(onlyWhileActive((code) => {
-            if (this._seatReceipt?.room === activeRoom) this._seatReceipt.fail();
             this.awaitingReconnectState = false;
             debugLog("Left room, code:", code);
             const token = activeRoom.reconnectionToken || this.getStoredReconnectionToken();
@@ -649,6 +684,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         });
         this.lastNetworkLeaveRoomExplicit = Boolean(explicit);
         this.manualLeaveRequested = true;
+        this.cancelPendingRoomJoin();
         this.cancelReconnect();
         if (this.room) {
             const shouldSendExplicitLeave = Boolean(explicit && (

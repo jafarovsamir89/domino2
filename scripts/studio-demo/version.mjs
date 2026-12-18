@@ -3,8 +3,8 @@
 export const studioVersionName = '1.23.0-studio-test';
 export const studioDefaultCode = 32;
 export function studioVersion(versionCode = String(studioDefaultCode)) {
-    if (!/^[1-9][0-9]{0,7}$/.test(String(versionCode)) || Number(versionCode) <= 26) {
-        throw new Error('Expected a Studio version code > 26');
+    if (!/^[1-9][0-9]{0,7}$/.test(String(versionCode)) || Number(versionCode) < studioDefaultCode) {
+        throw new Error('Studio version code must be an integer ≥ ' + studioDefaultCode);
     }
     return { name: studioVersionName, code: Number(versionCode) };
 }

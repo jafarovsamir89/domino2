@@ -528,3 +528,60 @@
 #room-mode-confirm h2 { margin: 0 0 1rem; font-size: 1.2rem; }
 #room-mode-confirm form { display: flex; flex-wrap: wrap; gap: .5rem; }
 #room-mode-confirm .btn { min-height: 48px; flex: 1 1 auto; }
+
+/* Open lobby: filters describe themselves even before list data arrives. */
+#open-rooms-modal .open-rooms-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+#open-rooms-modal #open-rooms-create-btn {
+    width: auto;
+    min-width: 96px;
+    min-height: 44px;
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    white-space: nowrap;
+}
+#open-rooms-modal .account-modal-header { gap: 6px; padding-inline: clamp(8px, 2.7vw, 16px); }
+#open-rooms-modal .header-actions { gap: 6px; }
+#open-rooms-modal .account-modal-title-wrap { min-width: 0; }
+#open-rooms-modal .account-modal-title-wrap h2 {
+    font-size: clamp(16px, 4.7vw, 20px);
+    line-height: 1.12;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+#open-rooms-modal .open-rooms-filter-panel { padding: 9px; gap: 7px; margin: 7px 0 6px; }
+#open-rooms-modal .open-rooms-filter-panel input[type="search"] {
+    background: var(--club-surface);
+    border: 1px solid var(--club-line);
+    border-radius: 8px;
+}
+#open-rooms-modal .open-room-mode-toggle,
+#open-rooms-modal .open-room-stake-toggle { min-height: 44px; }
+#open-rooms-modal .open-room-join-btn { min-height: 44px !important; height: auto !important; align-self: center !important; }
+#open-rooms-modal .open-room-card { grid-template-columns: minmax(0, 1fr) minmax(84px, max-content); }
+#open-rooms-modal .open-room-card-info { gap: 4px; }
+#open-rooms-modal .open-room-badges { flex-wrap: wrap; align-items: center; gap: 3px; }
+#open-rooms-modal .open-room-mode { white-space: normal; overflow-wrap: anywhere; }
+#open-rooms-modal .open-room-owner { max-width: none; }
+#open-rooms-modal .open-room-join-btn { padding: 4px 7px !important; }
+#open-rooms-modal .open-rooms-notice {
+    margin-block: 5px;
+    padding: clamp(10px, 3vw, 18px);
+    color: var(--club-ink);
+    background: var(--club-panel);
+    border: 1px solid var(--club-line);
+    border-radius: 9px;
+    text-align: left;
+}
+#open-rooms-modal .open-rooms-notice h3 { margin: 0; font-size: .96rem; line-height: 1.26; }
+#open-rooms-modal .open-rooms-notice p { margin: .35rem 0 0; color: var(--club-muted); font-size: .84rem; line-height: 1.4; }
+#open-rooms-modal .open-rooms-notice-action { margin-top: .55rem; min-height: 44px; }
