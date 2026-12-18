@@ -4,16 +4,33 @@
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {assessNativeBack, osFocus, packageId as pkg} from './native-back-evidence.mjs';
+import {assessImeBack, assessMatchBack, assessNativeBack, osFocus, osImeVisibility, packageId as pkg} from './native-back-evidence.mjs';
+import {expression, installFixedChoice, readComposer, readMatch, trackBack, trackComposer, visibleCenter} from './native-back-scenarios.mjs';
 
+const suite = process.argv[2] || 'profile';
+if (process.argv.length>3 || !['profile','match','ime','all'].includes(suite)) {
+    throw Error('Usage: node scripts/qa/native-back-probe.mjs [profile|match|ime|all]');
+}
 const serial = process.env.ANDROID_SERIAL;
 if (!/^emulator-\d+$/.test(serial || '')) throw Error('Set ANDROID_SERIAL to a disposable Android emulator ID.');
 const component = pkg + '/az.simplesoft.dominotelefon.MainActivity';
-const adb = (...args) => execFileSync(process.env.ADB || 'adb', ['-s',serial,...args], {encoding:'utf8',timeout:8000,maxBuffer:6e6}).trim();
+const adb = (...args) => {
+    try {
+        return execFileSync(process.env.ADB || 'adb', ['-s',serial,...args],
+            {encoding:'utf8',timeout:8000,maxBuffer:6e6,stdio:['ignore','pipe','pipe']}).trim();
+    } catch {
+        // Do not log raw diagnostics or emulator command output on errors.
+        throw Error('ADB command unavailable: '+args[0]);
+    }
+};
 const shell = (...args) => adb('shell',...args);
 if (shell('getprop','ro.kernel.qemu') !== '1') throw Error('This probe refuses non-emulator targets.');
-if (!/flags=\[[^\]]*\bDEBUGGABLE\b/.test(shell('dumpsys','package',pkg))) throw Error('Requires an installed debuggable Studio package.');
+const packageDump = shell('dumpsys','package',pkg);
+if (!/flags=\[[^\]]*\bDEBUGGABLE\b/.test(packageDump) || /(?:^|\n)\s*android\.permission\.INTERNET\b/.test(packageDump)) {
+    throw Error('Requires an installed debuggable offline Studio package.');
+}
 const focus = () => osFocus(shell('dumpsys','activity','activities'),shell('dumpsys','input'));
+const imeVisible = () => osImeVisibility(shell('dumpsys','window','displays'));
 const ready = async (fn, timeout=12000) => {
     const until = Date.now() + timeout;
     do { try { const val = await fn(); if(val) return val; } catch {} await delay(200); } while (Date.now() < until);
@@ -39,21 +56,22 @@ async function target() {
             ws.addEventListener('error',()=>{clearTimeout(timer);reject(Error('CDP open failed'));},{once:true});
         });
         let seq=0;
-        async function evaluate(expression) {
+        async function send(method,params) {
             const id=++seq;
             return new Promise((resolve,reject)=>{
                 const done=(fn,value)=>{ clearTimeout(timer); ws.removeEventListener('message',reply); ws.removeEventListener('close',lost); fn(value); };
                 const lost=()=>done(reject,Error('WebView disconnected'));
                 const reply=e=>{const msg=JSON.parse(e.data);if(msg.id!==id)return;
                     if(msg.error || msg.result?.exceptionDetails) done(reject,Error('WebView evaluation unavailable'));
-                    else done(resolve,msg.result.result.value);
+                    else done(resolve,msg.result?.result?.value);
                 };
                 const timer=setTimeout(()=>done(reject,Error('WebView did not reply')),2000);
                 ws.addEventListener('message',reply);ws.addEventListener('close',lost);
-                ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true}}));
+                ws.send(JSON.stringify({id,method,params}));
             });
         }
-        return {evaluate,close};
+        const evaluate = expression => send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+        return {evaluate,send,close};
     } catch(e) {close();throw e;}
 }
 // Reacquire adb forwarding/CDP after each cold start and after the actual OS
@@ -64,42 +82,141 @@ async function evaluate(expression) {
 }
 const seen = sel => `Boolean(document.querySelector(${JSON.stringify(sel)})?.getClientRects().length && !document.querySelector(${JSON.stringify(sel)})?.closest('[hidden], [inert], .is-hidden'))`;
 const profile = seen('#account-modal.active'), home = seen('#start-screen.active');
+const q = sel => `document.querySelector(${JSON.stringify(sel)})`;
+const click = sel => evaluate(`(() => {const el=${q(sel)};if(!el || el.disabled || !${seen(sel)}) return false; el.click();return true;})()`);
 const gestureMode = () => shell('cmd','overlay','list','--user','0').split('\n')
     .some(line=>line.trim()==='[x] com.android.internal.systemui.navbar.gestural');
-async function probe(kind) {
-    if (kind!=='key' && !gestureMode()) return {kind,result:'INCONCLUSIVE_GESTURE_MODE'};
+async function startAtHome() {
     shell('am','force-stop',pkg);
     shell('am','start','-W','-n',component);
-    if (!await ready(()=>evaluate('window.Capacitor?.getPlatform?.()==="android" && !!window.game?.authResolved && '+home),18000)) {
-        return {kind,result:'INCONCLUSIVE_HOME_STARTUP',os:focus()};
-    }
-    const token=randomUUID();
-    await evaluate(`(() => {window.__studioQA={token:${JSON.stringify(token)},count:0};
-      window.addEventListener('domino-android-back',()=>window.__studioQA.count++);
-      document.querySelector('#account-btn')?.click();return true;})()`);
-    if(!await ready(()=>evaluate(profile))) return {kind,result:'INCONCLUSIVE_PROFILE_SETUP',os:focus()};
+    return ready(()=>evaluate('window.Capacitor?.getPlatform?.()==="android" && !!window.game?.authResolved && '+home),18000);
+}
+
+async function injectBack(kind) {
+    if(kind==='key') { shell('input','keyevent','KEYCODE_BACK'); return null; }
+    // wm size is the unrotated coordinate space. screen size, not the
+    // keyboard-shrunk layout/visual viewport, identifies portrait orientation.
+    if(!await evaluate('screen.width < screen.height')) return 'INCONCLUSIVE_ORIENTATION';
+    const dims=[...shell('wm','size').matchAll(/(?:Physical|Override) size: (\d+)x(\d+)/g)].at(-1);
+    if(!dims) return 'INCONCLUSIVE_DISPLAY';
+    const w=Number(dims[1]), h=Number(dims[2]), x=kind==='left'?2:w-3, y=Math.round(h*.42);
+    shell('input','touchscreen','swipe',String(x),String(y),String(kind==='left'?Math.round(w*.4):Math.round(w*.6)),String(y),'330');
+    return null;
+}
+
+async function probeStep(kind,{stage,read,assess,checkIme,initialCallbacks=0}) {
+    const header = stage ? {kind,stage} : {kind};
     const before=focus();
-    if (before.activity!==true || before.input!==true) return {kind,before,result:'INCONCLUSIVE_SETUP_FOCUS'};
-    if(kind==='key') shell('input','keyevent','KEYCODE_BACK');
-    else {
-        // Only portrait: wm size is not the rotated touch coordinate space.
-        if(!await evaluate('innerWidth < innerHeight')) return {kind,result:'INCONCLUSIVE_ORIENTATION'};
-        const dims=[...shell('wm','size').matchAll(/(?:Physical|Override) size: (\d+)x(\d+)/g)].at(-1);
-        if(!dims) return {kind,result:'INCONCLUSIVE_DISPLAY'};
-        const w=Number(dims[1]), h=Number(dims[2]), x=kind==='left'?2:w-3, y=Math.round(h*.42);
-        shell('input','touchscreen','swipe',String(x),String(y),String(kind==='left'?Math.round(w*.4):Math.round(w*.6)),String(y),'330');
-    }
+    if (before.activity!==true || before.input!==true) return {...header,before,result:'INCONCLUSIVE_SETUP_FOCUS'};
+    const beforeIme=checkIme ? imeVisible() : undefined;
+    if (checkIme && beforeIme!==(stage==='dismiss-ime')) return {...header,before,beforeIme,result:'INCONCLUSIVE_IME_SETUP'};
+    const unavailable=await injectBack(kind);
+    if (unavailable) return {...header,before,beforeIme,result:unavailable};
     await delay(650);
+    if(checkIme && imeVisible()!==false) {
+        await ready(()=>imeVisible()===false,4000);
+    }
     let after=focus();
     if (after.activity!==true || after.input!==true) {await delay(700);after=focus();}
-    const obs=await ready(()=>evaluate(`({documentSame:window.__studioQA?.token===${JSON.stringify(token)},callbacks:window.__studioQA?.count,rootVisible:${home},profileVisible:${profile}})`),4500) || {};
-    return {kind,before,after,...obs,result:assessNativeBack({before,after,...obs})};
+    const afterIme=checkIme ? imeVisible() : undefined;
+    const obs=await ready(read,4500) || {};
+    const callbacks = Number.isInteger(obs.callbacks) ? obs.callbacks - initialCallbacks : null;
+    const evidence={...header,before,after,beforeIme,afterIme,...obs,callbacks};
+    return {...evidence,result:assess(evidence)};
 }
-console.log(JSON.stringify({suite:'native-studio-back',api:shell('getprop','ro.build.version.sdk'),source:'adb injection on emulator, not a physical gesture'}));
+
+async function profileFlow(kind,token,report) {
+    if(!await ready(()=>click('#account-btn')) || !await ready(()=>evaluate(profile))) {
+        report({kind,result:'INCONCLUSIVE_PROFILE_SETUP',os:focus()}); return;
+    }
+    const read = () => evaluate(`({documentSame:window.__studioQA?.token===${JSON.stringify(token)},callbacks:window.__studioQA?.count,rootVisible:${home},profileVisible:${profile}})`);
+    report(await probeStep(kind,{read,assess:assessNativeBack}));
+}
+
+async function matchFlow(kind,token,report) {
+    const tile = '#player-hand .tile.playable[data-hand-index="0"]';
+    const read = () => evaluate(expression(readMatch,token));
+    const init = 'window.game?.gameActive === true && document.querySelectorAll("#player-hand .tile").length === 7';
+    if (!await ready(()=>click('[data-testid="guest-play"]')) || !await ready(()=>evaluate(init)) ||
+        !await evaluate(expression(installFixedChoice)) || !await ready(()=>click(tile)) ||
+        !await ready(async()=>{const row=await read();return row.matchActive && row.matchSame && row.choiceVisible && row.choiceCount===2 && row.selected && !row.menuVisible && row.callbacks===0;})) {
+        report({kind,stage:'cancel-choice',result:'INCONCLUSIVE_MATCH_SETUP',os:focus()}); return;
+    }
+    let initialCallbacks=0;
+    for (const stage of ['cancel-choice','open-menu','resume-match']) {
+        const row=await probeStep(kind,{stage,read,assess:assessMatchBack,initialCallbacks});
+        report(row);
+        if (row.result!=='PASS') return; // No inference about later, unrun actions.
+        initialCallbacks+=row.callbacks;
+    }
+}
+
+async function tapComposer() {
+    const selector='#account-message-input';
+    const session=await target();
+    try {
+        const point=await session.evaluate(expression(visibleCenter,selector));
+        if(!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+        // CDP touch is setup only (focus the field). Android owns the actual
+        // keyboard shown/hidden state; Back and the synthetic draft use ADB.
+        await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+        await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        return true;
+    } finally {session.close();}
+}
+
+async function imeFlow(kind,token,report) {
+    const stage='dismiss-ime';
+    const composer='#account-message-input';
+    const read=()=>evaluate(expression(readComposer,token));
+    const draft='StudioNativeDraft';
+    const accountReady='window.game?.accountOnline === true';
+    if (!await evaluate(accountReady)) {
+        if (!await ready(()=>click('#studio-tester-login')) || !await ready(()=>evaluate(accountReady))) {
+            report({kind,stage,result:'INCONCLUSIVE_STUDIO_AUTH'});return;
+        }
+    }
+    // Studio's offline tester login intentionally reloads the page. Only set
+    // the document marker after that expected setup reload, never after Back.
+    if (!await evaluate(expression(trackBack,token))) {
+        report({kind,stage,result:'INCONCLUSIVE_BACK_TRACKER'});return;
+    }
+    if (!await ready(()=>click('#open-social-btn')) ||
+        !await ready(()=>click('#social-friends-panel .friend-card .message-action-btn')) ||
+        !await ready(()=>evaluate(seen(composer)+' && !'+q(composer)+'?.disabled')) ||
+        !await evaluate(expression(trackComposer,draft))) {
+        report({kind,stage,result:'INCONCLUSIVE_CHAT_SETUP'});return;
+    }
+    if (!await tapComposer() || !await ready(async()=> (await read()).inputFocused && imeVisible()===true,8000)) {
+        report({kind,stage,result:'INCONCLUSIVE_IME_NOT_SHOWN',ime:imeVisible()});return;
+    }
+    shell('input','text',draft);
+    if (!await ready(async()=>{const row=await read();return row.chatVisible && row.sameConversation && row.draftSame && row.inputFocused && row.callbacks===0 && row.sendAttempts===0;})) {
+        report({kind,stage,result:'INCONCLUSIVE_DRAFT_SETUP'});return;
+    }
+    const row=await probeStep(kind,{stage,read,assess:assessImeBack,checkIme:true});
+    report(row);
+    if(row.result==='PASS') report(await probeStep(kind,{stage:'close-chat',read,assess:assessImeBack,checkIme:true}));
+}
+
+const flows = {profile:profileFlow,match:matchFlow,ime:imeFlow};
+console.log(JSON.stringify({suite:'native-studio-back',scope:suite,api:shell('getprop','ro.build.version.sdk'),source:'adb Back injection on emulator, not a physical gesture'}));
 let success=true;
-for (const kind of ['key','left','right']) {
-    let row;
-    try {row=await probe(kind);} catch(e) {row={kind,result:'INCONCLUSIVE_PROBE',error:e.name};}
-    console.log(JSON.stringify(row)); if(row.result!=='PASS') success=false;
+for (const flow of suite==='all' ? Object.keys(flows) : [suite]) {
+    for (const kind of ['key','left','right']) {
+        const report = row => {
+            console.log(JSON.stringify(flow==='profile' ? row : {case:flow,...row}));
+            if(row.result!=='PASS') success=false;
+        };
+        try {
+            if (kind!=='key' && !gestureMode()) report({kind,result:'INCONCLUSIVE_GESTURE_MODE'});
+            else if (!await startAtHome()) report({kind,result:'INCONCLUSIVE_HOME_STARTUP',os:focus()});
+            else {
+                const token=randomUUID();
+                if (flow!=='ime' && !await evaluate(expression(trackBack,token))) report({kind,result:'INCONCLUSIVE_BACK_TRACKER'});
+                else await flows[flow](kind,token,report);
+            }
+        } catch(e) {report({kind,result:'INCONCLUSIVE_PROBE',error:e.name});}
+    }
 }
 process.exitCode=success?0:1;
