@@ -299,7 +299,17 @@ html #game-screen :is(.opp-tile, .boneyard-stack .stack-tile) {
 #game-screen .turn-timer-slot.is-hidden { display: none; }
 #game-screen .turn-timer-ring { box-shadow: none; filter: none; animation: none; --accent: var(--match-brass); }
 #game-screen .turn-timer-avatar { background: var(--match-walnut); color: var(--match-paper); }
-#game-screen .turn-timer-caption { color: var(--match-paper); text-shadow: none; letter-spacing: 0; }
+#game-screen .action-bar .turn-timer-slot { min-width: max-content; }
+#game-screen .turn-timer-caption {
+    display: grid;
+    max-width: none;
+    white-space: pre;
+    color: var(--match-paper);
+    text-shadow: none;
+    letter-spacing: 0;
+}
+#game-screen .turn-timer-caption > span { grid-area: 1 / 1; }
+#game-screen #turn-timer-caption-fit { visibility: hidden; }
 #game-screen .reaction-fab {
     border-radius: 7px;
     background: var(--match-walnut-soft);

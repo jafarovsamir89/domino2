@@ -145,3 +145,58 @@ test('Club team totals are not profiles; a named seat owns its profile and FFA k
     });
     await expect(page.locator('#scores-bar button')).toHaveCount(4);
 });
+
+for (const language of ['ru', 'az']) {
+    test('Club turn text stays readable at true 2× font in narrow layouts (' + language + ')', async ({page})=>{
+        async function metrics() {
+            return page.evaluate(()=>{
+                const boxes = ['.club-goal', '.club-turn'].map(selector => {
+                    const node = document.querySelector(selector);
+                    const rect = node.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    const text = Array.from(range.getClientRects());
+                    return {
+                        left:rect.left, right:rect.right, top:rect.top, bottom:rect.bottom,
+                        font:parseFloat(getComputedStyle(node).fontSize),
+                        contained: text.length>0 && text.every(r=>r.left>=rect.left-.6 && r.right<=rect.right+.6)
+                    };
+                });
+                return {boxes,strip:document.querySelector('.club-meta').getBoundingClientRect().height};
+            });
+        }
+
+        await page.setViewportSize({width:320,height:712});
+        await open(page,'club',language);
+        for (const width of [320,390]) {
+            await page.setViewportSize({width,height:width===320?712:867});
+            await page.locator('.club-goal,.club-turn').evaluateAll(nodes=>{
+                nodes.forEach(node=>node.style.removeProperty('font-size'));
+            });
+            await fixTable(page,{length:7});
+            await page.evaluate(()=>document.fonts.ready);
+            const base = await metrics();
+            expect(Math.abs(base.boxes[0].top-base.boxes[1].top)).toBeLessThan(1);
+            await page.locator('.club-goal,.club-turn').evaluateAll(nodes=>{
+                const sizes=nodes.map(node=>parseFloat(getComputedStyle(node).fontSize));
+                nodes.forEach((node,i)=>node.style.setProperty('font-size',sizes[i]*2+'px','important'));
+            });
+            const other = await metrics();
+            expect(other.boxes[1].top).toBeGreaterThanOrEqual(other.boxes[0].bottom-.5);
+            await expect(page.locator('.club-turn')).toContainText('Nərmin');
+
+            await page.evaluate(()=>{
+                const g=window.game; g.currentPlayer=g.humanPlayerIndex; g.renderState();
+            });
+            await expect(page.locator('.club-turn')).toHaveText(language==='ru'?'Ваш ход':'Sizin gedişiniz');
+            const own = await metrics();
+            expect(own.strip).toBeCloseTo(other.strip,1);
+            for (const state of [other,own]) state.boxes.forEach((box,i)=>{
+                expect(box.font).toBeCloseTo(base.boxes[i].font*2,2);
+                expect(box.contained).toBe(true);
+                expect(box.left).toBeGreaterThanOrEqual(0);
+                expect(box.right).toBeLessThanOrEqual(width);
+            });
+        }
+    });
+}

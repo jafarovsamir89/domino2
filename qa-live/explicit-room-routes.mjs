@@ -91,8 +91,101 @@ async function checkDialog(p,code,mode) {
     assert.equal((await inspect(p)).socket,null);
     return dlg;
 }
-try {
-    await befriend('A','B');
+async function latePrivateInvites() {
+    const table = await host('A','telefon',true);
+    const reader = await open('B','telefon');
+    await click(reader,'[data-testid=guest-mode-101]');
+    assert.equal((await inspect(reader)).saved, 'classic101');
+    await click(reader,'#open-social-btn');
+    await click(reader,'#social-tab-mail-btn');
+    const mail = reader.locator('#social-invites-incoming-list .invite-card').filter({ hasText:table.code });
+    const guestId = await player('B');
+    const invite = (expiresAt = undefined) => api('A','/social/play-invites',{
+        inviteePlayerId:guestId, ...(expiresAt ? { expiresAt } : {}),
+        payloadJson:{roomId:table.roomId,roomCode:table.code,roomContext:{roomId:table.roomId,roomCode:table.code,
+            roomMode:'ffa',gameMode:'telefon',roomVisibility:'closed',stakeKey:'stake_200',stakeAmount:200,humanSeats:2,totalPlayers:2}}
+    });
+
+    const expired = (await invite(new Date(Date.now()+15800).toISOString())).item;
+    await mail.locator('.accept-invite-btn').waitFor();
+    await wait(async()=>((await api('B','/social/play-invites')).incoming.find(row=>row.id===expired.id)?.status === 'expired'),
+        'short-lived private invitation expired on the real API');
+    // If the old card is still visible when the recipient returns, the ordinary
+    // Accept button must not open the obsolete table or the mode dialog.
+    const accept = mail.locator('.accept-invite-btn');
+    if (await accept.isVisible()) {
+        await accept.click();
+        await wait(()=>reader.evaluate(id=>!game.acceptingInviteIds.has(id),expired.id),
+            'expired invitation response is settled');
+    } else {
+        await click(reader,'#social-tab-mail-btn');
+    }
+    assert.equal((await inspect(reader)).socket,null);
+    assert.equal((await inspect(reader)).saved,'classic101');
+    assert.equal(await reader.locator('#room-mode-confirm[open]').count(),0);
+    console.log('PASS expired private Telefon invite from 101 never opens the obsolete table');
+
+    // A second, valid invitation begins the real in-app mode confirmation.
+    // Use the first recipient's known per-room card after the mailbox refresh.
+    const active = (await invite()).item;
+    assert.notEqual(active.id,expired.id);
+    await accept.click();
+    let dialog = await checkDialog(reader,table.code,'Телефон');
+    assert.equal((await api('B','/social/play-invites')).incoming.find(row=>row.id===active.id)?.status,'accepted');
+
+    // Mail can temporarily fail even while the game server is reachable.
+    // It must not let a recipient advance blindly or mislabel that as cancellation.
+    const mailUrl = url => url.origin === urls.API.origin && url.pathname.endsWith('/social/play-invites');
+    const unavailable = route => route.request().method() === 'GET' ? route.abort() : route.fallback();
+    await reader.route(mailUrl, unavailable);
+    await dialog.locator('[value=join]').click();
+    await wait(async()=>/Не удалось проверить приглашение/.test(await reader.locator('#join-status').textContent()),
+        'client describes unavailable Mail separately from cancellation');
+    assert.equal((await inspect(reader)).socket,null);
+    assert.equal((await inspect(reader)).saved,'classic101');
+    assert(await reader.locator('#join-status').isVisible());
+    assert.equal(await reader.locator('#join-code-input').inputValue(),'');
+    assert.equal((await api('B','/social/play-invites')).incoming.find(row=>row.id===active.id)?.status,'accepted');
+    console.log('PASS temporarily unavailable Mail is not called cancelled and enters no room');
+    await reader.unroute(mailUrl, unavailable);
+
+    await click(reader,'#online-modal-close');
+    // In the direct connection flow the first close goes to online options.
+    if (await reader.locator('#online-modal.active').count()) await click(reader,'#online-modal-close');
+    if (!await reader.locator('#social-center-modal.active').count()) await click(reader,'#open-social-btn');
+    await click(reader,'#social-tab-mail-btn');
+    await mail.locator('.btn-action').click();
+    dialog = await checkDialog(reader,table.code,'Телефон');
+    const cancelled = await api('A','/social/play-invites/'+active.id+'/cancel',{});
+    assert.equal(cancelled.item.status,'cancelled');
+    // Complete the ordinary interaction after the sender's cancellation,
+    // not a matchmaking request or an injected invitation event.
+    if (await dialog.count()) await dialog.locator('[value=join]').click();
+    await wait(async()=>{
+        const state = await inspect(reader);
+        const rendered = await reader.locator('#join-status').textContent();
+        return state.socket || (rendered && /отменен|недоступ|истек|больше/i.test(rendered)) ? state : null;
+    },'cancelled invitation no longer offers a seat').then(state=>{
+        assert.equal(state.socket,null,'an invitation cancelled during the prompt must not still open its old table');
+        assert.equal(state.saved,'classic101');
+    });
+    assert.match(await reader.locator('#join-status').textContent(), /Приглашение отменено/);
+    assert(await reader.locator('#join-status').isVisible());
+    assert.equal(await reader.locator('#join-code-input').inputValue(),'');
+    assert.equal((await api('B','/social/play-invites')).incoming.find(row=>row.id===active.id)?.status,'cancelled');
+    assert.equal((await table.p.evaluate(()=>game.currentRoomState?.players?.filter(row=>row.isConnected&&!row.isBot).length)),1);
+    console.log('PASS sender cancels private invitation before confirmation → no seat, 101 preference intact');
+    await table.p.context().close();
+
+    const fresh = await host('A','classic101');
+    await reader.locator('#join-code-input').fill(fresh.code);
+    await click(reader,'#connect-btn');
+    await assertSeated(reader,fresh,'classic101','classic101');
+    console.log('PASS a manually entered code for a different live 101 table still opens normally');
+    await reader.context().close();
+    await fresh.p.context().close();
+}
+async function normalRoomRoutes() {
     const a=await open('A');
     await click(a,'#open-social-btn');
     await a.locator('#social-center-modal #friends-list .friend-card').filter({hasText:'QA Bravo'}).locator('.message-action-btn').click();
@@ -122,7 +215,7 @@ try {
     await b.context().close();
 
     const t=await host('A','classic101');
-    const guest=await open('CATALOG','telefon','/?room='+t.code);
+    const guest=await open(process.env.DOMINO_TWO_SESSION_QA === '1' ? 'B' : 'CATALOG','telefon','/?room='+t.code);
     await click(guest,'[data-testid=shared-room-review]');await click(guest,'#connect-btn');
     let dialog=await checkDialog(guest,t.code,'101');
     await dialog.locator('[value=cancel]').click();
@@ -178,4 +271,9 @@ try {
     assert((await api('A','/social/invitations')).incoming.some(i=>i.id===row.id&&i.status==='accepted'));
     console.log('PASS legacy room mail → cancel → retry through the original accepted invitation');
     await peer.context().close();await legacy.p.context().close();
+}
+try {
+    await befriend('A','B');
+    if (process.env.DOMINO_STALE_INVITES_ONLY === '1') await latePrivateInvites();
+    else await normalRoomRoutes();
 } finally { await browser.close(); }

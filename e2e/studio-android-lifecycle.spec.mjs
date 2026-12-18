@@ -60,6 +60,87 @@ for (const phase of ["deal", "round"]) {
   });
 }
 
+test("a cold return from Pause keeps the late Telefon board, turn and remaining time", async ({page})=>{
+    await boot(page);
+    await page.getByTestId("guest-mode-telefon").tap();
+    await page.getByTestId("guest-play").tap();
+    await expect(page.locator("#game-screen.active #player-hand .tile").first()).toBeVisible();
+    await page.evaluate(async()=>{
+        const g=window.game,{createFullSet}=await import("/js/model.js");
+        g.playerCount=4;g.isTeamMode=true;
+        await g.startNewGame({offlinePractice:true});
+        g._turnCycleId++;
+        g.clearTurnTimers();g.clearRoundStage();g.clearNextDealAdvanceTimeout();
+        g.openingRequiredTileId="";
+        const b=g.configureBoardForCurrentMode(new g.board.constructor()), pack=createFullSet();
+        // One complete legal 2×2 deal, not a partial board disconnected from the racks.
+        let seed=1;
+        const next=n=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)%n;};
+        const hands=Array.from({length:4},()=>Array.from({length:7},()=>pack.splice(next(pack.length),1)[0]));
+        if(g.ruleset.needsRedeal(hands)) throw Error("Invalid Telefon opening");
+        const {player,tileIndex}=g.ruleset.determineFirstPlayer(hands);
+        const first=hands[player].splice(tileIndex,1)[0];
+        const scores=[0,0];
+        b.placeFirst(first);scores[player%2]=g.ruleset.openingPlayScore(first,0);
+        let pi=(player+1)%4;
+        for(let turn=0;turn<32&&(pi!==0||b.nodes.length<20);turn++,pi=(pi+1)%4){
+            const valid=b.getValidMoves(hands[pi]);
+            if(!valid.length){
+                if(b.isBlocked(hands,pack)) throw Error("Fixture blocked before the saved turn");
+                continue;
+            }
+            const move=valid[next(valid.length)];
+            b.placeTile(hands[pi].splice(move.tileIndex,1)[0],move.openEndIndex);
+            scores[pi%2]+=g.ruleset.scoreDuringPlay(b);
+            if(!hands[pi].length)throw Error("Fixture ended before the saved turn");
+        }
+        if(pi!==0||b.nodes.length!==20)throw Error("Fixture missed the late human turn");
+        g.board=b;g.hands=hands;g.boneyard=pack;g.currentPlayer=pi;g.teamScores=scores;
+        g.renderState();
+        g.startTurnTimer(g.getSyncedNow()+4000);
+    });
+    const state=entry=>entry.evaluate(()=>{
+        const g=window.game;
+        return {id:g.currentMatchSessionId,mode:g.mode,active:g.gameActive,roundOver:g.roundOver,
+            board:g.board.toJSON(),hands:g.hands.map(h=>h.map(t=>t.id)), score:g.teamScores.slice(),
+            player:g.currentPlayer,deal:g.deal,round:g.matchRound};
+    });
+    const saved=await state(page);
+    expect(saved).toMatchObject({mode:"telefon",active:true,roundOver:false,
+        hands:[["2-6","4-4"],["1-4","0-3"],["2-2","3-6"],["6-6","2-4"]],score:[15,15],player:0});
+    expect(saved.board.nodes).toHaveLength(20);
+    const initialDeadline=await page.evaluate(()=>window.game.turnDeadlineAt);
+    const menu=page.locator("#menu-btn");
+    await expect(menu).toHaveAttribute("aria-label","Pause");
+    await menu.tap();
+    const menuResume=page.locator("#menu-resume");
+    await expect(menuResume).toBeVisible();
+    // Destroy this document with a real contact still down on its Resume button.
+    const r=await menuResume.boundingBox();
+    const context=page.context();
+    const touch=await context.newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
+    await page.close();
+    const relaunched=await context.newPage();
+    await boot(relaunched);
+    const resume=relaunched.locator("#resume-session-btn");
+    await expect(resume).toBeVisible();
+    // More time passes than was left before pausing. Only the durable snapshot survives.
+    await relaunched.waitForTimeout(Math.max(0,initialDeadline-Date.now())+150);
+    await expect(relaunched.locator("#game-screen")).not.toHaveClass(/\bactive\b/);
+    expect(await relaunched.evaluate(()=>window.game.account.getStoredGameResumeState()?.sessionId)).toBe(saved.id);
+    await resume.tap();
+    await expect(relaunched.locator("#game-screen.active")).toBeVisible();
+    await relaunched.waitForTimeout(300); // lets a stale zero-delay timeout run, if one was armed
+    expect(await state(relaunched)).toEqual(saved);
+    const timeLeft=await relaunched.evaluate(()=>{
+        const g=window.game;return g.turnDeadlineAt-g.getSyncedNow();
+    });
+    expect(timeLeft).toBeGreaterThan(1500);
+    expect(timeLeft).toBeLessThan(4000);
+    await expect(relaunched.locator("#round-end-screen.active")).toHaveCount(0);
+});
+
 test("explicit Studio tester reset removes the saved practice match", async ({ page }) => {
   await boot(page);
   await page.locator("#studio-tester-login").tap();

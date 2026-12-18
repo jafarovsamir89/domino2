@@ -151,17 +151,14 @@ test('cancelled pointer, Android Back event, stale tile, and a reordered end lis
     },parent)).toEqual([before.count+1,true]);
 });
 
-test('a legal 23-bone team 101 chain ends at exactly 101 from the chosen physical end', async ({page})=>{
-    await openPractice(page,{width:640,height:360},{playerCount:4,mode:'101'});
-    const fixture=await page.evaluate(async()=>{
+async function seedTeam101(page, seed, score) {
+    return page.evaluate(async ({seed,score})=>{
         const {createFullSet}=await import('/js/model.js'),g=window.game;
         g._turnCycleId++; clearTimeout(g._firstTurnTimeout); clearTimeout(g._aiTurnTimeout);
         g.clearTurnTimers(); g.clearRoundStage(); g.clearNextDealAdvanceTimeout();
         g.ais=[];
         const b=g.configureBoardForCurrentMode(new g.board.constructor()), pack=createFullSet();
         // Fixed complete double-six deal; replay the actual 101 opening and passes.
-        // For seed 19 seat 0 retains 0–5 against the 0 and 5 physical ends.
-        let seed=19;
         const next=n=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)%n;};
         const hands=Array.from({length:4},()=>Array.from({length:7},()=>pack.splice(next(pack.length),1)[0]));
         const opening=g.ruleset.determineFirstPlayer(hands);
@@ -180,11 +177,17 @@ test('a legal 23-bone team 101 chain ends at exactly 101 from the chosen physica
         g.currentPlayer=g.humanPlayerIndex;
         g.openingRequiredTileId='';g.turnInProgress=false;g.postMoveWindowActive=false;
         const rules=g.ruleset.createMatchState(4,true);
-        for(const [i,scored] of [83,37].entries()) Object.assign(rules.sides[i],{scored,enteredBoard:true});
+        for(const [i,scored] of score.entries()) Object.assign(rules.sides[i],{scored,enteredBoard:true});
         g.syncClassic101ScoreState(rules);
         g.renderState();
         return {mode:g.mode,nodes:b.nodes.length,hands:hands.map(h=>h.map(t=>t.id)),score:g.teamScores.slice()};
-    });
+    },{seed,score});
+}
+
+test('a legal 23-bone team 101 chain ends at exactly 101 from the chosen physical end', async ({page})=>{
+    await openPractice(page,{width:640,height:360},{playerCount:4,mode:'101'});
+    // Seat 0 retains 0–5 against the 0 and 5 physical ends.
+    const fixture=await seedTeam101(page,19,[83,37]);
     expect(fixture).toEqual({mode:'classic101',nodes:23,hands:[['0-5'],['3-5'],['2-3','2-5'],['5-5']],score:[83,37]});
     await expect(page.locator('#gosha-btn')).toHaveCount(0);
     await page.locator(tile).tap();
@@ -208,6 +211,60 @@ test('a legal 23-bone team 101 chain ends at exactly 101 from the chosen physica
         const g=window.game;
         return {score:g.teamScores,wins:g.teamRoundWins,matchOver:g.matchOver,winner:g.getMatchWinnerIndex()};
     })).toEqual({score:[101,37],wins:[1,0],matchOver:true,winner:0});
+});
+
+for(const surface of ['rack','end']) test(`a lifecycle pause must drop a held 101 touch on the ${surface}`,async({page})=>{
+    await page.addInitScript(()=>{
+        let hidden=false;
+        Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+        Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>hidden?'hidden':'visible'});
+        window.replayPlacementVisibility=value=>{
+            hidden=value;
+            document.dispatchEvent(new Event('visibilitychange'));
+        };
+    });
+    await openPractice(page,{width:320,height:712},{playerCount:4,mode:'101'});
+    // The same printed pip identifies two different physical targets for the last double.
+    expect(await seedTeam101(page,79,[79,37])).toEqual({
+        mode:'classic101',nodes:24,hands:[['4-4'],['5-5'],['0-0'],['6-6']],score:[79,37]
+    });
+    if(surface==='end') await page.locator(tile).tap();
+    const held=surface==='rack'?page.locator(tile):page.locator(ends+'[data-side="bottom"]');
+    const marks=surface==='end'?await geometry(page):[];
+    if(surface==='end') {
+        expect(marks.map(m=>m.value)).toEqual(['4','4']);
+        expect(new Set(marks.map(m=>m.key)).size).toBe(2);
+    }
+    const r=await held.boundingBox();
+    expect(r).not.toBeNull();
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
+    await page.evaluate(surface=>{
+        // Deliver a DOM lifecycle event alone: some interruptions also send
+        // pointercancel or blur, but neither is assumed by this regression.
+        if(surface==='rack') window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+        else {
+            window.replayPlacementVisibility(true);
+            window.replayPlacementVisibility(false);
+        }
+    },surface);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    expect(await page.evaluate(()=>{
+        const g=window.game;return [g.selectedTileIndex,g.board.nodes.length,g.hands[0].map(t=>t.id),g.teamScores.slice()];
+    })).toEqual([surface==='rack'?-1:0,24,['4-4'],[79,37]]);
+    await expect(page.locator(ends)).toHaveCount(surface==='rack'?0:2);
+    if(surface==='rack') await page.locator(tile).tap();
+    const fresh=page.locator(ends+'[data-side="bottom"]');
+    const parents=await page.locator(ends).evaluateAll(el=>el.map(e=>{
+        const {nodeId,side}=window.game.board.openEnds[+e.dataset.openEndIndex];return {nodeId,side};
+    }));
+    await fresh.tap();
+    expect(await page.evaluate(points=>{
+        const b=window.game.board;
+        return [b.nodes.length,b.nodes.at(-1).tile.id,points.map(({nodeId,side})=>[side,b.nodes[nodeId].connections[side]??null])];
+    },parents)).toEqual([25,'4-4',[['right',null],['bottom',24]]]);
+    await expect(page.locator('#game-over-screen')).toBeVisible({timeout:10000});
+    expect(await page.evaluate(()=>window.game.teamScores)).toEqual([101,37]);
 });
 
 for (const konva of [true,false]) test(`a fixed-camera preview lands within 2 CSS px with matching orientation (Konva ${konva})`, async ({page}) => {

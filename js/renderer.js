@@ -1092,6 +1092,9 @@ export class Renderer {
         let contact = null;
         let readyButton = null;
         const resetContact = () => { contact = null; readyButton = null; };
+        // A WebView can be hidden without blur/pointercancel. Drop the finger, not
+        // the selected tile, so returning requires a new deliberate target press.
+        const resetWhenHidden = () => { if (document.hidden) resetContact(); };
         const detectSecondPointer = e => { if (contact && e.pointerId !== contact.id) resetContact(); };
         const rejectDrag = e => {
             if (contact?.id === e.pointerId && Math.hypot(e.clientX - contact.x, e.clientY - contact.y) > 12) resetContact();
@@ -1272,11 +1275,15 @@ export class Renderer {
         overlay.addEventListener('pointercancel', losePointer);
         overlay.addEventListener('lostpointercapture', losePointer);
         window.addEventListener('blur', resetContact);
+        document.addEventListener('visibilitychange', resetWhenHidden);
+        window.addEventListener('pagehide', resetContact);
         this._boardChoiceCleanup = () => {
             clearPrint();
             resetContact();
             document.removeEventListener('pointerdown', detectSecondPointer, true);
             window.removeEventListener('blur', resetContact);
+            document.removeEventListener('visibilitychange', resetWhenHidden);
+            window.removeEventListener('pagehide', resetContact);
             clearTimeout(resizeTimer);
             observer?.disconnect();
             window.removeEventListener('resize', schedule);

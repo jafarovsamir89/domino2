@@ -86,7 +86,7 @@ export function updateClubHud(club, app, players, cur) {
     const target = app.ruleset?.matchTarget;
     const mode = app.mode === 'classic101' ? '101' : 'Telefon';
     const format = app.isTeamMode ? ' · 2×2' : '';
-    club.goal.textContent = mode + format + (validCount(target) ? '  ·  ' + t.goal + ' ' + target : '');
+    club.goal.textContent = mode + format + (validCount(target) ? '  ·  ' + t.goal + '\u00a0' + target : '');
     let turn = '';
     if (app.isWaitingInOpenRoom?.(app.currentRoomState)) turn = t.waiting;
     else if (app.gameActive && Number.isInteger(cur) && cur >= 0 && cur < app.playerCount) {

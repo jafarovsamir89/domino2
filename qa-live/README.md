@@ -52,3 +52,9 @@ Mobile browser coverage uses real local API sessions and PostgreSQL: an offline 
 One mobile browser and one real SDK peer play a free 101 match on the disposable stack. The browser starts in Telefon and confirms the live mode of the public link. The QA hook withholds the terminal event from the browser UI and closes its real socket. The native SDK reconnects; the browser must restore the original seat, board, winner and points from the authoritative snapshot. A second snapshot cannot remove the result or create a duplicate match record or stake. The online action opens the main menu, as labeled in AZ/RU/EN; there is no same-table rematch.
 
 **Contract for a future online rematch:** the server offers a new match to the same two participants with the mode and terms displayed; both must explicitly accept this offer before a new game is created. Decline, exit or expiry cancels the offer for both. A disconnect does not accept the offer; a reconnect within the offer window restores the matching state without restarting or extending it. Retries use one server-issued rematch ID. The completed match remains final, and no new stake or repeated debit is made on offer, replay or reconnect. Any stake for a new game requires fresh agreement and an idempotent new reservation.
+
+### Delayed private invitations
+
+    DOMINO_STALE_INVITES_ONLY=1 bash qa-live/run-real-stack.sh "$PWD" node qa-live/explicit-room-routes.mjs
+
+Checks the ordinary Mail flow with two disposable accounts after the recipient changes modes: expired mail, temporarily unavailable Mail, a cancellation before confirmation, and entry to a different table by manually entered code. The client checks its authenticated invite list again before seating, and doesn't infer cancellation from a failed read. This is a client-side freshness check, not an atomic reservation or a change to sharing a room code.

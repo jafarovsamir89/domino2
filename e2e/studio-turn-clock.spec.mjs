@@ -21,7 +21,7 @@ test("Studio clock advances without replacing unchanged initials and caption", a
         clearTimeout(g._aiTurnTimeout);
         const ring = document.getElementById("turn-timer-ring");
         const avatar = document.getElementById("turn-timer-avatar");
-        const caption = document.getElementById("turn-timer-caption");
+        const caption = document.getElementById("turn-timer-caption-text");
         const slot = document.getElementById("turn-timer-slot");
 
         const originalNow = Date.now;
