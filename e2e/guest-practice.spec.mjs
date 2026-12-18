@@ -451,3 +451,32 @@ for (const useKonva of [true, false]) {
     expect(result).toEqual({ boardCount: 0, restoredHandCount: 1, clones: 0, pending: null, active: 0 });
   });
 }
+
+test("a seventeen-tile hand on a small screen scrolls to both ends", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await enterUnauthenticatedApp(page);
+  await page.getByTestId("guest-mode-101").click();
+  await page.getByTestId("guest-play").click();
+  await page.waitForFunction(() => window.game?.gameActive);
+  await page.evaluate(async () => {
+    const { Tile, createFullSet } = await import("/js/model.js");
+    const g = window.game;
+    clearTimeout(g._firstTurnTimeout);
+    clearTimeout(g._aiTurnTimeout);
+    g.clearTurnTimers();
+    g.clearRoundStage();
+    const hand = createFullSet().slice(0, 17).map((tile) => new Tile(tile.a, tile.b));
+    g.onHandTileClick = (index) => { window.__lastHandTap = index; };
+    g.renderer.renderHand(hand, hand.map((_, tileIndex) => ({ tileIndex })), -1, true);
+    const tray = document.querySelector("#player-hand").parentElement;
+    tray.scrollLeft = 0;
+  });
+  const first = page.locator('#player-hand [data-hand-index="0"]');
+  const last = page.locator('#player-hand [data-hand-index="16"]');
+  await first.click();
+  await expect.poll(() => page.evaluate(() => window.__lastHandTap)).toBe(0);
+  await last.click();
+  await expect.poll(() => page.evaluate(() => window.__lastHandTap)).toBe(16);
+  await first.click();
+  await expect.poll(() => page.evaluate(() => window.__lastHandTap)).toBe(0);
+});

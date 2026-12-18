@@ -452,3 +452,10 @@
 }
 .audio-settings-note { color: #c6d6e2; font-size: .78rem; margin: 2px 0; }
 #menu-screen .menu-panel { max-height: min(88dvh, 48rem); overflow: auto; }
+
+
+/* Center a normal hand without losing the first tiles when a long hand overflows. */
+#game-screen #player-hand {
+    width: max-content;
+    min-width: 100%;
+}

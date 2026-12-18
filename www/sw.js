@@ -9,7 +9,7 @@ const ASSETS = [
     '/assets/fonts/Inter-latin.woff2',
     '/css/style.css',
     '/css/style.css?v=round-stage-68-gift-center-fix',
-    '/css/baku.css?v=3',
+    '/css/baku.css?v=4',
     '/css/practice-guide.css?v=2',
     '/js/splash.js?v=baku-1',
     '/js/app.js?v=baku-4',
