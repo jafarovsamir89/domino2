@@ -1,9 +1,10 @@
 import { cp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
-import { basename, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { studioVersion } from "./studio-demo/version.mjs";
+import { includeStudioAndroidEntry } from "./studio-demo/provenance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const [dir, overrideCode] = process.argv.slice(2);
@@ -13,11 +14,7 @@ const out = resolve(dir);
 await mkdir(out); // No modifying an existing checkout or previous Android build.
 await execFileSync(process.execPath, [resolve(root, "scripts/prepare-studio-demo.mjs"), resolve(out, "www"), String(version.code)], { stdio: "inherit" });
 const originalAndroid = resolve(root, "android");
-await cp(originalAndroid, resolve(out, "android"), { recursive: true, filter: source => {
-  const ignore = new Set(["build", ".gradle", ".idea", "assets", "local.properties", "keystore.properties",
-    "google-services.json", "capacitor-cordova-android-plugins"]);
-  return !ignore.has(basename(source)) && !/\.(jks|keystore)$/i.test(source);
-}});
+await cp(originalAndroid, resolve(out, "android"), { recursive: true, filter: includeStudioAndroidEntry });
 await cp(resolve(root, "package.json"), resolve(out, "package.json"));
 await symlink(await realpath(resolve(root, "node_modules")), resolve(out, "node_modules"), "junction");
 

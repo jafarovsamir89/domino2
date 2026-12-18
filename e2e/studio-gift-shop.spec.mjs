@@ -158,3 +158,82 @@ test('lost gift response survives a cold page reload: retry restores exactly one
     await expect.poll(()=>page.evaluate(()=>game.accountDetails?.wallet?.balance)).toBe(23550);
     expect(state.history.length).toBe(1);
 });
+
+test('Different exchanges stay newest-first after reopening the vault; return from a static receipt keeps gift context', async({page})=>{
+    test.skip(!enabled,'Isolated Studio only');
+    const url=new URL(process.env.DOMINO_STUDIO_DEMO_URL);
+    if (url.protocol!=='http:' || url.hostname!=='127.0.0.1') throw Error('Loopback only');
+    await page.route('**/*',r=>new URL(r.request().url()).origin===url.origin?r.continue():r.abort());
+    await page.setViewportSize({width:320,height:640});
+    await page.addInitScript(()=>{
+        const key='domino-studio-demo-v1';
+        if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify({
+            balance:0,owned:['tiles_onyx'],tableSkinKey:null,tileSkinKey:'tiles_onyx',inventory:{gift_001:2,gift_004:1},
+            history:[],ledgerSequence:0,name:'Gift Revisit'
+        }));
+    });
+    await page.goto(url.href);
+    await page.locator('#studio-tester-login').click();
+    await page.waitForFunction(()=>window.game?.authResolved&&window.game?.accountOnline);
+    // Match production legacy inbox payload: only the sender ID is in the gift payload.
+    await page.evaluate(()=>{
+        const account=game.account, original=account.platformRequest.bind(account);
+        account.platformRequest=async (path,options)=>{
+            const result=await original(path,options);
+            if(path.split('?')[0]==='/social/inbox') for(const item of result.items||[]){
+                if(item.type!=='gift_received')continue;
+                item.payloadJson.transactionId=item.payloadJson.id;
+                delete item.payloadJson.sender;
+                delete item.payloadJson.senderName;
+            }
+            return result;
+        };
+    });
+    await page.locator('#start-cosmetics-shop-btn').click();
+    await page.locator('#cosmetics-gifts-open').click();
+    await page.locator('#gift-shop-inbox').click();
+    await page.locator('#social-inbox-list').getByRole('button',{name:'Открыть подарок'}).click();
+    const still=page.locator('#gift-opening'), gifts=page.locator('[data-profile-tab=gifts]');
+    await expect(still).toBeVisible();
+    await expect(still.locator('img')).toHaveCSS('animation-name','none');
+    await expect(still.locator('video')).toHaveCount(0);
+    await still.locator('#gift-opening-close').click();
+    await expect(still).toBeHidden();
+    await expect(gifts).toBeFocused();
+    await expect(gifts).toHaveAttribute('aria-pressed','true');
+    await expect(still.locator('#gift-opening-copy')).toContainText('Leyla Demo');
+
+    const history=page.locator('#profile-gift-history'), rows=history.getByRole('listitem');
+    await history.locator('summary').click();
+    const exchange=async (title)=>page.locator('.gift-inventory-card').filter({hasText:title}).getByRole('button',{name:'Обменять'}).click();
+    await exchange('Чай в армуду');
+    await expect(rows.nth(0)).toContainText('Чай в армуду');
+    await exchange('Красная роза');
+    await expect(rows.nth(0)).toContainText('Красная роза');
+    await expect(rows.nth(1)).toContainText('Чай в армуду');
+    await expect(rows.nth(2)).toContainText('Золотая корона');
+    const afterExchange=await page.evaluate(()=>DominoStudioFixture.profile.wallet.balance);
+    expect(afterExchange).toBe(875);
+
+    await page.reload();
+    await page.waitForFunction(()=>window.game?.authResolved&&window.game?.accountOnline);
+    await page.locator('#account-btn').click();
+    await gifts.click();await history.locator('summary').click();
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText('Красная роза');
+    await expect(rows.nth(1)).toContainText('Чай в армуду');
+    const times=await history.locator('time').evaluateAll(els=>els.map(el=>Date.parse(el.dateTime)));
+    expect(times).toEqual([...times].sort((a,b)=>b-a));
+
+    await page.locator('#account-modal-close').click();
+    await page.locator('#start-cosmetics-shop-btn').click();
+    await page.locator('[data-cosmetic-category=tile]').click();
+    const unaffordable=page.locator('[data-skin-key=tiles_satin]');
+    await expect(unaffordable.locator('.table-skin-action')).toBeDisabled();
+    await unaffordable.locator('.cosmetic-try').click();
+    await expect(page.locator('#cosmetic-fitting-confirm')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(unaffordable.locator('.cosmetic-try')).toBeFocused();
+    await expect(page.locator('html')).toHaveAttribute('data-domino-tile-skin','tiles_onyx');
+    expect(await page.evaluate(()=>DominoStudioFixture.profile.wallet.balance)).toBe(875);
+});

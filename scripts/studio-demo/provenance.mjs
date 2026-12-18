@@ -1,6 +1,34 @@
 // Package-time only. Do not ship the checkout path, author, remote or host name.
 import {execFileSync} from 'node:child_process';
-import {realpathSync} from 'node:fs';
+import {existsSync,lstatSync,readdirSync,realpathSync} from 'node:fs';
+import {basename,join} from 'node:path';
+
+const omittedAndroidNames = new Set(['build','.gradle','.idea','assets','local.properties','keystore.properties',
+    'google-services.json','capacitor-cordova-android-plugins']);
+
+// One policy for the actual Studio copy and its source stamp. Git ignore rules
+// are not an Android build filter (e.g., res/raw/*.log can be an input).
+export function includeStudioAndroidEntry(path) {
+    return !omittedAndroidNames.has(basename(path)) && !/\.(jks|keystore)$/i.test(path);
+}
+
+function hasUnverifiedAndroidInput(projectRoot, trackedPaths) {
+    const root = join(projectRoot,'android');
+    if (!existsSync(root)) return false;
+    if (!lstatSync(root).isDirectory()) return true;
+    const pending = ['android'];
+    while (pending.length) {
+        const relativeDir = pending.pop();
+        for (const entry of readdirSync(join(projectRoot,relativeDir),{withFileTypes:true})) {
+            if (!includeStudioAndroidEntry(entry.name)) continue;
+            const relativePath = relativeDir + '/' + entry.name;
+            if (entry.isDirectory()) pending.push(relativePath);
+            // Don't dereference links or inspect the content of an unexpected file.
+            else if (!entry.isFile() || !trackedPaths.has(relativePath)) return true;
+        }
+    }
+    return false;
+}
 
 export function studioSourceRevision(projectRoot) {
     try {
@@ -15,7 +43,9 @@ export function studioSourceRevision(projectRoot) {
         // Reject modified tracked files and untracked extra inputs that could enter the staged APK.
         if (git('status','--porcelain=v1','--untracked-files=no')) return 'unknown';
         if (git('ls-files','--others','--','www')) return 'unknown';
-        if (git('ls-files','--others','--exclude-standard','--','android','scripts','package.json','package-lock.json')) return 'unknown';
+        if (git('ls-files','--others','--exclude-standard','--','scripts','package.json','package-lock.json')) return 'unknown';
+        const trackedAndroid = new Set(git('ls-files','--cached','-z','--','android').split('\0'));
+        if (hasUnverifiedAndroidInput(projectRoot,trackedAndroid)) return 'unknown';
         return sha;
     } catch { return 'unknown'; }
 }

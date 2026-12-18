@@ -18184,7 +18184,11 @@ class DominoGame {
         title.textContent = this.studioGiftName(gift);
         const copy = document.createElement('p');
         copy.id = 'gift-opening-copy';
-        const senderName = String(payload.sender?.displayName || payload.senderName || '').trim();
+        const owner = this.getCurrentAccountPlayerId();
+        const delivered = !preview && this.giftHubOwner === owner && payload.transactionId
+            ? this.giftHistory?.items?.find(row => row.id === payload.transactionId && row.recipientPlayerId === owner)
+            : null;
+        const senderName = String(payload.sender?.displayName || payload.senderName || delivered?.sender?.displayName || '').trim();
         copy.textContent = preview ? this.t('gift-studio-preview-no-charge')
             : senderName ? this.format('gift-studio-opened-from', { name: senderName }) : this.t('gift-studio-opened');
         const close = document.createElement('button');
@@ -18196,8 +18200,9 @@ class DominoGame {
         close.addEventListener('click', () => dialog.close());
         dialog.replaceChildren(art, title, copy, close);
         dialog.onclose = () => {
-            const target = document.querySelector(preview ? '#gift-preview-still' :
-                '#account-gifts-list button:not(:disabled), #account-modal-close');
+            const target = preview ? document.getElementById('gift-preview-still')
+                : document.querySelector('#account-modal.active [data-profile-tab="gifts"][aria-pressed="true"]')
+                    || document.querySelector('#account-modal.active #account-modal-close');
             target?.focus({ preventScroll: true });
         };
         if (!dialog.open) dialog.showModal();

@@ -237,6 +237,80 @@ test.describe("Real isolated social contract", () => {
   });
 
 
+  test("reuses the committed offline DM ID after a lost reply and sends the second text in order", async ({ browser }) => {
+    const f = await fixture(browser);
+    try {
+      const idA = await f.peerId("A"), idB = await f.peerId("B");
+      const friendship = (await f.request("A", "/social/friends/request", { playerId: idB })).body.item;
+      if (friendship.status === "pending") await f.request("B", "/social/friends/" + friendship.id + "/accept", {});
+      // REST only here: the fault is the HTTP acknowledgement, not a simulated database response.
+      const a = await f.boot("A", false);
+      await openFriends(a);
+      await a.locator("#social-center-modal #friends-list .friend-card").filter({ hasText: "QA Bravo" })
+        .locator(".message-action-btn").click();
+      const input = a.locator("#account-message-input");
+      const messages = ["Первый офлайн QA: ответ теряется", "Второй офлайн QA: ждёт первый"];
+      const conversation = a.locator("#account-messages-conversation-list .message-text");
+      const stored = async () => (await f.request("B", "/social/messages/" + idA)).body.items.filter(m => messages.includes(m.text));
+      const queued = () => a.evaluate(id => localforage.getItem("chat_outbox_" + id), idA);
+      const setOffline = async offline => {
+        await a.context().setOffline(offline);
+        await expect.poll(() => a.evaluate(() => navigator.onLine)).toBe(!offline);
+      };
+
+      await setOffline(true);
+      for (const text of messages) {
+        await input.fill(text);
+        await input.press("Enter");
+        const row = a.locator("#account-messages-conversation-list .message-row").filter({ hasText: text });
+        await expect(row.locator("[aria-label*=очереди]")).toBeVisible();
+      }
+      const waiting = await queued();
+      expect(waiting.map(({ text }) => text)).toEqual(messages);
+      expect(waiting[0].tempId).not.toBe(waiting[1].tempId);
+      expect(await stored()).toHaveLength(0);
+
+      const attempts = [];
+      await a.route(url => url.pathname === "/api/social/messages/" + idB, async route => {
+        if (route.request().method() !== "POST") return route.fallback();
+        const request = route.request().postDataJSON();
+        const result = await route.fetch({ maxRetries: 0 });
+        const { item, duplicate } = await result.json();
+        attempts.push({ ...request, status: result.status(), id: item?.id, duplicate });
+        if (attempts.length === 1) {
+          // The real API has already committed to PostgreSQL and replied with
+          // 201. The sender alone sees a dropped connection, not the response.
+          await route.abort("connectionreset");
+        } else {
+          await route.fulfill({ response: result });
+        }
+      });
+      await setOffline(false);
+      await expect.poll(() => attempts.length).toBe(1);
+      await expect.poll(() => a.evaluate(() => Boolean(window.game._processingOutbox))).toBe(false);
+      const [created] = attempts;
+      expect(created).toMatchObject({ text: messages[0], clientMessageId: waiting[0].tempId, status: 201, duplicate: false });
+      expect(created.id).toBeTruthy();
+      expect((await stored()).map(row => row.id)).toEqual([created.id]);
+      expect((await queued()).map(item => item.tempId)).toEqual(waiting.map(item => item.tempId));
+
+      await setOffline(true);
+      await setOffline(false);
+      await expect.poll(queued).toEqual([]);
+      expect(attempts.map(({ text, clientMessageId, status, duplicate }) => ({ text, clientMessageId, status, duplicate }))).toEqual([
+        { text: messages[0], clientMessageId: waiting[0].tempId, status: 201, duplicate: false },
+        { text: messages[0], clientMessageId: waiting[0].tempId, status: 201, duplicate: true },
+        { text: messages[1], clientMessageId: waiting[1].tempId, status: 201, duplicate: false }
+      ]);
+      expect(attempts[1].id).toBe(created.id);
+      expect((await stored()).map(m => [m.id, m.text])).toEqual([[created.id, messages[0]], [attempts[2].id, messages[1]]]);
+      await expect(conversation.filter({ hasText: /офлайн QA:/ })).toHaveText(messages);
+      await expect(a.locator(".message-row").filter({ hasText: /офлайн QA:/ })
+        .locator(".message-checks.is-sent")).toHaveCount(2);
+      await expect(a.locator("#chat-delivery-status")).toBeHidden();
+    } finally { await f.close(); }
+  });
+
   test("a queued text rejected by a block never replays after unblocking", async ({ browser }) => {
     const f = await fixture(browser);
     try {

@@ -70,8 +70,8 @@
 #account-modal .account-profile-name { color: var(--profile-ink); font-size: 1.38rem; font-weight: 700; }
 #account-modal .account-profile-meta { color: var(--profile-muted); font-size: .76rem; overflow-wrap: anywhere; }
 #account-modal .account-profile-tabs {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 2px;
     border: 0;
     border-bottom: 1px solid var(--profile-rule);
@@ -81,10 +81,14 @@
     padding: 0;
 }
 #account-modal .account-profile-tab {
+    /* The 4 labels fit in one row at default text size. Use intrinsic text
+       widths so enlarged/localized names wrap as whole controls. */
+    flex: 1 0 max-content;
+    max-width: 100%;
     height: auto;
     min-height: 44px;
     min-width: 0;
-    padding: 5px 2px;
+    padding: 5px 4px;
     border: 0;
     border-bottom: 2px solid transparent;
     border-radius: 0;
@@ -92,7 +96,7 @@
     box-shadow: none;
     transition: none;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     color: var(--profile-muted);
     font-size: clamp(.74rem, 2.3vw, .85rem);
     font-weight: 600;
