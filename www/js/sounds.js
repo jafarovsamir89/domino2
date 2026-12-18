@@ -329,3 +329,28 @@ export function sndDraw() { return mixer.play("draw"); }
 export function sndPass() { return mixer.play("pass"); }
 export function sndWin() { return mixer.play("win"); }
 export function sndGosha() { return mixer.play("gosha"); }
+
+const decodedVoiceSamples = new WeakMap();
+export async function playStudioVoiceSample(bytes, allowed = () => true) {
+    const context = mixer.context;
+    const canPlay = () => allowed() && mixer.unlocked && !mixer.closed && !mixer.isHidden()
+        && mixer.prefs.effects && mixer.prefs.effectsVolume > 0 && context?.state === "running";
+    if (!canPlay()) return false;
+    try {
+        let buffer = decodedVoiceSamples.get(bytes);
+        if (!buffer) {
+            buffer = await context.decodeAudioData(bytes.slice(0));
+            decodedVoiceSamples.set(bytes, buffer);
+        }
+        if (!canPlay() || mixer.activeSources.size >= 24) return false;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(mixer.buses.effects);
+        source.onended = () => { mixer.activeSources.delete(source); source.disconnect(); };
+        source.start();
+        mixer.activeSources.add(source);
+        return true;
+    } catch {
+        return false;
+    }
+}

@@ -24,6 +24,8 @@ const { BotTakeoverController, BOT_TAKEOVER_CONFIG, TAKEOVER_REASON } = require(
 
 const TARGET = 365, MAX_R = 3, DLOSS = 255, IWIN = 35;
 const TURN_TIMEOUT_MS = 30000;
+const SOUND_REACTION_IDS = new Set(["wow", "laugh"]);
+const SOUND_REACTION_COOLDOWN_MS = 2000;
 const TIMEOUT_CONTINUE_MS = 30000;
 const BOT_THINK_DELAY_MS = 1500;
 const LAST_MOVE_REVEAL_DELAY_MS = 1200;
@@ -87,6 +89,7 @@ function isRoomTeamMode(room) {
 
 class DominoRoom extends Room {
     maxClients = 2;
+    lastSoundReactionAtBySeat = new Map();
 
     getActiveRuleset() {
         const mode = String(this.state?.gameMode || this.state?.mode || this.gameMode || this.mode || "telefon").trim() || "telefon";
@@ -331,6 +334,7 @@ class DominoRoom extends Room {
         this.onMessage("next_deal", (client) => this.handleNextDeal(client));
         this.onMessage("choose_seat", (client, message) => this.handleChooseSeat(client, message));
         this.onMessage("reaction", (client, message) => this.handleReaction(client, message));
+        this.onMessage("reaction:send", (client, message) => this.handleSoundReaction(client, message));
         this.onMessage("gift", (client, message) => this.handleGift(client, message));
         this.onMessage("voice_signal", (client, message) => this.handleVoiceSignal(client, message));
         this.onMessage("timeout_continue", (client) => this.handleTimeoutContinue(client));
@@ -3740,6 +3744,32 @@ class DominoRoom extends Room {
             return;
         }
         void this.startDeal();
+    }
+
+    handleSoundReaction(client, message) {
+        if (!this.state.gameActive || !message || typeof message !== "object" || Array.isArray(message)) return;
+        const keys = Object.keys(message);
+        if (keys.length !== 1 || keys[0] !== "id" || !SOUND_REACTION_IDS.has(message.id)) return;
+
+        const sessionId = client?.sessionId;
+        const seatFor = (id) => {
+            const player = this.state.players.get(id);
+            if (!player || player.isBot || !player.isConnected || this.pendingDisconnects?.has(id)) return -1;
+            const seat = this.getPlayerSeatIndex(id);
+            return seat >= 0 && seat < this.totalPlayers && this.state.playerOrder.includes(id) ? seat : -1;
+        };
+        const seat = seatFor(sessionId);
+        if (seat < 0 || !this.clients.find((peer) => peer === client)) return;
+
+        // A seat survives reconnects and bounds this ephemeral limiter to the room's seat count.
+        const now = performance.now();
+        const lastAt = this.lastSoundReactionAtBySeat.get(seat);
+        if (lastAt !== undefined && now - lastAt < SOUND_REACTION_COOLDOWN_MS) return;
+        const recipients = this.clients.filter((peer) => peer.sessionId !== sessionId && seatFor(peer.sessionId) >= 0);
+        if (!recipients.length) return;
+
+        this.lastSoundReactionAtBySeat.set(seat, now);
+        for (const peer of recipients) peer.send("reaction:played", { id: message.id, seat });
     }
 
     handleReaction(client, message) {

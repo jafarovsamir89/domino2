@@ -126,5 +126,16 @@ test("offline and Android asset paths refer only to synchronized local audio cod
     }
     const source = fs.readFileSync(path.join(root, "js/sounds.js"), "utf8");
     assert.doesNotMatch(source, /getUserMedia|assets\/sounds\//);
-    assert.match(fs.readFileSync(path.join(root, "sw.js"), "utf8"), /sounds\.js\?v=baku-audio-1/);
+    const app = fs.readFileSync(path.join(root, "js/app.js"), "utf8");
+    const worker = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+    const reactions = fs.readFileSync(path.join(root, "js/sound-reactions.js"), "utf8");
+    const soundEntry = app.match(/sounds\.js\?v=[a-z0-9-]+/i)?.[0];
+    assert.ok(soundEntry && worker.includes("/js/" + soundEntry) && reactions.includes("./" + soundEntry));
+    for (const id of ["wow", "laugh"]) {
+        const clip = "assets/sounds/reactions/" + id + ".mp3";
+        const content = fs.readFileSync(path.join(root, clip));
+        assert.ok(content.length > 100 && content.length < 20_000, "bundled voice cue stays small");
+        assert.deepEqual(content, fs.readFileSync(path.join(root, "www", clip)));
+        assert.ok(worker.includes("/" + clip));
+    }
 });

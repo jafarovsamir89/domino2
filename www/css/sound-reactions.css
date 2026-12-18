@@ -1,0 +1,17 @@
+#sound-reaction-slot[hidden], #sound-reaction-picker[hidden] { display: none !important; }
+#sound-reaction-slot { position: relative; flex: 0 0 auto; }
+#sound-reaction-btn { min-width: 40px; min-height: 40px; }
+#sound-reaction-btn:disabled { opacity: .55; }
+#sound-reaction-picker {
+    display: flex; flex-direction: column; gap: 4px; position: absolute; z-index: 53;
+    inset-inline-end: 0; bottom: calc(100% + 8px); min-width: 116px;
+    padding: 5px; border-radius: 12px; background: #142837; border: 1px solid #649b9e;
+    box-shadow: 0 6px 18px #0008;
+}
+#sound-reaction-picker button { min-height: 44px; color: #fff8e7; background: #253e50; }
+#sound-reaction-status {
+    position: absolute; pointer-events: none; z-index: 52;
+    inset-inline-start: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 70px);
+    transform: translateX(-50%); color: #fff8e7; font-weight: 700; white-space: nowrap;
+}
+#sound-reaction-status[data-reaction] { background: #132736; border: 1px solid #80d8c7; padding: 5px 10px; border-radius: 12px; }

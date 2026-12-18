@@ -2565,7 +2565,8 @@ test("in-game pause menu groups audio separately from continue and exit; round s
 
   await expect(page.locator("#menu-screen .menu-panel .btn-menu")).toHaveCount(2);
   await expect(page.locator("#menu-screen .audio-settings summary")).toBeVisible();
-  await expect(page.locator("#menu-screen .audio-settings input")).toHaveCount(4);
+  await expect(page.locator("#menu-screen .audio-settings input[data-audio-pref]")).toHaveCount(4);
+  await expect(page.locator("#menu-screen .audio-settings #sound-reaction-enabled")).toBeChecked();
   await expect(page.locator("#menu-screen")).not.toContainText(/Profile|Профиль|Coin|Coins|Магазин|Skin|Скины/i);
   await expect(page.locator("#menu-screen")).toContainText(/Davam et|Продолжить|Continue|Resume/);
   await expect(page.locator("#menu-screen")).toContainText(/Çıxış|Выход|Exit|Quit/);

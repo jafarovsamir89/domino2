@@ -500,6 +500,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             this.game.onNetworkTurnInfo(info);
         });
 
+        onMessage("reaction:played", (payload) => this.game.soundReactions?.receive(payload));
+
         onMessage("reaction", (payload) => {
             this.game.onNetworkReaction(payload);
         });
@@ -933,6 +935,16 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             return false;
         } catch (error) {
             console.error("sendResumeControl failed:", error);
+            return false;
+        }
+    }
+
+    sendSoundReaction(id) {
+        if (!this.isRoomConnectionOpen() || (id !== "wow" && id !== "laugh")) return false;
+        try {
+            this.room.send("reaction:send", { id });
+            return true;
+        } catch {
             return false;
         }
     }

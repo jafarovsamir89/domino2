@@ -26,6 +26,26 @@ export class EconomyController {
     return this.economyService.listPublicStakes();
   }
 
+  @Get("economy/cosmetics/tile-skins")
+  async listTileSkins(@Req() req: Request) {
+    return this.economyService.listTileSkins(req.headers);
+  }
+
+  @Post("economy/cosmetics/tile-skins/purchase")
+  async purchaseTileSkin(@Req() req: Request, @Body() body: PurchaseTableSkinDto) {
+    return this.economyService.purchaseTileSkin(req.headers, body?.key || "");
+  }
+
+  @Post("economy/cosmetics/tile-skins/equip")
+  async equipTileSkin(@Req() req: Request, @Body() body: PurchaseTableSkinDto) {
+    return this.economyService.equipTileSkin(req.headers, body?.key || "");
+  }
+
+  @Post("economy/cosmetics/tile-skins/equip-default")
+  async equipDefaultTileSkin(@Req() req: Request) {
+    return this.economyService.equipTileSkin(req.headers, null);
+  }
+
   @Get("economy/cosmetics/table-skins")
   async listTableSkins(@Req() req: Request) {
     return this.economyService.listTableSkins(req.headers);

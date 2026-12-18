@@ -169,6 +169,7 @@ model Player {
   avatarSeed    String?
   avatarUrl     String?
   tableSkinKey  String?
+  tileSkinKey   String?
   isGuest       Boolean            @default(false)
   language      String?
   createdAt     DateTime           @default(now())

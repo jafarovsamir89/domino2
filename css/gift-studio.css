@@ -1,0 +1,101 @@
+/* Bakı gift studio: non-blocking table reveal; deliberate send and private receipt. */
+#gift-picker.gift-picker {
+    --gift-gold: #efd19a;
+    width: min(440px, calc(100vw - 24px));
+    max-height: min(660px, calc(100vh - 102px), calc(100dvh - 102px));
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+    color: #fff4df;
+    background: linear-gradient(142deg, #263040 0, #121b2a 33%, #101824 100%);
+    border-color: #8e764b;
+    box-shadow: 0 12px 48px #01050bd9, inset 0 1px #fff2d524;
+    scrollbar-width: thin;
+}
+#gift-picker > * { flex: none; min-width: 0; }
+#gift-picker .gift-picker-title { color: #ffebc7; font-size: 1.12rem; letter-spacing: normal; text-transform: none; }
+#gift-picker .gift-picker-scope, #gift-picker .gift-step { margin: 0; color: #cad4e0; font-size: .81rem; line-height: 1.35; }
+#gift-picker .gift-step { color: var(--gift-gold); font-weight: 700; }
+#gift-picker .gift-picker-status { margin: 0; padding: 7px 10px; color: #fff0d2; border-left: 3px solid var(--gift-gold); background: #edc5781a; }
+#gift-picker .gift-picker-status:empty { visibility: hidden; height: 0; padding: 0; border: 0; }
+#gift-picker .gift-picker-status[hidden] { display: none; }
+#gift-picker .gift-recipient-chip { min-height: 44px; }
+#gift-picker .gift-picker-menubar { margin: 0 !important; gap: 8px !important; }
+#gift-picker .gift-picker-menubar button { min-height: 44px; }
+#gift-picker .gift-picker-grid { display: grid; max-height: none; overflow: visible; padding: 2px; gap: 8px; }
+#gift-picker .gift-choice {
+    padding: 7px; min-height: 124px; min-width: 0; color: #fff4df; border: 1px solid #887558;
+    background: linear-gradient(160deg, #2a303be8, #172334);
+    box-shadow: inset 0 1px #fff2d219; border-radius: 12px;
+}
+#gift-picker .gift-choice[aria-pressed="true"] { background: linear-gradient(145deg,#3c342b,#1a2837); border: 2px solid #ffe2a3; padding: 6px; }
+#gift-picker .gift-choice:disabled { opacity: .66; }
+#gift-picker .gift-choice-visual { width: 100%; height: auto; aspect-ratio: 1.28; border-radius: 7px; }
+#gift-picker .gift-choice-name, #gift-picker .gift-choice-meta, #gift-picker .gift-choice-cost { width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.28; }
+#gift-picker .gift-choice-meta { color: #ccd8e5; }
+#gift-picker .gift-choice-cost { color: #ffe0a1; }
+#gift-picker .gift-confirm {
+    position: sticky; bottom: 0; z-index: 1; padding: 8px; order: 8;
+    display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px;
+    color: #fff4df; border: 1px solid #a58c60; border-radius: 12px;
+    background: #172231; box-shadow: 0 -3px 14px #09111ede;
+}
+#gift-picker .gift-confirm[hidden] { display: none; }
+#gift-picker .gift-confirm-copy { display: grid; gap: 3px; overflow-wrap: anywhere; }
+#gift-picker .gift-confirm-copy small { color: #ffdea0; }
+#gift-picker #gift-confirm-send, #gift-opening-close { min-height: 44px; white-space: normal; }
+#gift-picker :focus-visible, #gift-opening :focus-visible { outline: 2px solid #fff0ba; outline-offset: 2px; }
+
+.gift-art { display: grid; position: relative; place-items: center; width: 100%; height: 100%; isolation: isolate; }
+.gift-art-field { position: absolute; inset: 0; border-radius: 10px; background:
+    radial-gradient(ellipse, color-mix(in srgb, var(--gift-accent) 30%, transparent) 0, transparent 68%),
+    repeating-linear-gradient(135deg, transparent 0 9px, #fff2d507 9px 10px); }
+.gift-art-motif { position: absolute; width: 95%; height: 90%; fill: none; stroke: var(--gift-accent); stroke-width: 2; stroke-linecap: round; opacity: .61; }
+.gift-art-object { position: relative; width: 82%; height: 91%; object-fit: contain; filter: drop-shadow(0 4px 7px #000a); }
+.gift-art--fallback .gift-art-motif { opacity: 1; }
+.gift-art--animated .gift-art-object { animation: gift-studio-unveil 620ms cubic-bezier(.15,.7,.25,1) both; }
+.gift-art--animated .gift-art-motif { animation: gift-studio-halo 1250ms ease both; }
+.gift-art--animated[data-motif="steam"] .gift-art-motif { animation-name: gift-studio-steam; }
+.gift-art--animated:is([data-motif="beads"],[data-motif="dial"]) .gift-art-motif { animation-name: gift-studio-dial; }
+.gift-art--animated[data-motif="speed"] .gift-art-motif { animation-name: gift-studio-speed; }
+@keyframes gift-studio-unveil { from { transform: translateY(15%) scale(.62); opacity: .15; } to { transform: none; opacity: 1; } }
+@keyframes gift-studio-halo { from { transform: scale(.55); opacity: 0; } 44% { opacity: 1; } to { transform: scale(1); opacity: .61; } }
+@keyframes gift-studio-steam { from { transform: translateY(14%) scale(.8); opacity: 0; } 52% { opacity: .9; } to { transform: none; opacity: .61; } }
+@keyframes gift-studio-dial { from { transform: rotate(-50deg) scale(.66); opacity: 0; } to { transform: none; opacity: .61; } }
+@keyframes gift-studio-speed { from { transform: translateX(-24%) scaleX(.65); opacity: 0; } to { transform: none; opacity: .61; } }
+#gift-opening, .gift-studio-burst {
+    border: 1px solid #a78a55; border-radius: 19px; color: #fff0d5;
+    background: radial-gradient(ellipse at 50% 24%,#343346,#172434 60%,#121a29); box-shadow: 0 16px 60px #000b;
+    text-align: center; overflow-wrap: anywhere;
+}
+#gift-opening { padding: 15px; width: min(340px, calc(100vw - 30px)); max-height: calc(100dvh - 28px); margin: auto; overflow: auto; }
+#gift-opening::backdrop { background: #060b16bb; }
+#gift-opening h2 { margin: 3px 0; font-size: 1.24rem; }
+#gift-opening p { color: #e6d9c5; margin: 6px 0 12px; }
+#gift-opening-art { width: min(100%, 205px); height: 158px; margin: auto; }
+.gift-studio-burst {
+    position: fixed; left: 50%; top: 11%; transform: translateX(-50%);
+    z-index: 26010; min-width: min(180px, 72vw); max-width: min(265px, 84vw);
+    display: grid; place-items: center; gap: 4px; padding: 8px 14px;
+    pointer-events: none; font-size: .83rem;
+}
+.gift-studio-burst .gift-art { width: 105px; height: 82px; }
+.gift-studio-burst strong { color: #ffdb95; }
+@media (max-width: 380px) {
+    #gift-picker .gift-picker-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    #gift-picker .gift-confirm { grid-template-columns: minmax(0,1fr); }
+    #gift-picker .gift-choice-visual { max-height: 94px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #gift-picker, #gift-picker *, #gift-opening *, .gift-studio-burst * { animation: none !important; transition: none !important; }
+    #gift-picker:not(.open) { transform: none; }
+}
+#gift-picker .gift-picker-receipt { display: flex; align-items: center; gap: 9px; overflow-wrap: anywhere; }
+.gift-picker-receipt .gift-art { flex: 0 0 44px; width: 44px; height: 40px; }
+#gift-picker .gift-picker-grid { order: 9; }
+#gift-picker .gift-confirm { bottom: auto; top: 0; }
+#gift-picker .gift-picker-close {
+    flex: 0 0 44px; width: 44px; min-width: 44px; max-width: 44px; min-height: 44px;
+    padding: 0; display: grid; place-items: center; border-radius: 50%;
+}

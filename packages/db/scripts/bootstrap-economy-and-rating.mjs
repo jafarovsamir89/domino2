@@ -143,44 +143,19 @@ async function main() {
     }
 
     for (const skin of DEFAULT_TABLE_SKINS) {
+      // Bootstrap is only for initial provisioning. Do not reprice or reactivate
+      // products that an operator has already configured or disabled.
+      const existing = await tx.catalogProduct.findUnique({ where: { key: skin.key }, select: { id: true } });
+      if (existing) continue;
       const product = await tx.catalogProduct.upsert({
         where: { key: skin.key },
-        update: {
-          name: skin.name,
-          description: skin.description,
-          isActive: true
-        },
-        create: {
-          key: skin.key,
-          name: skin.name,
-          description: skin.description,
-          isActive: true
-        }
+        update: {},
+        create: { key: skin.key, name: skin.name, description: skin.description, isActive: true }
       });
-
-      const price = await tx.catalogPrice.findFirst({
-        where: {
-          productId: product.id,
-          currency: "COIN"
-        }
-      });
-
-      if (price) {
-        await tx.catalogPrice.update({
-          where: { id: price.id },
-          data: {
-            amountMinor: TABLE_SKIN_COIN_PRICE,
-            isActive: true
-          }
-        });
-      } else {
+      const price = await tx.catalogPrice.findFirst({ where: { productId: product.id, currency: "COIN" } });
+      if (!price) {
         await tx.catalogPrice.create({
-          data: {
-            productId: product.id,
-            currency: "COIN",
-            amountMinor: TABLE_SKIN_COIN_PRICE,
-            isActive: true
-          }
+          data: { productId: product.id, currency: "COIN", amountMinor: TABLE_SKIN_COIN_PRICE, isActive: true }
         });
       }
     }

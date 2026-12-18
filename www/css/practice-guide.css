@@ -146,3 +146,76 @@
         animation-name: practiceScoreCueStill !important;
     }
 }
+
+/* Independent equipment categories; previews always use two readable sample tiles. */
+#cosmetics-shop-modal .shop-category-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 5px;
+    border: 1px solid #527282;
+    border-radius: 15px;
+    background: #101e2a;
+}
+#cosmetics-shop-modal .shop-category-switch button {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    color: #dae7ed;
+    white-space: normal;
+}
+#cosmetics-shop-modal .shop-category-switch button[aria-pressed="true"] {
+    border-color: #daa956;
+    background-color: #f1c777;
+    color: #1f2934;
+}
+#cosmetics-shop-modal .table-skin-preview {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    min-height: 84px;
+    padding: 12px 8px;
+    background-position: center;
+    background-size: cover;
+    overflow: hidden;
+}
+#cosmetics-shop-modal .table-skin-preview .tile {
+    --tile-w: clamp(52px, 15vw, 72px);
+    --tile-h: clamp(27px, 8vw, 37px);
+    --tile-bg: #fbefcb;
+    --tile-border: #99774a;
+    --tile-pip: #253240;
+    display: inline-flex;
+    z-index: 1;
+    transform: rotate(-6deg);
+    box-shadow: 0 4px 8px #0008;
+}
+#cosmetics-shop-modal .table-skin-preview .tile:nth-of-type(3) { transform: rotate(4deg); }
+#cosmetics-shop-modal .table-skin-preview .tile .pip { background-color: var(--tile-pip); }
+#cosmetics-shop-modal .tile-set-preview {
+    background: repeating-linear-gradient(125deg, #152833 0 7px, #18303c 7px 14px);
+}
+#cosmetics-shop-modal .tile-set-preview[data-tile-preview="tiles_onyx"] .tile {
+    --tile-bg: #28303c;
+    --tile-border: #edbd6a;
+    --tile-pip: #ffe4ac;
+}
+#cosmetics-shop-modal .tile-set-preview[data-tile-preview="tiles_ocean"] .tile {
+    --tile-bg: #0e5265;
+    --tile-border: #77dcd8;
+    --tile-pip: #d9fff7;
+}
+@media (max-width: 380px) {
+    #cosmetics-shop-modal .table-skin-grid .table-skin-top {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+    }
+    #cosmetics-shop-modal .table-skin-grid .table-skin-action {
+        min-height: 44px;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+}

@@ -1,0 +1,51 @@
+/* Shared palette for table, hand, backs and independent shop samples. */
+:root[data-domino-tile-skin="tiles_onyx"], [data-tile-skin-preview="tiles_onyx"] {
+    --domino-set-fill: #151D25;
+    --domino-set-highlight: #303942;
+    --domino-set-edge: #C4A266;
+    --domino-set-divider: #A88956;
+    --domino-set-pip: #FFF3C7;
+    --domino-set-shadow: rgba(5, 10, 16, .56);
+}
+
+:root[data-domino-tile-skin="tiles_ocean"], [data-tile-skin-preview="tiles_ocean"] {
+    --domino-set-fill: #103C63;
+    --domino-set-highlight: #196580;
+    --domino-set-edge: #8ADADD;
+    --domino-set-divider: #79C7CF;
+    --domino-set-pip: #EEFBFF;
+    --domino-set-shadow: rgba(2, 17, 38, .48);
+}
+
+:root:is([data-domino-tile-skin="tiles_onyx"], [data-domino-tile-skin="tiles_ocean"]) :is(#game-screen, #round-end-screen, #game-over-screen) .tile,
+:root:is([data-domino-tile-skin="tiles_onyx"], [data-domino-tile-skin="tiles_ocean"]) .domino-set-toss,
+:is([data-tile-skin-preview="tiles_onyx"], [data-tile-skin-preview="tiles_ocean"]) .tile {
+    --tile-bg: var(--domino-set-fill);
+    --tile-border: var(--domino-set-edge);
+    --tile-shadow: var(--domino-set-shadow);
+    --pip: var(--domino-set-pip);
+    background: linear-gradient(145deg, var(--domino-set-highlight), var(--domino-set-fill) 78%);
+}
+
+:root:is([data-domino-tile-skin="tiles_onyx"], [data-domino-tile-skin="tiles_ocean"]) :is(#game-screen, #round-end-screen, #game-over-screen) .tile-divider,
+:root:is([data-domino-tile-skin="tiles_onyx"], [data-domino-tile-skin="tiles_ocean"]) .domino-set-toss .tile-divider,
+:is([data-tile-skin-preview="tiles_onyx"], [data-tile-skin-preview="tiles_ocean"]) .tile-divider {
+    background: var(--domino-set-divider);
+}
+
+:root:is([data-domino-tile-skin="tiles_onyx"], [data-domino-tile-skin="tiles_ocean"]) #game-screen .tile.playable {
+    animation: none;
+    box-shadow: inset 0 -2px #80E0C3, 0 2px 5px var(--tile-shadow);
+}
+
+:root:is([data-domino-tile-skin="tiles_onyx"], [data-domino-tile-skin="tiles_ocean"]) #game-screen .tile.selected {
+    border-color: #FFF1D7;
+    box-shadow: inset 0 -2px #80E0C3, 0 0 0 2px #80E0C3;
+}
+
+:root:is([data-domino-tile-skin="tiles_onyx"], [data-domino-tile-skin="tiles_ocean"]) #game-screen :is(.opp-tile, .boneyard-stack .stack-tile) {
+    background:
+        linear-gradient(130deg, transparent 41%, var(--domino-set-edge) 42% 49%, transparent 50%) center / 8px 8px no-repeat,
+        linear-gradient(145deg, var(--domino-set-highlight), var(--domino-set-fill));
+    border-color: var(--domino-set-edge);
+}

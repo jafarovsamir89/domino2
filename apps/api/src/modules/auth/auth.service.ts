@@ -223,6 +223,7 @@ export class AuthService {
         avatarSeed: player.avatarSeed,
         avatarUrl: player.avatarUrl,
         tableSkinKey: player.tableSkinKey,
+        tileSkinKey: player.tileSkinKey,
         language: player.language,
         createdAt: player.createdAt,
         updatedAt: player.updatedAt

@@ -124,6 +124,13 @@ const DEFAULT_STAKES: EconomyStakeTablePayload[] = [
 
 const DEFAULT_DAILY_REWARDS = [200, 300, 350, 400, 800, 1000, 2000];
 const TABLE_SKIN_COIN_PRICE = 1500;
+const DEFAULT_TILE_SKINS = [
+  { key: "tiles_default", name: "Classic Ivory", description: "The original ivory dominoes." },
+  { key: "tiles_onyx", name: "Baku Onyx", description: "Black dominoes with pale pips and gold trim." },
+  { key: "tiles_ocean", name: "Caspian Ocean", description: "Ocean-blue dominoes with bright pips." }
+] as const;
+const DEFAULT_TILE_SKIN_KEY = DEFAULT_TILE_SKINS[0].key;
+const PAID_TILE_SKINS = DEFAULT_TILE_SKINS.slice(1);
 
 const DEFAULT_TABLE_SKINS = [
   {
@@ -1679,7 +1686,8 @@ export class EconomyService {
       throw new UnauthorizedException("Login required");
     }
 
-    const nextQuantity = Math.max(1, Math.min(99, Math.trunc(quantity) || 1));
+    const uniqueSkin = isTableSkinProductKey(productKey) || PAID_TILE_SKINS.some((skin) => skin.key === productKey);
+    const nextQuantity = uniqueSkin ? 1 : Math.max(1, Math.min(99, Math.trunc(quantity) || 1));
     await this.ensureBootstrap();
     return this.prisma.$transaction(async (tx) => {
       const product = await tx.catalogProduct.findUnique({
@@ -1700,10 +1708,12 @@ export class EconomyService {
         throw new BadRequestException("Coin price missing");
       }
 
+      // Serialize ownership check and debit for concurrent purchases of one-off items.
+      // Wallet reads alone do not prevent two requests from both seeing an empty entitlement.
+      if (uniqueSkin) await this.getLockedWallet(tx, profile.player.id);
       const wallet = await this.ensureWallet(tx, profile.player.id);
 
-      const tableSkin = isTableSkinProductKey(product.key);
-      if (tableSkin) {
+      if (uniqueSkin) {
         const existingEntitlement = await tx.playerEntitlement.findUnique({
           where: {
             playerId_productKey: {
@@ -1751,7 +1761,7 @@ export class EconomyService {
           }
         },
         update: {
-          quantity: tableSkin
+          quantity: uniqueSkin
             ? 1
             : {
                 increment: nextQuantity
@@ -1760,7 +1770,7 @@ export class EconomyService {
         create: {
           playerId: profile.player.id,
           productKey: product.key,
-          quantity: tableSkin ? 1 : nextQuantity
+          quantity: uniqueSkin ? 1 : nextQuantity
         }
       });
 
@@ -3054,6 +3064,86 @@ export class EconomyService {
     });
 
     return product;
+  }
+
+  async listTileSkins(headers: IncomingHttpHeaders) {
+    const profile = await this.authService.getCurrentProfile(headers);
+    if (!profile?.player) throw new UnauthorizedException("Login required");
+    await this.ensureBootstrap();
+
+    const playerId = profile.player.id;
+    const keys = PAID_TILE_SKINS.map((skin) => skin.key);
+    const [player, products, entitlements, wallet] = await Promise.all([
+      this.prisma.player.findUnique({ where: { id: playerId }, select: { tileSkinKey: true } }),
+      this.prisma.catalogProduct.findMany({
+        where: { key: { in: keys } },
+        include: { prices: { where: { isActive: true, currency: "COIN" }, orderBy: { amountMinor: "asc" } } }
+      }),
+      this.prisma.playerEntitlement.findMany({
+        where: { playerId, productKey: { in: keys }, quantity: { gt: 0 } },
+        select: { productKey: true }
+      }),
+      this.ensureWallet(this.prisma, playerId)
+    ]);
+    const equippedKey = player?.tileSkinKey || null;
+    const ownedKeys = new Set(entitlements.map((entry) => entry.productKey));
+    const productByKey = new Map(products.map((product) => [product.key, product]));
+    return {
+      wallet: {
+        ...wallet,
+        availableBalance: Math.max(0, wallet.balance),
+        spendableBalance: Math.max(0, wallet.balance),
+        reservedBalance: wallet.reserved
+      },
+      equippedKey,
+      tileSkins: DEFAULT_TILE_SKINS.map((skin) => {
+        const isDefault = skin.key === DEFAULT_TILE_SKIN_KEY;
+        const product = productByKey.get(skin.key);
+        const price = product?.prices[0];
+        return {
+          ...skin,
+          assetUrl: null,
+          price: isDefault ? 0 : price?.amountMinor ?? null,
+          owned: isDefault || ownedKeys.has(skin.key),
+          equipped: isDefault ? !equippedKey : equippedKey === skin.key,
+          isActive: isDefault || Boolean(product?.isActive && price)
+        };
+      })
+    };
+  }
+
+  async purchaseTileSkin(headers: IncomingHttpHeaders, key: string) {
+    const skinKey = toCleanString(key);
+    if (!PAID_TILE_SKINS.some((skin) => skin.key === skinKey)) {
+      throw new BadRequestException("Tile skin not found");
+    }
+    const result = await this.purchaseCosmetic(headers, skinKey, 1);
+    const profile = await this.authService.getCurrentProfile(headers);
+    return { ...result, equippedKey: profile?.player?.tileSkinKey || null };
+  }
+
+  async equipTileSkin(headers: IncomingHttpHeaders, key: string | null) {
+    const skinKey = key === null ? null : toCleanString(key);
+    if (skinKey !== null && !PAID_TILE_SKINS.some((skin) => skin.key === skinKey)) {
+      throw new BadRequestException("Tile skin not found");
+    }
+    const profile = await this.authService.getCurrentProfile(headers);
+    if (!profile?.player) throw new UnauthorizedException("Login required");
+    const playerId = profile.player.id;
+    if (skinKey) {
+      const entitlement = await this.prisma.playerEntitlement.findUnique({
+        where: { playerId_productKey: { playerId, productKey: skinKey } }
+      });
+      if (!entitlement || Number(entitlement.quantity || 0) <= 0) {
+        throw new BadRequestException("Tile skin not owned");
+      }
+    }
+    const player = await this.prisma.player.update({
+      where: { id: playerId },
+      data: { tileSkinKey: skinKey },
+      select: { tileSkinKey: true }
+    });
+    return { equippedKey: player.tileSkinKey, owned: true };
   }
 
   async purchaseTableSkin(headers: IncomingHttpHeaders, key: string) {

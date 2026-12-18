@@ -1,4 +1,4 @@
-import { KonvaBoardRenderer } from './konvaBoardRenderer.js?v=baku-toss-1';
+import { KonvaBoardRenderer } from './konvaBoardRenderer.js?v=baku-toss-2';
 
 const gsap = window.gsap;
 const ARROW_BUTTON_SIZE = 38;
@@ -139,6 +139,19 @@ export class Renderer {
                 skinValue: target.style.getPropertyValue('--table-skin-image')
             });
         }
+    }
+
+    setTileSkin(skin) {
+        const root = document.documentElement;
+        const key = skin === 'tiles_onyx' || skin === 'tiles_ocean' ? skin : '';
+        if (key === (root.dataset.dominoTileSkin || '')) return key;
+        if (key) root.dataset.dominoTileSkin = key;
+        else delete root.dataset.dominoTileSkin;
+
+        // DOM inherits the palette instantly; repaint canvas without resetting a flight.
+        const displayedBoard = this._konvaBoardRenderer?.lastBoard;
+        if (displayedBoard) this.renderBoard(displayedBoard);
+        return key;
     }
 
     pipLayout(v, orient = 'horizontal') {
@@ -839,6 +852,7 @@ export class Renderer {
         const scaleY = realSource ? (swapAxes ? sourceRect.width : sourceRect.height) / targetRect.height : 1;
         const clone = this.createTravelClone(targetEl);
         clone.classList.remove('board-tile');
+        clone.classList.add('domino-set-toss');
         clone.removeAttribute('data-tile-id');
         clone.setAttribute('aria-hidden', 'true');
         clone.dataset.tileToss = '';

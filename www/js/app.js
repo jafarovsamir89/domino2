@@ -2,12 +2,14 @@ import './endpoints.js';
 import { Tile, createFullSet, shuffle, getHandSize, determineFirstPlayer, handPoints, getOpeningPlayScore, hasInvalidOpeningHand, roundTo5 } from './model.js';
 import { Board, cloneBoard, reconstructBoard } from './board.js';
 import { AIPlayer } from './ai.js';
-import { Renderer } from './renderer.js?v=baku-online-1';
+import { Renderer } from './renderer.js?v=baku-cosmetics-1';
 import { translations } from './translations.js';
+import { makeGiftArt, giftPresentation } from './gift-studio.js';
+import { installSoundReactions } from "./sound-reactions.js";
 import { mountPracticeGuide } from './practice-guide.js';
 import { AccountClient } from './account.js';
 import { VoiceChatManager } from './voice.js';
-import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, stopMusic, installAudioControls, destroyAudio, setAudioVoiceActive } from './sounds.js?v=baku-audio-1';
+import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, stopMusic, installAudioControls, destroyAudio, setAudioVoiceActive } from './sounds.js?v=baku-audio-2';
 // NetworkManager is loaded as global script
 
 let dominoGoogleAuthPlugin = null;
@@ -210,6 +212,8 @@ function loadMode101Enabled() {
 }
 const ENABLE_MODE_101 = loadMode101Enabled();
 const DEFAULT_TABLE_SKIN_KEY = 'table_skin_default';
+const DEFAULT_TILE_SKIN_KEY = 'tiles_default';
+const EQUIPPABLE_TILE_SKINS = new Set(['tiles_onyx', 'tiles_ocean']);
 const TABLE_SKIN_COIN_PRICE = 1500;
 const DEFAULT_TABLE_SKIN = {
     key: DEFAULT_TABLE_SKIN_KEY,
@@ -1143,6 +1147,15 @@ class DominoGame {
         if (socialCenterModalClose) socialCenterModalClose.addEventListener('click', () => this.closeSocialCenterModal());
         if (coinShopModalClose) coinShopModalClose.addEventListener('click', () => this.closeCoinShopModal());
         if (cosmeticsShopModalClose) cosmeticsShopModalClose.addEventListener('click', () => this.closeCosmeticsShopModal());
+        document.querySelectorAll('[data-cosmetic-category]').forEach((button) => {
+            button.addEventListener('click', () => {
+                this.cosmeticCategory = button.dataset.cosmeticCategory === 'tile' ? 'tile' : 'table';
+                this.tableSkinActionStatus = '';
+                this.tileSkinActionStatus = '';
+                this.renderCosmeticsShopModal();
+                if (this.cosmeticCategory === 'tile' && !this.tileSkinShop) void this.loadTileSkinShop();
+            });
+        });
         if (coinShopVideoBtn) coinShopVideoBtn.addEventListener('click', async () => {
             await this.claimCoinShopVideoReward();
         });
@@ -1379,6 +1392,8 @@ class DominoGame {
             this.accountProfile = null;
             this.accountDetails = null;
             this.accountOnline = false;
+            this.tableSkinShop = null;
+            void this.loadTileSkinShop();
             this.resetSocialCenterState();
             this.setAccountMode('login');
             this.setAccountStatus('');
@@ -5506,7 +5521,9 @@ class DominoGame {
             const preview = document.createElement('div');
             preview.className = 'friend-card-desc';
             preview.textContent = item.type === 'gift_received' && item.payloadJson?.giftName
-                ? this.format('gift-received-copy', { name: item.payloadJson.giftName })
+                ? this.format('gift-received-copy', { name: this.studioGiftName({
+                    key: item.payloadJson.giftKey, assetKey: item.payloadJson.assetKey, name: item.payloadJson.giftName
+                }) })
                 : String(item.body || item.title || '');
 
             copy.appendChild(top);
@@ -5578,7 +5595,7 @@ class DominoGame {
                 const claimBtn = document.createElement('button');
                 claimBtn.className = 'btn btn-menu';
                 claimBtn.type = 'button';
-                claimBtn.textContent = item.type === 'gift_received' ? this.t('inbox-open-gifts') : this.t('inbox-claim');
+                claimBtn.textContent = item.type === 'gift_received' ? this.t('gift-studio-open') : this.t('inbox-claim');
                 claimBtn.addEventListener('click', async (e) => {
                     e.stopPropagation();
                     claimBtn.disabled = true;
@@ -5589,6 +5606,7 @@ class DominoGame {
                             await this.openAccountModal();
                             this.setAccountProfileTab('gifts');
                             this.renderGiftInventory();
+                            this.showGiftOpening(item);
                             return;
                         }
                         const result = await this.account.claimInboxMessage(item.id);
@@ -6988,6 +7006,12 @@ class DominoGame {
     }
 
     applyActiveTableSkin() {
+        const cosmeticAccountId = this.getCosmeticAccountId();
+        const equippedTile = this.tileSkinOwner === cosmeticAccountId && cosmeticAccountId ? this.tileSkinShop?.equippedKey : null;
+        const activeTile = EQUIPPABLE_TILE_SKINS.has(equippedTile) ? equippedTile : null;
+        if (typeof this.renderer?.setTileSkin === 'function') this.renderer.setTileSkin(activeTile);
+        else if (activeTile) document.documentElement.dataset.dominoTileSkin = activeTile;
+        else delete document.documentElement.dataset.dominoTileSkin;
         let selectedKey = this.tableSkinShop?.equippedKey || this.accountProfile?.tableSkinKey || DEFAULT_TABLE_SKIN_KEY;
         if (selectedKey === 'standard' || selectedKey === 'null' || !selectedKey) {
             selectedKey = DEFAULT_TABLE_SKIN_KEY;
@@ -6997,7 +7021,96 @@ class DominoGame {
         this.renderer.setTableSkin(url);
     }
 
+    getCosmeticAccountId() {
+        if (!this.hasAuthenticatedAccount()) return '';
+        return String(this.accountProfile?.userId || this.accountProfile?.id || this.account?.getPlatformAuthToken?.() || '');
+    }
+
+    async loadTileSkinShop() {
+        const owner = this.getCosmeticAccountId();
+        if (!owner) {
+            this.tileSkinShop = null;
+            this.tileSkinOwner = '';
+            this.applyActiveTableSkin();
+            return null;
+        }
+        if ((this.tileSkinLoading && this.tileSkinOwner === owner) || this.tileSkinBusy) return this.tileSkinShop;
+        if (this.tileSkinOwner !== owner) this.tileSkinShop = null;
+        this.tileSkinOwner = owner;
+        const request = {};
+        this.tileSkinLoading = request;
+        this.tileSkinError = false;
+        try {
+            const data = await this.account.platformRequest('/economy/cosmetics/tile-skins');
+            if (!Array.isArray(data?.tileSkins) || !Object.hasOwn(data, 'equippedKey')) throw new Error('Invalid tile catalog');
+            if (this.getCosmeticAccountId() !== owner || this.tileSkinLoading !== request) return null;
+            this.tileSkinShop = data;
+            this.applyActiveTableSkin();
+            return data;
+        } catch {
+            if (this.getCosmeticAccountId() === owner && this.tileSkinLoading === request) this.tileSkinError = true;
+            return null;
+        } finally {
+            if (this.tileSkinLoading === request) this.tileSkinLoading = null;
+            if (document.getElementById('cosmetics-shop-modal')?.classList.contains('active')) this.renderCosmeticsShopModal();
+        }
+    }
+
+    async updateTileSkin(skin) {
+        if (this.tileSkinBusy || this.tileSkinLoading || skin.equipped) return;
+        const owner = this.getCosmeticAccountId();
+        if (!owner || owner !== this.tileSkinOwner) return;
+        const reset = skin.key === DEFAULT_TILE_SKIN_KEY;
+        if (!reset && !EQUIPPABLE_TILE_SKINS.has(skin.key)) return;
+        const buy = !reset && !skin.owned;
+        const action = reset ? 'equip-default' : buy ? 'purchase' : 'equip';
+        const balance = this.cosmeticSpendableBalance(this.tileSkinShop?.wallet);
+        if (buy && (this.tileSkinError || skin.isActive !== true || skin.price == null ||
+            !Number.isFinite(Number(skin.price)) || Number(skin.price) < 0 || balance == null || balance < Number(skin.price))) return;
+        this.tileSkinBusy = true;
+        this.tileSkinActionStatus = '';
+        try {
+            const result = await this.account.platformRequest('/economy/cosmetics/tile-skins/' + action, {
+                method: 'POST', ...(reset ? {} : { body: { key: skin.key } })
+            });
+            if (this.getCosmeticAccountId() !== owner) return;
+            if (!result || result.ok === false || !Object.hasOwn(result, 'equippedKey') ||
+                (buy && !result.wallet && !result.alreadyOwned) ||
+                (!buy && result.equippedKey !== (reset ? null : skin.key))) {
+                throw new Error(result?.reason || 'Unconfirmed transaction');
+            }
+            if (buy && result.wallet) {
+                this.coinShopStatus = { ...(this.coinShopStatus || {}), wallet: result.wallet };
+                this.accountDetails = { ...(this.accountDetails || {}), wallet: result.wallet };
+                this.accountProfile = { ...(this.accountProfile || {}), coins: result.wallet.balance, wallet: result.wallet };
+                this.account.setStoredProfile?.(this.accountProfile);
+                this.account.setPlatformProfile?.(this.accountProfile);
+            }
+            this.tileSkinShop = {
+                ...this.tileSkinShop, ...(result.wallet ? { wallet: result.wallet } : {}),
+                equippedKey: result.equippedKey,
+                tileSkins: this.tileSkinShop.tileSkins.map((entry) => ({
+                    ...entry,
+                    owned: Boolean(entry.owned || (buy && entry.key === skin.key)),
+                    equipped: entry.key === result.equippedKey
+                }))
+            };
+            if (buy && this.tableSkinShop && result.wallet) this.tableSkinShop = { ...this.tableSkinShop, wallet: result.wallet };
+            this.tileSkinActionStatus = buy ? (result.alreadyOwned ? 'coin-shop-skin-owned' : 'cosmetic-tile-purchased') : (reset ? 'cosmetic-tile-reset' : 'cosmetic-tile-applied');
+            this.applyActiveTableSkin();
+            this.syncStartAuthButton();
+        } catch (err) {
+            if (this.getCosmeticAccountId() === owner) {
+                this.tileSkinActionStatus = this.cosmeticActionError(err, buy ? 'coin-shop-skin-buy-failed' : 'coin-shop-skin-equip-failed');
+            }
+        } finally {
+            this.tileSkinBusy = false;
+            if (document.getElementById('cosmetics-shop-modal')?.classList.contains('active')) this.renderCosmeticsShopModal();
+        }
+    }
+
     async loadTableSkinShop() {
+        void this.loadTileSkinShop();
         if (!this.hasAuthenticatedAccount()) {
             this.tableSkinShop = null;
             return null;
@@ -7164,19 +7277,43 @@ class DominoGame {
         const statusEl = document.getElementById('cosmetics-shop-status');
         const skinsGrid = document.getElementById('cosmetics-shop-table-skins-grid');
         const note = document.getElementById('cosmetics-shop-footnote');
-        const balance = this.cosmeticSpendableBalance(this.getCosmeticShopWallet());
+        const category = this.cosmeticCategory === 'tile' ? 'tile' : 'table';
+        const isTile = category === 'tile';
+        const skins = isTile && this.tileSkinShop ? [
+            { key: DEFAULT_TILE_SKIN_KEY, name: this.t('cosmetic-tiles-default'), owned: true, equipped: !this.tileSkinShop.equippedKey },
+            ...this.tileSkinShop.tileSkins.filter((skin) => EQUIPPABLE_TILE_SKINS.has(skin.key)).map((skin) => ({
+                ...skin, name: this.t('cosmetic-' + skin.key),
+                equipped: skin.key === this.tileSkinShop.equippedKey
+            }))
+        ] : isTile || !this.tableSkinShop ? [] : [
+            {
+                ...DEFAULT_TABLE_SKIN, name: this.t('cosmetic-tables-default'),
+                owned: true, equipped: !this.tableSkinShop.equippedKey || this.tableSkinShop.equippedKey === DEFAULT_TABLE_SKIN_KEY
+            },
+            ...this.getTableSkinCatalogEntries().filter((skin) => skin.key !== DEFAULT_TABLE_SKIN_KEY)
+        ];
+        const balance = this.cosmeticSpendableBalance(isTile ? this.tileSkinShop?.wallet : this.getCosmeticShopWallet());
+        const categories = document.getElementById('cosmetics-shop-categories');
+        categories?.setAttribute('aria-label', this.t('cosmetic-category-label'));
+        categories?.querySelectorAll('[data-cosmetic-category]').forEach((button) =>
+            button.setAttribute('aria-pressed', String(button.dataset.cosmeticCategory === category)));
+        const description = document.getElementById('cosmetics-shop-category-description');
+        if (description) description.textContent = this.t(isTile ? 'cosmetic-tiles-desc' : 'cosmetics-shop-skins-desc');
         if (balanceValue) balanceValue.textContent = balance == null ? '–' : this.localizedCoinAmount(balance);
         if (statusEl) {
+            const defaultKey = isTile ? DEFAULT_TILE_SKIN_KEY : DEFAULT_TABLE_SKIN_KEY;
+            const hasPaidItems = skins.some((skin) => skin.key !== defaultKey);
             statusEl.setAttribute('role', 'status');
             statusEl.setAttribute('aria-live', 'polite');
-            const key = this.tableSkinActionStatus || (this.tableSkinLoading ? 'account-profile-loading'
-                : this.tableSkinShopError ? 'cosmetic-catalog-error'
-                    : this.tableSkinShop && !this.getTableSkinCatalogEntries().length ? 'cosmetic-catalog-empty' : '');
+            const key = (isTile ? this.tileSkinActionStatus : this.tableSkinActionStatus) ||
+                ((isTile ? this.tileSkinLoading : this.tableSkinLoading) ? 'account-profile-loading'
+                    : (isTile ? this.tileSkinError : this.tableSkinShopError) ? 'cosmetic-catalog-error'
+                    : (isTile ? this.tileSkinShop : this.tableSkinShop) && !hasPaidItems ? 'cosmetic-catalog-empty' : '');
             statusEl.textContent = key ? this.t(key) : '';
             statusEl.classList.toggle('is-hidden', !key);
         }
         if (note) note.textContent = this.t('cosmetics-shop-footnote');
-        if (skinsGrid) this.renderTableSkinCards(skinsGrid, 'shop');
+        if (skinsGrid) this.renderTableSkinCards(skinsGrid, isTile ? 'tile' : 'shop', skins);
         this.ensureShopIconMarkup();
     }
 
@@ -7221,10 +7358,11 @@ class DominoGame {
     buildTableSkinCard(skin, context = 'shop') {
         if (!skin) return null;
         const isProfile = context === 'profile';
-        const isDefaultSkin = skin.key === DEFAULT_TABLE_SKIN_KEY;
-        const balance = this.cosmeticSpendableBalance(this.getCosmeticShopWallet());
+        const isTile = context === 'tile';
+        const isDefaultSkin = skin.key === (isTile ? DEFAULT_TILE_SKIN_KEY : DEFAULT_TABLE_SKIN_KEY);
+        const balance = this.cosmeticSpendableBalance(isTile ? this.tileSkinShop?.wallet : this.getCosmeticShopWallet());
         const cost = Number(skin.price);
-        const canBuy = !this.tableSkinShopError && skin.isActive === true && skin.price != null
+        const canBuy = !(isTile ? this.tileSkinError : this.tableSkinShopError) && skin.isActive === true && skin.price != null
             && Number.isFinite(cost) && cost >= 0 && balance != null;
         const insufficient = canBuy && !skin.owned && cost > balance;
         const stateKey = skin.equipped ? 'coin-shop-skin-equipped' : skin.owned ? 'coin-shop-skin-owned'
@@ -7241,6 +7379,16 @@ class DominoGame {
         const previewGlow = document.createElement('div');
         previewGlow.className = 'table-skin-preview-glow';
         preview.appendChild(previewGlow);
+        preview.setAttribute('aria-hidden', 'true');
+        if (isTile) {
+            preview.classList.add('tile-set-preview');
+            preview.dataset.tilePreview = skin.key;
+            preview.dataset.tileSkinPreview = skin.key;
+            preview.append(this.renderer.createTileEl(3, 5, 'horizontal'), this.renderer.createTileEl(5, 5, 'horizontal'));
+        } else {
+            preview.classList.add('shop-table-preview');
+            preview.append(this.renderer.createTileEl(3, 5, 'horizontal'), this.renderer.createTileEl(5, 5, 'horizontal'));
+        }
 
         const body = document.createElement('div');
         body.className = 'table-skin-body';
@@ -7263,7 +7411,7 @@ class DominoGame {
         const action = document.createElement('button');
         action.type = 'button';
         action.className = `btn btn-menu table-skin-action${skin.equipped ? ' is-selected' : ''}`;
-        action.disabled = Boolean(this.tableSkinBusy || this.tableSkinLoading || skin.equipped || (!skin.owned && (!canBuy || insufficient)));
+        action.disabled = Boolean(this.tableSkinBusy || this.tileSkinBusy || (isTile ? this.tileSkinLoading : this.tableSkinLoading) || skin.equipped || (!skin.owned && (!canBuy || insufficient)));
         action.style.touchAction = 'manipulation';
         action.textContent = skin.equipped
             ? this.t('coin-shop-skin-equipped')
@@ -7271,7 +7419,11 @@ class DominoGame {
                 ? this.t('coin-shop-skin-use')
                 : this.t('coin-shop-skin-buy');
         action.addEventListener('click', async () => {
-            if (action.disabled || this.tableSkinBusy || this.tableSkinLoading) return;
+            if (action.disabled || this.tableSkinBusy || this.tileSkinBusy || (isTile ? this.tileSkinLoading : this.tableSkinLoading)) return;
+            if (isTile) {
+                await this.updateTileSkin(skin);
+                return;
+            }
             this.tableSkinActionStatus = '';
             try {
                 if (skin.equipped) return;
@@ -7814,7 +7966,14 @@ class DominoGame {
         this.tableSkinBusy = true;
         try {
             const result = await this.account.purchaseTableSkin(skinKey);
-            if (result?.ok === false) throw new Error(result.reason || 'Purchase rejected');
+            if (!result || result.ok === false || (!result.wallet && !result.alreadyOwned)) throw new Error(result?.reason || 'Purchase not confirmed');
+            if (this.tableSkinShop) {
+                this.tableSkinShop = { ...this.tableSkinShop, ...(result.wallet ? { wallet: result.wallet } : {}),
+                    tableSkins: this.getTableSkinCatalogEntries().map((row) => row.key === skinKey ? { ...row, owned: true } : row) };
+            }
+            if (result.wallet && this.tileSkinShop && this.getCosmeticAccountId() === this.tileSkinOwner) {
+                this.tileSkinShop = { ...this.tileSkinShop, wallet: result.wallet };
+            }
             if (result?.wallet) {
                 this.coinShopStatus = { ...(this.coinShopStatus || {}), wallet: result.wallet };
                 this.accountDetails = {
@@ -7862,6 +8021,9 @@ class DominoGame {
         this.tableSkinBusy = true;
         try {
             const result = await this.account.equipTableSkin(skinKey);
+            if (result?.equippedKey !== skinKey) throw new Error(result?.reason || 'Equip not confirmed');
+            if (this.tableSkinShop) this.tableSkinShop = { ...this.tableSkinShop, equippedKey: skinKey,
+                tableSkins: this.getTableSkinCatalogEntries().map((skin) => ({ ...skin, equipped: skin.key === skinKey })) };
             this.accountProfile = {
                 ...(this.accountProfile || {}),
                 tableSkinKey: result?.equippedKey || skinKey
@@ -7902,6 +8064,9 @@ class DominoGame {
         this.tableSkinBusy = true;
         try {
             const result = await this.account.equipDefaultTableSkin();
+            if (!result || result.ok === false || result.equippedKey !== null) throw new Error(result?.reason || 'Reset not confirmed');
+            if (this.tableSkinShop) this.tableSkinShop = { ...this.tableSkinShop, equippedKey: null,
+                tableSkins: this.getTableSkinCatalogEntries().map((skin) => ({ ...skin, equipped: skin.key === DEFAULT_TABLE_SKIN_KEY })) };
             this.accountProfile = {
                 ...(this.accountProfile || {}),
                 tableSkinKey: result?.equippedKey || null
@@ -10243,6 +10408,8 @@ class DominoGame {
                 this.accountProfile = null;
                 this.accountDetails = null;
                 this.accountOnline = false;
+                this.tableSkinShop = null;
+                void this.loadTileSkinShop();
                 this.resetSocialCenterState();
                 this.setAccountMode('login');
                 this.setAccountStatus('');
@@ -13518,6 +13685,7 @@ class DominoGame {
     }
 
     syncGameScreenUiState() {
+        this.soundReactions?.refresh();
         const gameScreen = document.getElementById('game-screen');
         if (!gameScreen) return;
         const isSoloGame = Boolean(this.gameActive && !this.network?.isMultiplayer);
@@ -16210,6 +16378,8 @@ class DominoGame {
             if (el) this.onHandTileClick(parseInt(el.dataset.handIndex));
         });
         this.setupReactionUI();
+        this.soundReactions = installSoundReactions(this);
+        this.soundReactions?.refresh();
         this.setupGiftUI();
         this.setupVoiceUI();
     }
@@ -16448,6 +16618,12 @@ class DominoGame {
             });
         }
         this.renderGiftPicker();
+        giftPicker.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            this.closeGiftPicker();
+        });
 
         this._giftOutsideHandler = (event) => {
             const picker = document.getElementById('gift-picker');
@@ -16534,19 +16710,26 @@ class DominoGame {
         const mode = this.giftPickerMode || 'inventory';
         const inventory = Array.isArray(this.giftInventory) ? this.giftInventory.filter(item => Number(item?.quantity || 0) > 0) : [];
         debugLog('[Chat Debug] renderGiftPicker: rendering in mode:', mode, 'inventory count:', inventory.length);
+        const previous = giftPicker.contains(document.activeElement) ? document.activeElement : null;
+        const priorReceipt = giftPicker.querySelector('.gift-picker-receipt');
+        const receiptIsCurrent = priorReceipt?.dataset.receiptId === String(this.giftPickerReceipt?.id || '');
+        const focusKey = previous?.dataset?.giftKey;
+        const focusRecipient = previous?.dataset?.recipient;
+        const focusId = previous?.id;
+        const scrollTop = giftPicker.scrollTop;
         giftPicker.innerHTML = '';
         const header = document.createElement('div');
         header.className = 'gift-picker-header';
         const title = document.createElement('div');
         title.className = 'gift-picker-title';
+        title.id = 'gift-picker-title';
+        title.textContent = this.t('gift-picker-title');
         const context = this.getGiftPickerContext();
-        if (context.source === 'room') title.textContent = this.t('gift-picker-room-title');
-        else if (context.source === 'chat') title.textContent = this.t('gift-picker-chat-title');
-        else title.textContent = this.t('gift-picker-social-title');
         const titleRow = document.createElement('div');
         titleRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
         const close = document.createElement('button');
         close.type = 'button';
+        close.id = 'gift-picker-close';
         close.className = 'btn btn-menu gift-picker-close';
         close.style.cssText = 'min-width:44px;min-height:44px';
         close.textContent = '×';
@@ -16554,11 +16737,25 @@ class DominoGame {
         close.addEventListener('click', () => this.closeGiftPicker());
         titleRow.append(title, close);
         header.appendChild(titleRow);
-        const status = document.createElement('p');
-        status.className = 'modal-desc gift-picker-status';
+        const scope = document.createElement('p');
+        scope.className = 'gift-picker-scope';
+        scope.textContent = this.t(context.source === 'room' ? 'gift-studio-room' : 'gift-studio-private');
+        header.appendChild(scope);
+        const status = receiptIsCurrent && priorReceipt ? priorReceipt : document.createElement('p');
+        if (!receiptIsCurrent) status.className = 'modal-desc gift-picker-status';
         status.setAttribute('role', 'status');
-        status.textContent = this.giftPickerStatus ? this.t(this.giftPickerStatus) : '';
+        if (!receiptIsCurrent) status.textContent = this.giftPickerStatus ? this.t(this.giftPickerStatus) : '';
         status.hidden = !status.textContent;
+        if (!receiptIsCurrent && this.giftPickerReceipt && this.giftPickerStatus === 'gift-sent') {
+            status.dataset.receiptId = String(this.giftPickerReceipt.id);
+            status.replaceChildren(
+                this.makeStudioGiftArt(this.giftPickerReceipt.gift, Boolean(this.giftPickerReceipt.animate)),
+                document.createTextNode(this.format('gift-studio-sent-to', {
+                    name: this.giftPickerReceipt.recipient
+                }))
+            );
+            status.classList.add('gift-picker-receipt');
+        }
         header.appendChild(status);
         const balance = this.cosmeticSpendableBalance(this.accountDetails?.wallet || this.coinShopStatus?.wallet || this.accountProfile?.wallet);
         const sending = Boolean(this.giftSendPending);
@@ -16605,6 +16802,7 @@ class DominoGame {
                 btn.addEventListener('click', (event) => {
                     event.stopPropagation();
                     this.selectedGiftRecipientId = recipient.id;
+                    this.clearGiftPickerReceipt();
                     this.renderGiftPicker();
                 });
                 recipientRow.appendChild(btn);
@@ -16628,6 +16826,8 @@ class DominoGame {
             buyBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.giftPickerMode = 'catalog';
+                this.selectedGiftKey = '';
+                this.clearGiftPickerReceipt();
                 this.renderGiftPicker();
             });
             menuBar.appendChild(buyBtn);
@@ -16641,6 +16841,8 @@ class DominoGame {
             vaultBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.giftPickerMode = 'inventory';
+                this.selectedGiftKey = '';
+                this.clearGiftPickerReceipt();
                 this.renderGiftPicker();
             });
             menuBar.appendChild(vaultBtn);
@@ -16669,6 +16871,8 @@ class DominoGame {
                 buyBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     this.giftPickerMode = 'catalog';
+                    this.selectedGiftKey = '';
+                    this.clearGiftPickerReceipt();
                     this.renderGiftPicker();
                 });
                 noGiftsContainer.appendChild(buyBtn);
@@ -16681,14 +16885,15 @@ class DominoGame {
                     card.type = 'button';
                     card.className = 'gift-choice';
                     card.dataset.giftKey = gift.key;
+                    card.setAttribute('aria-pressed', String(this.selectedGiftKey === gift.key));
                     
                     const visual = document.createElement('div');
                     visual.className = 'gift-choice-visual';
-                    visual.innerHTML = this.buildGiftMarkup(gift, 64, { animated: false });
+                    visual.appendChild(this.makeStudioGiftArt(gift));
                     
                     const name = document.createElement('div');
                     name.className = 'gift-choice-name';
-                    name.textContent = gift.name;
+                    name.textContent = this.studioGiftName(gift);
                     
                     const meta = document.createElement('div');
                     meta.className = 'gift-choice-meta';
@@ -16709,12 +16914,12 @@ class DominoGame {
                     card.appendChild(meta);
                     card.appendChild(count);
                     
-                    card.addEventListener('click', async (event) => {
+                    card.addEventListener('click', (event) => {
                         event.stopPropagation();
-                        await this.sendGift(gift.key, this.selectedGiftRecipientId || recipients[0]?.id || '', true, {
-                            ...context,
-                            launchRect: card.getBoundingClientRect()
-                        });
+                        this.selectedGiftKey = gift.key;
+                        this.clearGiftPickerReceipt();
+                        this.renderGiftPicker();
+                        document.getElementById('gift-confirm-send')?.focus();
                     });
                     grid.appendChild(card);
                 }
@@ -16734,14 +16939,15 @@ class DominoGame {
                     card.type = 'button';
                     card.className = 'gift-choice';
                     card.dataset.giftKey = gift.key;
+                    card.setAttribute('aria-pressed', String(this.selectedGiftKey === gift.key));
                     
                     const visual = document.createElement('div');
                     visual.className = 'gift-choice-visual';
-                    visual.innerHTML = this.buildGiftMarkup(gift, 64, { animated: false });
+                    visual.appendChild(this.makeStudioGiftArt(gift));
                     
                     const name = document.createElement('div');
                     name.className = 'gift-choice-name';
-                    name.textContent = gift.name;
+                    name.textContent = this.studioGiftName(gift);
                     
                     const meta = document.createElement('div');
                     meta.className = 'gift-choice-meta';
@@ -16764,24 +16970,68 @@ class DominoGame {
                     card.appendChild(meta);
                     card.appendChild(cost);
                     
-                    card.addEventListener('click', async (event) => {
+                    card.addEventListener('click', (event) => {
                         event.stopPropagation();
-                        await this.sendGift(gift.key, this.selectedGiftRecipientId || recipients[0]?.id || '', false, {
-                            ...context,
-                            launchRect: card.getBoundingClientRect()
-                        });
+                        this.selectedGiftKey = gift.key;
+                        this.clearGiftPickerReceipt();
+                        this.renderGiftPicker();
+                        document.getElementById('gift-confirm-send')?.focus();
                     });
                     grid.appendChild(card);
                 }
             }
         }
 
+        const step = (text) => {
+            const label = document.createElement('p');
+            label.className = 'gift-step';
+            label.textContent = text;
+            return label;
+        };
         giftPicker.appendChild(header);
+        giftPicker.appendChild(step(this.t('gift-studio-step-recipient')));
         giftPicker.appendChild(recipientRow);
+        giftPicker.appendChild(step(this.t('gift-studio-step-gift')));
         if (menuBar.childNodes.length > 0) {
             giftPicker.appendChild(menuBar);
         }
+        const selection = mode === 'inventory'
+            ? inventory.find((item) => item.catalog?.key === this.selectedGiftKey)?.catalog
+            : this.giftCatalog.find((item) => item.key === this.selectedGiftKey);
+        const recipient = recipients.find((entry) => entry.id === this.selectedGiftRecipientId);
+        if (selection && recipient) {
+            const confirm = document.createElement('div');
+            confirm.className = 'gift-confirm';
+            const copy = document.createElement('span');
+            copy.className = 'gift-confirm-copy';
+            const detail = document.createElement('strong');
+            detail.textContent = this.format('gift-studio-summary', {
+                gift: this.studioGiftName(selection), name: recipient.displayName
+            });
+            const price = document.createElement('small');
+            price.textContent = mode === 'inventory' ? this.t('gift-studio-from-inventory')
+                : selection.coinCost != null ? this.localizedCoinAmount(Number(selection.coinCost)) : this.t('cosmetic-unavailable');
+            copy.append(detail, price);
+            const send = document.createElement('button');
+            send.type = 'button';
+            send.id = 'gift-confirm-send';
+            send.className = 'btn btn-primary';
+            send.textContent = this.t(sending ? 'gift-sending' : 'gift-studio-confirm');
+            const tile = Array.from(grid.children).find((button) => button.dataset.giftKey === selection.key);
+            send.disabled = !tile || tile.disabled;
+            send.addEventListener('click', () => void this.sendGift(selection.key, recipient.id, mode === 'inventory', context));
+            confirm.append(copy, send);
+            giftPicker.appendChild(confirm);
+        }
         giftPicker.appendChild(grid);
+        if (giftPicker.classList.contains('open')) {
+            giftPicker.scrollTop = scrollTop;
+            let target = focusId ? document.getElementById(focusId) : null;
+            if (focusKey) target = Array.from(grid.children).find((button) => button.dataset.giftKey === focusKey);
+            if (focusRecipient) target = Array.from(recipientRow.children).find((button) => button.dataset.recipient === focusRecipient);
+            if (!target || target.disabled) target = previous ? close : null;
+            target?.focus({ preventScroll: true });
+        }
     }
     getGiftPickerContext(options = {}) {
         const nextOptions = options && typeof options === 'object' ? options : {};
@@ -16806,7 +17056,10 @@ class DominoGame {
             debugLog('[Chat Debug] toggleGiftPicker: giftPicker element not found.');
             return;
         }
-        const open = force === null ? !giftPicker.classList.contains('open') : !!force;
+        const wasOpen = giftPicker.classList.contains('open');
+        const open = force === null ? !wasOpen : !!force;
+        if (open && !wasOpen) this.giftPickerReturnFocus = document.activeElement;
+        const restoreFocus = !open && wasOpen && giftPicker.contains(document.activeElement);
         debugLog('[Chat Debug] toggleGiftPicker. force:', force, 'nextOpenState:', open);
         if (open) {
             this.toggleVoiceRoster(false);
@@ -16819,11 +17072,15 @@ class DominoGame {
         }
         if (open) {
             this.giftPickerContext = this.getGiftPickerContext(options);
-            this.giftPickerStatus = '';
+            this.clearGiftPickerReceipt();
+            this.selectedGiftKey = '';
             this.selectedGiftRecipientId = String(options?.activePlayerId || (this.giftPickerContext.source === 'chat' ? this.giftPickerContext.activePlayerId : '') || '');
             this.giftPickerMode = 'inventory'; // Reset mode to inventory on open
             this.renderGiftPicker();
+            if (!wasOpen) document.getElementById('gift-picker-close')?.focus({ preventScroll: true });
             void this.loadGiftHub();
+        } else if (restoreFocus && this.giftPickerReturnFocus?.isConnected) {
+            this.giftPickerReturnFocus.focus({ preventScroll: true });
         }
     }
     closeGiftPicker() {
@@ -16966,14 +17223,7 @@ class DominoGame {
             this.giftHistory = history || { sent: [], received: [], items: [] };
             this.renderGiftPicker();
             this.renderGiftInventory();
-            this.preloadGiftAnimations([
-                ...this.giftCatalog,
-                ...this.giftInventory.map((item) => item?.catalog).filter(Boolean)
-            ]);
-            this.preloadGiftPreviewPosters([
-                ...this.giftCatalog,
-                ...this.giftInventory.map((item) => item?.catalog).filter(Boolean)
-            ]);
+
         } catch (err) {
             this.giftHubError = true;
             debugLog("Gift hub load failed:", err);
@@ -17008,8 +17258,6 @@ class DominoGame {
             return;
         }
         panel.classList.remove('is-hidden');
-        this.preloadGiftAnimations(items.map((item) => item?.catalog).filter(Boolean));
-        this.preloadGiftPreviewPosters(items.map((item) => item?.catalog).filter(Boolean));
         for (const item of items) {
             const card = document.createElement('div');
             card.className = 'gift-inventory-card';
@@ -17017,12 +17265,12 @@ class DominoGame {
             top.className = 'gift-inventory-top';
             const thumb = document.createElement('div');
             thumb.className = 'gift-inventory-thumb';
-            thumb.innerHTML = this.buildGiftMarkup(item.catalog, 44, { animated: false });
+            thumb.appendChild(this.makeStudioGiftArt(item.catalog));
             const copy = document.createElement('div');
             copy.className = 'gift-inventory-copy';
             const name = document.createElement('div');
             name.className = 'gift-inventory-name';
-            name.textContent = item.catalog?.name || item.catalog?.key || this.t('gift-button');
+            name.textContent = this.studioGiftName(item.catalog);
             const meta = document.createElement('div');
             meta.className = 'gift-inventory-meta';
             meta.textContent = `${item.quantity || 0} pcs вЂў back ${item.catalog?.exchangeValue || 0}`;
@@ -17070,7 +17318,6 @@ class DominoGame {
         const recipientId = String(recipientPlayerId || '').trim();
         const key = String(giftKey || '').trim();
         const context = this.getGiftPickerContext(options);
-        const launchRect = options?.launchRect || null;
         const senderId = this.getCurrentAccountPlayerId();
         const recipient = this.getGiftRecipientsByContext(context).find((entry) => entry.id === recipientId);
         const contextType = context.source;
@@ -17113,6 +17360,10 @@ class DominoGame {
             }
             if (this.getCurrentAccountPlayerId() !== senderId || !this.hasAuthenticatedAccount()) return result;
             // Confirmation is from the API; refresh and optional animation cannot change its outcome.
+            this.giftPickerReceiptCount = (this.giftPickerReceiptCount || 0) + 1;
+            this.giftPickerReceipt = { id: this.giftPickerReceiptCount, gift, recipient: recipient.displayName,
+                animate: contextType !== 'room' };
+            this.selectedGiftKey = '';
             status('gift-sent');
             this.lastGiftSentAt = Date.now();
             this.lastGiftSentKey = key;
@@ -17127,7 +17378,7 @@ class DominoGame {
                 if (contextType === 'room' && this.network?.isMultiplayer && this.network.room === room) {
                     this.network.sendGift({ giftKey: gift.key, giftName: gift.name, assetKey: gift.assetKey, recipientPlayerId: recipientId,
                         recipientName: recipient.displayName, contextType, contextId });
-                    this.showGiftBurst(gift, this.accountProfile?.name || this.t('gift-button'), recipient.displayName, launchRect);
+                    this.showGiftBurst(gift, this.accountProfile?.name || this.t('gift-button'), recipient.displayName);
                 }
             } catch (err) {
                 debugLog('Room gift animation unavailable:', err);
@@ -17380,101 +17631,71 @@ class DominoGame {
     buildGiftButtonMarkup(size = 48) {
         return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" aria-hidden="true"><path d="M5 9.5h14v9.5H5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 8h16v3H4z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 8v11" stroke="currentColor" stroke-width="1.6"/><path d="M12 8c-1.3 0-3-1.1-3-2.6S10.3 3 12 5.1c1.7-2.1 3.9-2.7 4.7-1.2.8 1.5-.8 4.1-4.7 4.1Zm0 0c-1.4 0-3.1-1.2-4.3-2.4C6.6 4.3 6.2 2.9 7.2 2.3c1-.6 2.8.2 4.8 2.8Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     }
-    showGiftBurst(gift, senderName = '', recipientName = '', launchRect = null) {
-        if (!this.reactionStage) return;
+    studioGiftName(gift) {
+        return giftPresentation(gift, (key) => this.t(key)).title;
+    }
+    makeStudioGiftArt(gift, animated = false) {
+        const key = String(gift?.assetKey || gift?.key || '');
+        const still = /^gift_0(?:0[1-9]|1[0-2])$/.test(key) ? this.getGiftStillAssetPath({ assetKey: key }) : '';
+        return makeGiftArt(gift, (label) => this.t(label), still, { animated });
+    }
+    clearGiftPickerReceipt() {
+        this.giftPickerStatus = '';
+        this.giftPickerReceipt = null;
+    }
+    showGiftOpening(item) {
+        const payload = item?.payloadJson || {};
+        const gift = this.giftCatalog.find((entry) => entry.key === payload.giftKey) || {
+            key: payload.giftKey, assetKey: payload.assetKey, name: payload.giftName
+        };
+        let dialog = document.getElementById('gift-opening');
+        if (!dialog) {
+            dialog = document.createElement('dialog');
+            dialog.id = 'gift-opening';
+            dialog.setAttribute('aria-labelledby', 'gift-opening-title');
+            dialog.setAttribute('aria-describedby', 'gift-opening-copy');
+            document.body.appendChild(dialog);
+        }
+        const art = document.createElement('div');
+        art.id = 'gift-opening-art';
+        art.appendChild(this.makeStudioGiftArt(gift, true));
+        const title = document.createElement('h2');
+        title.id = 'gift-opening-title';
+        title.textContent = this.studioGiftName(gift);
+        const copy = document.createElement('p');
+        copy.id = 'gift-opening-copy';
+        copy.textContent = this.t('gift-studio-opened');
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.id = 'gift-opening-close';
+        close.className = 'btn btn-primary';
+        close.textContent = this.t('inbox-open-gifts');
+        close.autofocus = true;
+        close.addEventListener('click', () => dialog.close());
+        dialog.replaceChildren(art, title, copy, close);
+        dialog.onclose = () => {
+            const target = document.querySelector('#account-gifts-list button:not(:disabled), #account-modal-close');
+            target?.focus({ preventScroll: true });
+        };
+        if (!dialog.open) dialog.showModal();
+    }
+    showGiftBurst(gift, senderName = '', recipientName = '') {
+        this._activeGiftBurst?.remove();
         const burst = document.createElement('div');
-        burst.className = 'gift-burst';
-        const icon = document.createElement('div');
-        icon.className = 'gift-burst-icon';
-        const still = document.createElement('div');
-        still.className = 'gift-burst-icon-still';
-        still.innerHTML = this.buildGiftMarkup(gift, 220, {
-            animated: false
-        });
-        icon.appendChild(still);
-        const animatedPath = this.getGiftAnimatedAssetPath(gift);
-        if (animatedPath) {
-            const video = document.createElement('video');
-            video.className = 'gift-burst-video gift-media gift-media-video';
-            video.width = 220;
-            video.height = 220;
-            video.muted = true;
-            video.defaultMuted = true;
-            video.autoplay = true;
-            video.loop = true;
-            video.controls = false;
-            video.playsInline = true;
-            video.preload = 'auto';
-            video.poster = this.getGiftPreviewAssetPath(gift) || this.getGiftStillAssetPath(gift);
-            video.dataset.giftOriginalSrc = animatedPath;
-            video.dataset.giftFallbackSrc = this.getGiftStillAssetPath(gift);
-            video.dataset.giftFallbackLabel = String(gift?.name || gift?.key || 'Gift').trim() || 'Gift';
-            video.setAttribute('playsinline', '');
-            video.setAttribute('webkit-playsinline', '');
-            video.setAttribute('muted', '');
-            video.setAttribute('autoplay', '');
-            video.setAttribute('loop', '');
-            video.setAttribute('disablepictureinpicture', '');
-            video.setAttribute('disableremoteplayback', '');
-            video.setAttribute('aria-label', String(gift?.name || gift?.key || 'Gift').trim() || 'Gift');
-            video.setAttribute('aria-hidden', 'true');
-            icon.appendChild(video);
-            const startVideo = () => {
-                try {
-                    video.currentTime = 0;
-                    const playPromise = video.play?.();
-                    if (playPromise && typeof playPromise.catch === 'function') {
-                        playPromise.catch(() => {});
-                    }
-                } catch (_) {}
-            };
-            const revealVideo = () => burst.classList.add('is-video-ready');
-            video.addEventListener('loadeddata', revealVideo, { once: true });
-            video.addEventListener('canplay', revealVideo, { once: true });
-            video.addEventListener('playing', revealVideo, { once: true });
-            video.addEventListener('timeupdate', revealVideo, { once: true });
-            video.addEventListener('error', () => {
-                console.warn('[Gift Debug] gift burst video failed', {
-                    src: video.currentSrc || video.src,
-                    originalSrc: video.dataset.giftOriginalSrc || animatedPath,
-                    error: video.error?.code || null,
-                    giftKey: gift?.key,
-                    assetKey: gift?.assetKey
-                });
-            }, { once: true });
-            const kickOff = () => {
-                requestAnimationFrame(() => {
-                    requestAnimationFrame(() => {
-                        startVideo();
-                    });
-                });
-            };
-            this.getGiftAnimatedPlaybackSource(animatedPath).then((playbackSource) => {
-                if (!playbackSource || !video.isConnected) return;
-                video.src = playbackSource;
-                video.addEventListener('loadeddata', kickOff, { once: true });
-                try {
-                    video.load?.();
-                } catch (_) {}
-                kickOff();
-            });
-        }
-        burst.appendChild(icon);
-        const label = document.createElement('div');
-        label.className = 'gift-burst-label';
-        label.textContent = `${senderName || 'Player'} -> ${recipientName || 'Player'}`;
-        burst.appendChild(label);
-        if (gift?.name) {
-            const chip = document.createElement('div');
-            chip.className = 'gift-burst-chip';
-            chip.textContent = gift.name;
-            burst.appendChild(chip);
-        }
-        this.reactionStage.appendChild(burst);
-        this.activateGiftMedia(burst);
+        burst.className = 'gift-studio-burst';
+        burst.setAttribute('role', 'status');
+        burst.appendChild(this.makeStudioGiftArt(gift, true));
+        const title = document.createElement('strong');
+        title.textContent = this.studioGiftName(gift);
+        const label = document.createElement('span');
+        label.textContent = senderName && recipientName ? senderName + ' → ' + recipientName : recipientName || senderName;
+        burst.append(title, label);
+        document.body.appendChild(burst);
+        this._activeGiftBurst = burst;
         window.setTimeout(() => {
             burst.remove();
-        }, 3300);
+            if (this._activeGiftBurst === burst) this._activeGiftBurst = null;
+        }, 2600);
     }
     setupMenu() {
         document.getElementById('menu-btn')?.addEventListener('click', () => {
@@ -18190,6 +18411,7 @@ class DominoGame {
         const previousLang = this.currentLang;
         const nextLang = translations[lang] ? lang : (translations[this.currentLang] ? this.currentLang : 'az');
         this.currentLang = nextLang;
+        this.soundReactions?.refresh();
         const t = translations[nextLang] || translations.az;
         if (persist) {
             try {

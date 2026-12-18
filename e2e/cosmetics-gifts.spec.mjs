@@ -6,7 +6,7 @@ async function fixture(page, lang = 'ru') {
     const state = { balance: 360, spendable: 300, owned: false, equipped: null, empty: false, fail: false, mutations: [], gifts: [], roomEvents: [] };
     const wallet = () => ({ balance: state.balance, availableBalance: state.spendable, spendableBalance: state.spendable, reservedBalance: 60 });
     const gift = { key: 'gift_001', name: 'Test tea', assetKey: 'gift_001', isActive: true, coinCost: 35, exchangeValue: 20, rarity: 'common' };
-    const expensiveGift = { ...gift, key: 'gift_002', name: 'Test vase', coinCost: 900 };
+    const expensiveGift = { ...gift, key: 'gift_002', assetKey: 'gift_002', name: 'Test vase', coinCost: 900 };
     const skins = () => state.empty ? [] : [
         { key: 'table_skin_default', name: 'Classic', owned: true, equipped: state.equipped === null, price: 0, isActive: true },
         { key: 'table_skin_02', name: 'Blue felt', owned: state.owned, equipped: state.equipped === 'table_skin_02', price: 75, isActive: true },
@@ -45,7 +45,7 @@ async function fixture(page, lang = 'ru') {
         if (path.endsWith('/coin-shop/status')) return ok({ wallet: wallet(), coinShop: {} });
         if (path.endsWith('/gifts/catalog')) return ok({ items: [gift, expensiveGift] });
         if (path.endsWith('/gifts/inventory')) return ok({ items: state.received ? [{ catalog: gift, quantity: 1 }] : [] });
-        if (path.endsWith('/inbox') && state.received) return ok({ items: [{ id: 'inbox-gift', type: 'gift_received', status: 'unread', isClaimable: false, payloadJson: { giftName: gift.name }, body: 'You received Test tea' }], unreadCount: 1 });
+        if (path.endsWith('/inbox') && state.received) return ok({ items: [{ id: 'inbox-gift', type: 'gift_received', status: 'unread', isClaimable: false, payloadJson: { giftName: gift.name, giftKey: gift.key, assetKey: gift.assetKey }, body: 'You received Test tea' }], unreadCount: 1 });
         if (path.includes('/inbox/inbox-gift/')) { state.mutations.push(path.split('/').at(-1)); return ok({}); }
         if (path.endsWith('/gifts/history')) return ok({ sent: [], received: [] });
         if (path.endsWith('/gifts/send')) {
@@ -107,14 +107,15 @@ test('desktop cosmetics shows real empty and failure, not fallback purchases', a
     await page.waitForFunction(() => !window.game?.tableSkinLoading);
     state.empty = true;
     await page.locator('#start-cosmetics-shop-btn').click();
-    await expect(page.locator('#cosmetics-shop-status')).toContainText('Hazırda masa görünüşü yoxdur');
-    await expect(page.locator('#cosmetics-shop-table-skins-grid button')).toHaveCount(0);
+    await expect(page.locator('#cosmetics-shop-status')).toContainText('Hazırda seçim yoxdur');
+    await expect(page.locator('#cosmetics-shop-table-skins-grid [data-skin-key="table_skin_default"] button')).toBeDisabled();
+    await expect(page.locator('#cosmetics-shop-table-skins-grid button:enabled')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('cosmetics-desktop-empty.png') });
     await page.locator('#cosmetics-shop-modal-close').click();
     state.fail = true;
     await page.locator('#start-cosmetics-shop-btn').click();
-    await expect(page.locator('#cosmetics-shop-status')).toContainText('Masa görünüşlərini yükləyə bilmədik');
-    await expect(page.locator('#cosmetics-shop-table-skins-grid button')).toHaveCount(0);
+    await expect(page.locator('#cosmetics-shop-status')).toContainText('Görünüş siyahısı yüklənmədi');
+    await expect(page.locator('#cosmetics-shop-table-skins-grid button:enabled')).toHaveCount(0);
     expect(state.mutations).toEqual([]);
 });
 
@@ -135,14 +136,25 @@ test('gift sends once to selected social recipient, keeps error local, no match 
     await expect(tea).toBeEnabled();
     await expect(page.locator('[data-gift-key="gift_002"]')).toBeDisabled();
     await page.screenshot({ path: info.outputPath('gift-catalog-mobile.png') });
-    await tea.evaluate((button) => { button.click(); button.click(); });
-    await expect(page.locator('.gift-picker-status')).toHaveText('Hədiyyə göndərildi');
+    await tea.click();
+    const confirm = page.locator('#gift-confirm-send');
+    await expect(confirm).toBeFocused();
+    await expect(page.locator('.gift-confirm-copy')).toContainText('Test Friend');
+    await expect(page.locator('.gift-confirm-copy')).toContainText('35');
+    await expect(tea).toHaveAttribute('aria-pressed', 'true');
+    expect(state.gifts).toHaveLength(0);
+    await page.screenshot({ path: info.outputPath('gift-confirm-mobile.png') });
+    await confirm.evaluate((button) => { button.click(); button.click(); });
+    await expect(page.locator('.gift-picker-status')).toContainText('Hədiyyə göndərildi');
+    await expect(page.locator('.gift-picker-receipt [data-motif="steam"]')).toHaveCount(1);
+    await expect(page.locator('.gift-studio-burst')).toHaveCount(0);
     await expect(tea).toBeEnabled();
     expect(state.gifts).toHaveLength(1);
     expect(state.gifts[0]).toMatchObject({ recipientPlayerId: friend.id, giftKey: 'gift_001', contextType: 'social', contextId: '', fromInventory: false });
     expect(await page.evaluate(() => window.testGiftRoomEvents || [])).toEqual([]);
     state.failGift = true;
     await tea.click();
+    await confirm.click();
     await expect(page.locator('.gift-picker-status')).toHaveText('Coin çatmır');
     expect(state.gifts).toHaveLength(2);
 });
@@ -154,8 +166,39 @@ test('received gift opens inventory and is marked read without minting it again'
     await page.evaluate(async () => window.game.openSocialCenterModal('inbox'));
     const notification = page.locator('#social-inbox-list .inbox-card').filter({ hasText: 'Получен подарок: Test tea' });
     await expect(notification).toBeVisible();
-    await notification.getByRole('button', { name: 'Мои подарки' }).click();
+    await notification.getByRole('button', { name: 'Открыть подарок' }).click();
+    const opening = page.getByRole('dialog', { name: 'Test tea' });
+    await expect(opening).toBeVisible();
+    await expect(opening.locator('.gift-art-object')).toHaveJSProperty('complete', true);
+    await expect(opening.locator('.gift-art-object')).toHaveJSProperty('naturalWidth', 500);
+    await page.screenshot({ path: info.outputPath('gift-opening-desktop.png') });
+    await opening.getByRole('button', { name: 'Мои подарки' }).click();
+    await expect(opening).not.toBeVisible();
     await expect(page.locator('#account-gifts-list .gift-inventory-name')).toHaveText('Test tea');
     expect(state.mutations).toEqual(['read']);
     await page.screenshot({ path: info.outputPath('gift-received-desktop.png') });
+});
+
+test('room gift broadcasts only after API confirmation; reduced motion stays still', async ({ page }, info) => {
+    const { state, friend } = await fixture(page, 'en');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate((recipient) => {
+        const game = window.game;
+        game.currentRoomState = { roomId: 'room-fixture', players: [{ playerId: recipient.id, name: recipient.displayName }] };
+        game.network.isMultiplayer = true;
+        game.network.room = { id: 'room-fixture', sessionId: 'me' };
+        game.network.sendGift = (data) => { (window.testGiftRoomEvents ||= []).push(data); };
+        game.toggleGiftPicker(true, { source: 'room', roomId: 'room-fixture' });
+    }, friend);
+    await page.getByRole('button', { name: 'Browse gifts' }).click();
+    await page.locator('#gift-picker [data-gift-key="gift_001"]').click();
+    expect(await page.evaluate(() => window.testGiftRoomEvents ?? [])).toEqual([]);
+    await page.locator('#gift-confirm-send').press('Enter');
+    await expect(page.locator('.gift-studio-burst')).toBeVisible();
+    await expect(page.locator('.gift-studio-burst .gift-art-object')).toHaveCSS('animation-name', 'none');
+    await expect(page.locator('.gift-studio-burst video')).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('gift-room-reduced.png') });
+    expect(state.gifts).toHaveLength(1);
+    expect(await page.evaluate(() => window.testGiftRoomEvents)).toHaveLength(1);
+    expect(state.gifts[0]).toMatchObject({ giftKey: 'gift_001', contextType: 'room', contextId: 'room-fixture' });
 });

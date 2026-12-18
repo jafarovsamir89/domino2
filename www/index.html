@@ -7,7 +7,10 @@
     <link rel="stylesheet" href="css/studio-font.css?v=1">
     <link rel="stylesheet" href="css/style.css?v=round-stage-68-gift-center-fix">
     <link rel="stylesheet" href="css/baku.css?v=4">
-    <link rel="stylesheet" href="css/practice-guide.css?v=2">
+    <link rel="stylesheet" href="css/sound-reactions.css">
+    <link rel="stylesheet" href="css/practice-guide.css?v=3">
+    <link rel="stylesheet" href="css/tile-skins.css">
+    <link rel="stylesheet" href="css/gift-studio.css?v=1">
     <link rel="icon" href="assets/icon.png">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f1923">
@@ -217,6 +220,10 @@
                         <span data-i18n="audio-effects-volume">Oyun səslərinin səviyyəsi</span>
                         <input type="range" min="0" max="100" step="5" value="55" data-audio-pref="effectsVolume">
                         <output aria-hidden="true">55%</output>
+                    </label>
+                    <label class="audio-setting-toggle">
+                        <input type="checkbox" id="start-sound-reaction-enabled" data-sound-reaction-enabled checked>
+                        <span data-sound-reaction-enabled-label>Rəqiblərin səsli reaksiyaları</span>
                     </label>
                     <label class="audio-setting-toggle">
                         <input type="checkbox" data-audio-pref="music">
@@ -569,9 +576,12 @@
                 </div>
 
                 <section class="coin-shop-panel cosmetics-shop-panel">
-                    <div class="section-kicker" data-i18n="cosmetics-shop-skins-title">Table skins</div>
+                    <div id="cosmetics-shop-categories" class="shop-category-switch" role="group" aria-label="Cosmetic category">
+                        <button type="button" class="btn btn-menu" data-cosmetic-category="table" data-i18n="cosmetic-category-tables" aria-pressed="true">Tables</button>
+                        <button type="button" class="btn btn-menu" data-cosmetic-category="tile" data-i18n="cosmetic-category-tiles" aria-pressed="false">Tile sets</button>
+                    </div>
                     <div class="coin-shop-section-copy">
-                        <p class="modal-desc" data-i18n="cosmetics-shop-skins-desc">Choose a table look and equip it from your profile.</p>
+                        <p id="cosmetics-shop-category-description" class="modal-desc"></p>
                     </div>
                     <div id="cosmetics-shop-table-skins-grid" class="table-skin-grid"></div>
                 </section>
@@ -716,10 +726,18 @@
                   <button class="reaction-fab" id="reaction-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Reactions"></button>
                   <div class="reaction-picker" id="reaction-picker" aria-hidden="true"></div>
               </div>
+              <div id="sound-reaction-slot" hidden>
+                  <button class="reaction-fab" id="sound-reaction-btn" type="button" aria-label="Sound reactions" aria-expanded="false" aria-controls="sound-reaction-picker">🔊</button>
+                  <div id="sound-reaction-picker" role="group" hidden>
+                      <button class="btn btn-action" type="button" data-sound-reaction="wow">😮 Wow!</button>
+                      <button class="btn btn-action" type="button" data-sound-reaction="laugh">😄 Ha-ha!</button>
+                  </div>
+              </div>
               <div class="reaction-slot gift-slot">
                   <button class="reaction-fab gift-fab" id="gift-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Gifts"></button>
               </div>
           </div>
+        <div id="sound-reaction-status" role="status" aria-live="polite" aria-atomic="true"></div>
         <div id="debug-log" style="display:none;position:absolute;bottom:0;left:0;right:0;font-size:0.65rem;color:#9badbf;opacity:0.6;padding:2px 6px;max-height:60px;overflow:hidden;pointer-events:none;z-index:90;"></div>
     </div>
 
@@ -743,6 +761,10 @@
                         <span data-i18n="audio-effects-volume">Oyun səslərinin səviyyəsi</span>
                         <input type="range" min="0" max="100" step="5" value="55" data-audio-pref="effectsVolume">
                         <output aria-hidden="true">55%</output>
+                    </label>
+                    <label class="audio-setting-toggle">
+                        <input type="checkbox" id="sound-reaction-enabled" data-sound-reaction-enabled checked>
+                        <span data-sound-reaction-enabled-label>Rəqiblərin səsli reaksiyaları</span>
                     </label>
                     <label class="audio-setting-toggle">
                         <input type="checkbox" data-audio-pref="music">
@@ -793,11 +815,11 @@
     <script src="shared/domino-model-core.cjs" defer></script>
     <script src="shared/domino-board-core.cjs" defer></script>
     <script src="shared/domino-rulesets.cjs" defer></script>
-    <script src="js/network.js?v=round-stage-68-gift-center-fix" defer></script>
-    <script type="module" src="js/app.js?v=baku-5" defer></script>
+    <script src="js/network.js?v=baku-reactions-1" defer></script>
+    <script type="module" src="js/app.js?v=baku-6" defer></script>
     <script>
         (() => {
-            const SW_VERSION = 'browser-baku-offline-v5';
+            const SW_VERSION = 'browser-baku-offline-v6';
             const SW_RELOAD_FLAG = 'dominoSwReloadedForVersion';
             let pendingSwReload = false;
 
@@ -865,7 +887,7 @@
             }
         })();
     </script>
-    <div class="gift-picker" id="gift-picker" aria-hidden="true"></div>
+    <div class="gift-picker" id="gift-picker" role="dialog" aria-labelledby="gift-picker-title" aria-hidden="true" inert></div>
 </body>
 </html>
 

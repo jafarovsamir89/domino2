@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v5';
-const SW_VERSION = 'sw-baku-offline-v5';
+const CACHE_NAME = 'domino-baku-v6';
+const SW_VERSION = 'sw-baku-offline-v6';
 const ASSETS = [
     '/',
     '/index.html',
@@ -10,19 +10,24 @@ const ASSETS = [
     '/css/style.css',
     '/css/style.css?v=round-stage-68-gift-center-fix',
     '/css/baku.css?v=4',
-    '/css/practice-guide.css?v=2',
+    '/css/practice-guide.css?v=3',
+    '/css/tile-skins.css',
+    '/css/gift-studio.css?v=1',
+    '/css/sound-reactions.css',
     '/js/splash.js?v=baku-1',
-    '/js/app.js?v=baku-5',
+    '/js/app.js?v=baku-6',
     '/js/practice-guide.js',
+    '/js/sound-reactions.js',
+    '/js/gift-studio.js',
     '/js/endpoints.js',
-    '/js/network.js?v=round-stage-68-gift-center-fix',
+    '/js/network.js?v=baku-reactions-1',
     '/js/account.js',
     '/js/model.js',
     '/js/board.js',
     '/js/ai.js',
-    '/js/renderer.js?v=baku-online-1',
-    '/js/konvaBoardRenderer.js?v=baku-toss-1',
-    '/js/sounds.js?v=baku-audio-1',
+    '/js/renderer.js?v=baku-cosmetics-1',
+    '/js/konvaBoardRenderer.js?v=baku-toss-2',
+    '/js/sounds.js?v=baku-audio-2',
     '/js/translations.js',
     '/js/voice.js',
     '/js/vendor/colyseus.js',
@@ -34,6 +39,10 @@ const ASSETS = [
     '/shared/domino-board-core.cjs',
     '/shared/domino-rulesets.cjs',
     '/assets/cosmetics/table/table_skin_01.webp',
+    '/assets/cosmetics/table/table_skin_03.webp',
+    '/assets/cosmetics/table/table_skin_05.webp',
+    '/assets/sounds/reactions/wow.mp3',
+    '/assets/sounds/reactions/laugh.mp3',
     '/manifest.json',
     '/assets/icon.png',
     '/assets/reactions/1F923.svg',
@@ -65,9 +74,13 @@ function shouldNetworkFirst(requestUrl) {
     return NETWORK_FIRST_PATHS.some((pattern) => pattern.test(requestUrl.pathname));
 }
 
+function isSoundReactionAsset(pathname) {
+    return /^\/assets\/sounds\/reactions\/(wow|laugh)\.mp3$/.test(pathname);
+}
+
 function shouldCacheFallback(requestUrl) {
     return (
-        requestUrl.pathname.startsWith('/assets/') && !requestUrl.pathname.startsWith('/assets/sounds/')
+        requestUrl.pathname.startsWith('/assets/') && (!requestUrl.pathname.startsWith('/assets/sounds/') || isSoundReactionAsset(requestUrl.pathname))
     ) || requestUrl.pathname.startsWith('/shared/');
 }
 
@@ -84,7 +97,7 @@ function shouldBypassServiceWorker(requestUrl) {
         pathname.startsWith('/colyseus') ||
         pathname.startsWith('/ws') ||
         pathname.startsWith('/admin/api') ||
-        pathname.startsWith('/assets/sounds/')
+        (pathname.startsWith('/assets/sounds/') && !isSoundReactionAsset(pathname))
     );
 }
 

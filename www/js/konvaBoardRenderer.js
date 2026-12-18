@@ -29,12 +29,13 @@ function readBoardMetrics() {
         tileW: Number.parseFloat(read('--tile-w', String(TILE_W))) || TILE_W,
         tileH: Number.parseFloat(read('--tile-h', String(TILE_H))) || TILE_H,
         pipSize: Number.parseFloat(read('--pip-size', '6')) || 6,
-        tileFill: read('--tile-bg', FALLBACK_TILE_FILL),
-        tileStroke: read('--tile-border', FALLBACK_TILE_STROKE),
-        tileShadow: read('--tile-shadow', FALLBACK_TILE_SHADOW),
-        tileDivider: read('--tile-border', FALLBACK_TILE_DIVIDER),
-        pipFill: read('--pip', FALLBACK_PIP_FILL),
-        pipShadow: read('--tile-shadow', FALLBACK_PIP_SHADOW)
+        tileFill: read('--domino-set-fill', read('--tile-bg', FALLBACK_TILE_FILL)),
+        tileHighlight: read('--domino-set-highlight', ''),
+        tileStroke: read('--domino-set-edge', read('--tile-border', FALLBACK_TILE_STROKE)),
+        tileShadow: read('--domino-set-shadow', read('--tile-shadow', FALLBACK_TILE_SHADOW)),
+        tileDivider: read('--domino-set-divider', read('--tile-border', FALLBACK_TILE_DIVIDER)),
+        pipFill: read('--domino-set-pip', read('--pip', FALLBACK_PIP_FILL)),
+        pipShadow: read('--domino-set-shadow', read('--tile-shadow', FALLBACK_PIP_SHADOW))
     };
 }
 
@@ -689,6 +690,12 @@ export class KonvaBoardRenderer {
                     height,
                     cornerRadius: 4,
                     fill: this.metrics.tileFill,
+                    fillPriority: this.metrics.tileHighlight ? 'linear-gradient' : 'color',
+                    fillLinearGradientStartPoint: { x: -width / 2, y: -height / 2 },
+                    fillLinearGradientEndPoint: { x: width / 2, y: height / 2 },
+                    fillLinearGradientColorStops: this.metrics.tileHighlight
+                        ? [0, this.metrics.tileHighlight, 0.78, this.metrics.tileFill]
+                        : [],
                     stroke: isEstablishedCross ? '#f0c040' : this.metrics.tileStroke,
                     strokeWidth: isEstablishedCross ? 1.7 : 1.5,
                     shadowColor: this.metrics.tileShadow,
