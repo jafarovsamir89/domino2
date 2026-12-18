@@ -41,15 +41,15 @@ test("telefon scoreDuringPlay keeps the board score on 5-multiples and telephone
     assert.equal(telefonRuleset.scoreDuringPlay(boardB) % 5, 0);
 
     const boardC = new Board();
-    boardC.placeFirst(new Tile(5, 5));
-    const hand = [new Tile(5, 5), new Tile(5, 5), new Tile(2, 2)];
+    boardC.placeFirst(new Tile(2, 3));
+    const hand = [new Tile(2, 2), new Tile(3, 3), new Tile(4, 6)];
     const combo = boardC.getGoshaCombo(hand);
     assert.ok(combo);
     for (const move of combo.matches) {
         const idx = boardC.findOpenEndIndex(move.nodeId, move.side);
         boardC.placeTile(hand[move.tileIndex], idx);
     }
-    assert.equal(telefonRuleset.scoreDuringPlay(boardC), 20);
+    assert.equal(telefonRuleset.scoreDuringPlay(boardC), 10);
     assert.equal(telefonRuleset.scoreDuringPlay(boardC) % 5, 0);
 });
 

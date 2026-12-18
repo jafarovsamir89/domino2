@@ -167,7 +167,7 @@ export class SocialSendGiftDto {
 export class SocialSendMessageDto {
   @IsOptional()
   @IsString()
-  @MaxLength(500)
+  @MaxLength(1000000)
   text?: string;
 
   @IsOptional()

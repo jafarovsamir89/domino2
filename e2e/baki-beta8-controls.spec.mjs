@@ -144,7 +144,12 @@ for (const viewport of widths) {
         await click(page, "#online-create-choice-btn");
         await expect(page.locator("#host-game-btn")).toHaveAttribute("aria-disabled", "true");
         await click(page, '#online-player-count-group [data-value="4"]');
-        await expect(page.locator('#online-player-count-group [data-value="4"]')).toHaveClass(/active/);
+        await expect(page.locator('#online-player-count-group [data-value="4"]')).toHaveAttribute("aria-pressed", "true");
+        await expect(page.locator('#online-player-count-group [data-value="2"]')).toHaveAttribute("aria-pressed", "false");
+        await expect(page.locator('#online-player-summary')).toContainText("Людей: 4 · ботов: 0 · всего: 4");
+        const title = page.locator("#online-modal .account-modal-title-wrap h2");
+        await expect(title).toContainText("Создать закрытую комнату");
+        await expect.poll(() => title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         await shot(page, info, "07-room-create");
         await click(page, "#online-modal-close");
         await click(page, "#online-connect-choice-btn");
@@ -259,9 +264,11 @@ for (const viewport of widths) {
         await expect(shop).toBeVisible();
         await shot(page, info, "13-gift-catalog");
         await shop.locator('.gift-choice[data-gift-key="gift_003"]').click();
-        await click(page, "#gift-preview-animation");
+        await click(page, "#gift-preview-still");
         await expect(page.locator("#gift-opening")).toBeVisible();
-        await shot(page, info, "14-gift-demo-animation");
+        await expect(page.locator("#gift-opening .gift-art-object")).toHaveCSS("animation-name", "none");
+        await expect(page.locator("#gift-opening video")).toHaveCount(0);
+        await shot(page, info, "14-gift-preview-still");
         await click(page, "#gift-opening-close");
         await expect(shop).toBeVisible();
         expect(remote).toEqual([]);

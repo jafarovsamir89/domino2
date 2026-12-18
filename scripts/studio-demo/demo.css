@@ -34,7 +34,7 @@
     background: #25332c;
     color: #f2ead8;
 }
-#studio-reset-dialog::backdrop { background: #061019c9; }
+#studio-reset-dialog::backdrop { background: var(--club-scrim); }
 #studio-reset-dialog > h2 { font-size: 1.2rem; margin: 0 0 10px; }
 .studio-demo-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 #studio-reset-data, .studio-demo-actions button { min-height: 44px; }

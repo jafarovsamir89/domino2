@@ -390,10 +390,6 @@ test("Konva query flag 1 forces Konva board and stores true", async ({ page }) =
         try { entry.group.destroy(); } catch {}
       });
       window.game.renderer._konvaBoardRenderer.tileGroupsById.clear();
-      window.game.renderer._konvaBoardRenderer.openEndGroupsByKey.forEach((entry) => {
-        try { entry.group.destroy(); } catch {}
-      });
-      window.game.renderer._konvaBoardRenderer.openEndGroupsByKey.clear();
       window.game.renderer._konvaBoardRenderer.lastSignature = "";
     }
     window.game.renderer.renderBoard(board);
@@ -998,7 +994,7 @@ test("Konva open-end highlights stay clear of tile bodies on stretched boards", 
   expect(consoleErrors).toEqual([]);
 });
 
-test("Konva top open-end highlight stays centered without stage clamping", async ({ page }) => {
+test("Konva top end marker centers on its tile without stage clamping", async ({ page }) => {
   const pageErrors = [];
   const consoleErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -1075,8 +1071,8 @@ test("Konva top open-end highlight stays centered without stage clamping", async
   expect(result.rawX).toBeCloseTo(result.centerX, 1);
   expect(result.rawY).toBeLessThan(result.centerY);
   expect(result.adjustedX).toBeCloseTo(result.rawX, 1);
-  expect(result.buttonCenterX).toBeCloseTo(result.anchorCenterX, 1);
-  expect(result.buttonCenterY).toBeCloseTo(result.anchorCenterY, 1);
+  expect(result.buttonCenterX).toBeCloseTo(result.rawX, 1);
+  expect(result.buttonCenterY).toBeCloseTo(result.rawY, 1);
   expect(result.btnRect).not.toBeNull();
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
@@ -1284,7 +1280,7 @@ test("Konva arrow axes stay locked and emergency fallback only shifts when norma
   expect(consoleErrors).toEqual([]);
 });
 
-test("Konva open-end hints sit lower and arrow buttons match the CSS size", async ({ page }) => {
+test("Konva shows no detached hints and end markers have full-size touch targets", async ({ page }) => {
   const pageErrors = [];
   const consoleErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -1322,28 +1318,19 @@ test("Konva open-end hints sit lower and arrow buttons match the CSS size", asyn
     window.__konvaAxisBoard = soloBoard;
     const konva = renderer._konvaBoardRenderer;
     const openEnds = soloBoard.openEnds.slice();
-    const entries = Array.from(konva?.openEndGroupsByKey?.values?.() || []);
-    const firstEntry = entries[0] || null;
-    const stageWidth = Number(konva?.lastLayout?.stageWidth || 0);
-    const stageHeight = Number(konva?.lastLayout?.stageHeight || 0);
-    const avgX = entries.length ? entries.reduce((sum, entry) => sum + Number(entry?.group?.x?.() || 0), 0) / entries.length : 0;
-    const minY = entries.length ? Math.min(...entries.map((entry) => Number(entry?.group?.y?.() || 0))) : 0;
     return {
-      stageWidth,
-      stageHeight,
-      avgX,
-      minY,
-      textY: Number(firstEntry?.text?.y?.() || 0),
-      textHeight: Number(firstEntry?.text?.height?.() || 0),
-      openEnds: openEnds.map((oe) => ({ ...oe }))
+      openEnds: openEnds.map((oe) => ({ ...oe })),
+      markerCount: document.querySelectorAll(".board-end-marker").length,
+      railCount: document.querySelectorAll(".board-open-ends-info").length,
+      paintedOverlayChildren: konva?.overlayGroup?.getChildren()?.length
     };
   });
 
-  expect(firstShot.minY).toBeGreaterThan(firstShot.stageHeight * 0.84);
-  expect(Math.abs(firstShot.avgX - firstShot.stageWidth / 2)).toBeLessThan(firstShot.stageWidth * 0.08);
-  expect(firstShot.textY).toBeCloseTo(-9, 1);
-  expect(firstShot.textHeight).toBe(18);
-  await page.screenshot({ path: test.info().outputPath("open-end-hints-centered-text.png") });
+  expect(firstShot.openEnds.length).toBeGreaterThan(0);
+  expect(firstShot.markerCount).toBe(0);
+  expect(firstShot.railCount).toBe(0);
+  expect(firstShot.paintedOverlayChildren).toBe(1); // only the empty-board label
+  await page.screenshot({ path: test.info().outputPath("no-detached-open-end-rail.png") });
 
   const arrowSize = await page.evaluate(() => {
     const game = window.game;
@@ -1370,11 +1357,11 @@ test("Konva open-end hints sit lower and arrow buttons match the CSS size", asyn
     };
   });
   expect(arrowSize.styleWidth).toBeCloseTo(arrowSize.buttonSize, 1);
-  expect(arrowSize.styleHeight).toBeCloseTo(arrowSize.buttonSize / 2, 1);
+  expect(arrowSize.styleHeight).toBeCloseTo(arrowSize.buttonSize, 1);
   expect(arrowSize.clientWidth).toBeGreaterThan(arrowSize.buttonSize - 2);
   expect(arrowSize.clientWidth).toBeLessThan(arrowSize.buttonSize + 2);
-  expect(arrowSize.clientHeight).toBeGreaterThan(arrowSize.buttonSize / 2 - 2);
-  expect(arrowSize.clientHeight).toBeLessThan(arrowSize.buttonSize / 2 + 2);
+  expect(arrowSize.clientHeight).toBeGreaterThan(arrowSize.buttonSize - 2);
+  expect(arrowSize.clientHeight).toBeLessThan(arrowSize.buttonSize + 2);
   await page.screenshot({ path: test.info().outputPath("arrow-top-perfect-center.png") });
 
   await page.evaluate(() => {
@@ -1619,25 +1606,7 @@ test("Konva board parity keeps DOM palette, geometry, and overlays aligned", asy
   expect(firstState.anchorRect).not.toBeNull();
   expect(firstState.nodeRect).not.toBeNull();
 
-  const hintRail = await page.evaluate(() => {
-    const konva = window.game?.renderer?._konvaBoardRenderer;
-    const entries = Array.from(konva?.openEndGroupsByKey?.values?.() || []);
-    if (!konva || !entries.length) return null;
-    const stageWidth = Number(konva.lastLayout?.stageWidth || 0);
-    const stageHeight = Number(konva.lastLayout?.stageHeight || 0);
-    const xs = entries.map((entry) => Number(entry?.group?.x?.() || 0));
-    const ys = entries.map((entry) => Number(entry?.group?.y?.() || 0));
-    return {
-      stageWidth,
-      stageHeight,
-      avgX: xs.reduce((sum, value) => sum + value, 0) / xs.length,
-      minY: Math.min(...ys),
-      maxY: Math.max(...ys)
-    };
-  });
-  expect(hintRail).not.toBeNull();
-  expect(hintRail.minY).toBeGreaterThan(hintRail.stageHeight * 0.84);
-  expect(Math.abs(hintRail.avgX - hintRail.stageWidth / 2)).toBeLessThan(hintRail.stageWidth * 0.08);
+  await expect(page.locator(".board-end-marker, .board-open-ends-info")).toHaveCount(0);
 
   const anchorDistance = await page.evaluate(() => {
     const game = window.game;

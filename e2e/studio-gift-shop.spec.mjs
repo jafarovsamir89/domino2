@@ -12,11 +12,13 @@ for (const [width, reducedMotion] of [[390, 'no-preference'], [320, 'reduce']]) 
         }
         const leaks = [];
         const realtimeViolations = [];
+        const giftMovies = [];
         page.on('console', msg => {
             if (msg.type() === 'error' && /social\/sse|socket\.io/.test(msg.text())) realtimeViolations.push(msg.text());
         });
         await page.route('**/*', (route) => {
             const target = new URL(route.request().url());
+            if (target.pathname.startsWith('/assets/gift/') && /\.(?:webm|mp4|gif)$/i.test(target.pathname)) giftMovies.push(target.pathname);
             if (target.origin === origin.origin && !target.pathname.startsWith('/__studio/api')) return route.continue();
             leaks.push(route.request().url()); return route.abort('blockedbyclient');
         });
@@ -43,7 +45,7 @@ for (const [width, reducedMotion] of [[390, 'no-preference'], [320, 'reduce']]) 
         const startBalance = await balance();
 
         await gift.click();
-        const previewButton = gallery.locator('#gift-preview-animation');
+        const previewButton = gallery.locator('#gift-preview-still');
         await expect(previewButton).toBeFocused();
         await previewButton.click();
         const preview = page.locator('#gift-opening');
@@ -51,8 +53,11 @@ for (const [width, reducedMotion] of [[390, 'no-preference'], [320, 'reduce']]) 
         await expect(preview).toBeVisible();
         await expect(preview.locator('h2')).toHaveText('Золотая корона');
         await expect.poll(() => picture.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-        await expect(picture).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : 'gift-studio-unveil');
-        await screenshot('animation');
+        await expect(picture).toHaveCSS('animation-name', 'none');
+        await expect(picture).toHaveCSS('transform', 'none');
+        await expect(gallery.locator('#gift-picker')).toHaveCSS('transition-duration', '0s');
+        await expect(preview.locator('video')).toHaveCount(0);
+        await screenshot('still-preview');
         expect(await balance()).toBe(startBalance);
         await page.keyboard.press('Escape');
         await expect(preview).toBeHidden();
@@ -61,6 +66,7 @@ for (const [width, reducedMotion] of [[390, 'no-preference'], [320, 'reduce']]) 
         await confirm.click();
         await expect(gallery.locator('.gift-picker-receipt')).toContainText('Leyla Demo');
         await expect.poll(balance).toBe(startBalance - 2800);
+        await expect(gallery.locator('.gift-picker-receipt .gift-art-object')).toHaveCSS('animation-name', 'none');
         await screenshot('receipt');
         await page.keyboard.press('Escape');
         await expect(gallery).toBeHidden();
@@ -75,6 +81,8 @@ for (const [width, reducedMotion] of [[390, 'no-preference'], [320, 'reduce']]) 
         await unread.getByRole('button', { name: 'Открыть подарок' }).click();
         await expect(preview).toBeVisible();
         await expect(preview.locator('#gift-opening-copy')).toContainText('Leyla Demo');
+        await expect(picture).toHaveCSS('animation-name', 'none');
+        await expect(preview.locator('video')).toHaveCount(0);
         await screenshot('incoming-gift');
         await preview.locator('#gift-opening-close').click();
         await expect(page.locator('#account-gifts-panel')).toBeVisible();
@@ -90,6 +98,7 @@ for (const [width, reducedMotion] of [[390, 'no-preference'], [320, 'reduce']]) 
         await gallery.locator('#gift-shop-inbox').click();
         await expect(page.locator('#social-inbox-list .inbox-card')).toContainText('Золотая корона');
         await expect(unread).toHaveCount(0);
+        expect(giftMovies).toEqual([]);
         expect(leaks).toEqual([]);
         expect(realtimeViolations).toEqual([]);
     });

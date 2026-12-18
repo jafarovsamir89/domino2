@@ -141,23 +141,59 @@ test("board flags disable Telefon scoring and cross logic in classic101", () => 
     assert.equal(reconstructed.scoringEnabled, false);
 });
 
-test("getGoshaCombo keeps the full score for a double gosha sequence", () => {
+test("Qoşa: two real doubles score 10 together, though neither would score alone", () => {
     const board = new Board();
-    board.placeFirst(new Tile(5, 5));
-
-    const hand = [new Tile(5, 5), new Tile(5, 5), new Tile(2, 2)];
+    board.placeFirst(new Tile(2, 3));
+    const hand = [new Tile(2, 2), new Tile(3, 3), new Tile(4, 6)];
+    assert.equal(cloneBoard(board).placeTile(hand[0], 0), 0); // 4 + 3 = 7
+    assert.equal(cloneBoard(board).placeTile(hand[1], 1), 0); // 2 + 6 = 8
+    const before = board.toJSON();
     const combo = board.getGoshaCombo(hand);
-
-    assert.ok(combo);
     assert.equal(combo.matches.length, 2);
-    assert.equal(combo.score, 20);
+    assert.equal(combo.score, 10); // 4 + 6
+    const move = board.stageGosha(hand, combo.matches);
+    assert.equal(move.board.nodes.length, 3);
+    assert.equal(move.board.calculateScore(), 10);
+    assert.deepEqual(move.hand.map(tile => tile.id), ["4-6"]);
+    assert.equal(hand.length, 3);
+    assert.deepEqual(board.toJSON(), before);
+});
 
-    for (const move of combo.matches) {
-        const idx = board.findOpenEndIndex(move.nodeId, move.side);
-        board.placeTile(hand[move.tileIndex], idx);
+test("Qoşa: three or four distinct open ends; other ends may remain open", () => {
+    const board = new Board();
+    board.placeFirst(new Tile(1, 1));
+    for (const [side, pip] of [["left", 5], ["right", 4], ["top", 6], ["bottom", 0]]) {
+        board.placeTile(new Tile(1, pip), board.findOpenEndIndex(0, side));
     }
+    const hand = [5, 4, 6, 0].map(pip => new Tile(pip, pip));
+    for (const n of [3, 4]) {
+        const combo = board.getGoshaCombo(hand.slice(0, n));
+        assert.equal(combo.matches.length, n);
+        assert.equal(combo.score, 30); // 10 + 8 + 12 + 0
+        assert.equal(board.stageGosha(hand, combo.matches).board.nodes.length, 5 + n);
+    }
+});
 
-    assert.equal(board.calculateScore(), 20);
+test("Qoşa: non-scoring, ordinary tiles, duplicate tiles and stale ends cannot partially apply", () => {
+    const board = new Board();
+    board.placeFirst(new Tile(2, 4));
+    const hand = [new Tile(2, 2), new Tile(4, 4), new Tile(4, 6)];
+    const before = board.toJSON();
+    const pair = board.openEnds.map(({ nodeId, side }, tileIndex) => ({ nodeId, side, tileIndex }));
+    assert.equal(board.getGoshaCombo(hand), null); // 4 + 8 = 12
+    assert.equal(board.stageGosha(hand, pair), null);
+    assert.equal(board.stageGosha(hand, [pair[0], { ...pair[1], tileIndex: 2 }]), null);
+    assert.equal(board.stageGosha(hand, [pair[0], { ...pair[1], nodeId: 999 }]), null);
+    assert.equal(board.stageGosha(hand, [pair[0], { ...pair[1], side: pair[0].side }]), null);
+    assert.equal(board.stageGosha(hand, [pair[0], { ...pair[1], tileIndex: 0 }]), null);
+    assert.deepEqual(board.toJSON(), before);
+    assert.equal(hand.length, 3);
+
+    const duplicate = new Board();
+    duplicate.placeFirst(new Tile(5, 5));
+    assert.equal(duplicate.getGoshaCombo([new Tile(5, 5), new Tile(5, 5)]), null);
+    duplicate.scoringEnabled = false;
+    assert.equal(duplicate.getGoshaCombo(hand), null);
 });
 
 test("opening [5|5] stops giving 10 points after 300 score", () => {

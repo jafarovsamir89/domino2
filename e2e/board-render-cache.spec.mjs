@@ -43,7 +43,7 @@ test("settled Konva tiles keep their appearance until pips, cross, or theme chan
   expect(result).toEqual({
     writesWhenNewTileLands: 0,
     dotCount: 8,
-    unlockedCrossStroke: "#f0c040",
+    unlockedCrossStroke: "#ad8956",
     newTileFill: "#FFEEDD",
   });
 });

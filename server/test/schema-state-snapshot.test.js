@@ -381,3 +381,20 @@ test("buildRestoredSchemaStateData applies current fallbacks and does not mutate
     assert.deepEqual(snapshot, snapshotClone);
     assert.deepEqual(currentState, currentStateClone);
 });
+
+test("normal final result marker survives snapshot restore; active and legacy rooms stay active", () => {
+    const snapshot = {
+        gameActive: false,
+        completedWinnerIndex: 0,
+        playerOrder: ["a", "b"],
+        players: [{ sessionId: "a", score: 370 }, { sessionId: "b", score: 330 }]
+    };
+    const restore = data => buildRestoredSchemaStateData({ snapshot: data, totalPlayers: 2, sanitizeName: str => str });
+    const restored = restore(snapshot);
+    assert.equal(restored.gameActive, false);
+    assert.equal(restored.completedWinnerIndex, 0);
+    assert.deepEqual(restored.players.map(row => row.score), [370, 330]);
+    assert.equal(restore({ ...snapshot, gameActive: true }).completedWinnerIndex, -1);
+    assert.equal(restore({ ...snapshot, completedWinnerIndex: undefined }).completedWinnerIndex, -1);
+    assert.equal(restore({ ...snapshot, completedWinnerIndex: 9 }).completedWinnerIndex, -1);
+});

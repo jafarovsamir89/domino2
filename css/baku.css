@@ -1,16 +1,14 @@
 /* Bakı table theme. Keep layout/board geometry owned by the existing renderer. */
 #start-screen {
-    --baku-ink: #FFF1D7;
-    --baku-muted: #B4C7D5;
-    --baku-line: #506E82;
-    --baku-panel: #192936;
-    --baku-felt: #20374C;
-    --baku-action: #80E0C3;
-    --mode-accent: #FFC57A;
-    --mode-accent2: #80E0C3;
-    --mode-hero-bg: linear-gradient(142deg, #2C4760, #152638 65%);
-    --mode-title-gradient: linear-gradient(180deg, #fff8e2, #FFC57A);
-    background: radial-gradient(ellipse at 50% 0%, #29475F, #101A26 65%);
+    --baku-ink: var(--club-ink);
+    --baku-muted: var(--club-muted);
+    --baku-line: var(--club-line);
+    --baku-panel: var(--club-panel);
+    --baku-action: var(--club-paper);
+    --mode-accent: var(--club-brass);
+    --mode-accent2: var(--club-paper);
+    --mode-hero-bg: var(--club-surface);
+    background: var(--club-bg);
     color: var(--baku-ink);
     flex-direction: column;
     align-items: center;
@@ -30,22 +28,8 @@
     border-radius: 24px;
     padding: clamp(16px, 4.5vw, 32px) clamp(12px, 4vw, 30px);
     min-height: clamp(114px, 23vh, 178px);
-    background: linear-gradient(145deg, #365571, #192936 72%);
-    box-shadow: 0 14px 32px #05141566, inset 0 0 0 5px #3F61826e;
-}
-#start-screen .start-hero::before {
-    position: absolute;
-    inset: 8px;
-    z-index: -1;
-    border-radius: 16px;
-    border: 1px solid #ddc7974a;
-    background:
-      linear-gradient(45deg, transparent 48%, #c7aa6e55 49% 51%, transparent 52%) top left / 20px 20px no-repeat,
-      linear-gradient(-45deg, transparent 48%, #c7aa6e55 49% 51%, transparent 52%) top right / 20px 20px no-repeat,
-      linear-gradient(-45deg, transparent 48%, #c7aa6e55 49% 51%, transparent 52%) bottom left / 20px 20px no-repeat,
-      linear-gradient(45deg, transparent 48%, #c7aa6e55 49% 51%, transparent 52%) bottom right / 20px 20px no-repeat;
-    content: "";
-    pointer-events: none;
+    background: var(--club-surface);
+    box-shadow: none;
 }
 #start-screen .start-hero-stage { box-shadow: none; }
 #start-screen .game-title {
@@ -68,7 +52,7 @@
 }
 #start-screen .mode-switcher {
     min-width: min(100%, 208px);
-    background: #142536;
+    background: var(--club-panel);
     border: 1px solid var(--baku-line);
     box-shadow: none;
 }
@@ -77,7 +61,7 @@
     color: var(--baku-muted);
 }
 #start-screen .mode-switcher-segment[aria-pressed="true"] {
-    background: #305772;
+    background: var(--club-selected);
     color: var(--baku-ink);
 }
 #start-screen.auth-required #start-mode-hero,
@@ -103,19 +87,19 @@
     width: 100%;
     min-height: 57px;
     padding: 8px 15px;
-    border: 1px solid #CDF5E9;
+    border: 1px solid var(--club-paper);
     border-radius: 16px;
     background: var(--baku-action);
-    color: #18232E;
-    box-shadow: 0 4px 0 #346358, 0 10px 24px #061b1dbb;
+    color: var(--club-on-paper);
+    box-shadow: none;
     font-size: clamp(1rem, 4.2vw, 1.15rem);
     font-weight: 800;
     line-height: 1.2;
 }
-#start-screen .baku-practice-btn:hover:not(:disabled) { background: #A7EED8; }
+#start-screen .baku-practice-btn:hover:not(:disabled) { background: #f6edd7; }
 #start-screen .baku-practice-btn:active:not(:disabled) {
     transform: translateY(2px);
-    box-shadow: 0 2px 0 #346358;
+    box-shadow: none;
 }
 .baku-play-icon, .baku-play-arrow { font-size: 1.1em; }
 .baku-quick-play p {
@@ -146,7 +130,7 @@
     color: var(--baku-muted);
 }
 #start-screen .start-actions .btn:hover:not(:disabled),
-#start-screen .start-top-shop-btn:hover:not(:disabled) { background: #2C4760; }
+#start-screen .start-top-shop-btn:hover:not(:disabled) { background: var(--club-selected); }
 #start-screen .auth-landing-card { padding: clamp(12px, 4vw, 20px); }
 #start-screen .start-screen-copyright {
     position: static;
@@ -162,26 +146,26 @@
     background-image: var(--table-skin-overlay), var(--table-skin-image), linear-gradient(#2a3d35, #16241f);
 }
 #game-screen .game-header {
-    background: #142536e8;
+    background: var(--club-panel);
     backdrop-filter: none;
-    color: #FFF1D7;
+    color: var(--club-ink);
 }
 #game-screen .score-name,
-#game-screen .score-name-button { color: #D6E3EC; }
+#game-screen .score-name-button { color: var(--club-muted); }
 #game-screen .score-value {
-    color: #FFC57A;
+    color: var(--club-brass);
     font-variant-numeric: tabular-nums;
     font-weight: 800;
 }
 #game-screen .score-item.current-player {
-    background: #305772;
-    box-shadow: inset 0 -2px #80E0C3;
+    background: var(--club-selected);
+    box-shadow: none;
 }
-#game-screen .score-item.current-player .score-name { color: #FFF1D7; }
+#game-screen .score-item.current-player .score-name { color: var(--club-ink); }
 #game-screen .hand-container.active-turn {
     animation: none;
-    box-shadow: inset 0 2px #80E0C3;
-    background: #20374Ccf;
+    box-shadow: none;
+    background: var(--club-surface);
 }
 #game-screen #menu-btn,
 #game-screen .action-bar > .btn { min-height: 48px; }
@@ -212,9 +196,7 @@
 #start-screen .start-hero {
     min-height: clamp(110px, 17vh, 152px);
     padding-block: 18px;
-    background:
-        radial-gradient(ellipse at 12% 52%, #57738d70, transparent 55%),
-        linear-gradient(145deg, #29465e, #172a3b 72%);
+    background: var(--club-surface);
 }
 #start-screen .brand-lockup {
     display: grid;
@@ -236,13 +218,13 @@
 }
 #start-screen .start-hero-subtitle {
     margin: 0;
-    color: #c9dae5;
+    color: var(--club-muted);
     font-size: clamp(.75rem, 3vw, .9rem);
     font-weight: 650;
     line-height: 1.3;
 }
 #start-screen .domino-logo .tile {
-    box-shadow: 0 3px #b8a677, 0 7px 14px #080f16b0;
+    box-shadow: 0 3px #b8a677, 0 7px 14px #0005;
     transform: rotate(-8deg);
 }
 #start-screen .baku-play-icon {
@@ -256,11 +238,11 @@
 }
 #start-screen .baku-quick-play #quick-practice-note { font-weight: 550; }
 #start-screen .auth-landing-card {
-    border-color: #426071;
+    border-color: var(--club-line);
     opacity: 1;
 }
 #start-screen .auth-landing-card .auth-landing-head h2 {
-    color: #e4eef2;
+    color: var(--club-ink);
     font-size: clamp(1.13rem, 5vw, 1.35rem);
 }
 #start-screen .auth-landing-card .modal-desc { line-height: 1.4; }
@@ -268,16 +250,16 @@
 
 :is(#menu-screen, #round-end-screen, #game-over-screen) {
     --studio-ink: #fff1d7;
-    --studio-body: #d6e3ec;
-    --studio-edge: #536e82;
-    --studio-panel: #182b3d;
-    --studio-surface: #223b50;
-    --studio-action: #80e0c3;
-    --studio-action-ink: #132927;
+    --studio-body: var(--club-muted);
+    --studio-edge: var(--club-line);
+    --studio-panel: var(--club-panel);
+    --studio-surface: var(--club-surface);
+    --studio-action: var(--club-paper);
+    --studio-action-ink: var(--club-on-paper);
 }
 #menu-screen.screen.overlay {
     padding: clamp(10px, 4vw, 22px);
-    background: #0b141dd9;
+    background: var(--club-scrim);
     backdrop-filter: none;
 }
 #menu-screen .menu-panel {
@@ -325,14 +307,14 @@
 #menu-screen .menu-panel #menu-resume,
 #round-end-screen .overlay-content #next-round-btn,
 #game-over-screen .overlay-content #new-game-btn {
-    border-color: #c4f1e3;
+    border-color: var(--club-paper);
     background: var(--studio-action);
     color: var(--studio-action-ink);
     font-weight: 800;
 }
 #menu-screen .menu-panel #menu-resume:active,
 #round-end-screen .overlay-content #next-round-btn:active,
-#game-over-screen .overlay-content #new-game-btn:active { background: #acf1dc; }
+#game-over-screen .overlay-content #new-game-btn:active { background: var(--club-paper); }
 :is(#menu-screen, #round-end-screen, #game-over-screen) button:focus-visible,
 :is(#solo-modal, #online-modal) :is(button, input):focus-visible {
     outline: 2px solid #fff0c6;
@@ -342,31 +324,19 @@
     position: static;
     margin: 3px 0 0;
     padding-top: 0;
-    color: #b4c7d5;
+    color: var(--club-muted);
     text-align: center;
-}
-:is(#solo-modal, #online-modal) .modal-card {
-    border-color: #536e82;
-    background: #182b3d;
-    box-shadow: 0 14px 36px #0006;
 }
 :is(#solo-modal, #online-modal) :is(.btn-option, .modal-close-btn, .modal-footer .btn, input[type="text"]) {
     min-height: 48px;
 }
-:is(#solo-modal, #online-modal) .btn-option.active {
-    border-color: #80e0c3;
-    background: #2c554e;
-    color: #e3fff6;
-    box-shadow: inset 0 -2px #80e0c3;
-}
-:is(#solo-modal, #online-modal) .settings-group label { color: #d6e3ec; }
 :is(#round-end-screen, #game-over-screen).result-overlay-test .overlay-content {
     max-height: calc(100dvh - 36px);
     padding: clamp(15px, 4.5vw, 21px);
     overflow-y: auto;
     overscroll-behavior: contain;
     border-color: var(--studio-edge);
-    background: #182b3df5 !important;
+    background: var(--club-panel)f5 !important;
     box-shadow: 0 14px 36px #0006;
 }
 :is(#round-end-screen, #game-over-screen).result-overlay-test .overlay-content :is(h2, h3, p, div) {
@@ -395,21 +365,21 @@
 #solo-modal #dloss-setting {
     min-width: 56px;
     padding-inline: 10px;
-    border: 1px solid #536e82;
+    border: 1px solid var(--club-line);
     border-radius: 12px;
-    background: #223b50;
+    background: var(--club-surface);
     color: #fff1d7;
     font-variant-numeric: tabular-nums;
 }
 #solo-modal .toggle-card {
     min-height: 48px;
-    color: #d6e3ec;
+    color: var(--club-muted);
 }
-#solo-modal #instant-win-setting { accent-color: #80e0c3; }
+#solo-modal #instant-win-setting { accent-color: var(--club-brass); }
 #solo-modal #start-game-btn {
-    border-color: #c4f1e3;
-    background: #80e0c3;
-    color: #132927;
+    border-color: var(--club-paper);
+    background: var(--club-paper);
+    color: var(--club-on-paper);
     box-shadow: none;
 }
 #game-over-screen .game-over-actions .btn { text-align: center; }
@@ -424,9 +394,9 @@
 /* Native settings controls, shared by the landing page and the pause menu. */
 .audio-settings {
     width: 100%;
-    color: #f2f6fa;
-    border: 1px solid rgba(128, 224, 195, .26);
-    background: #192936;
+    color: var(--club-ink);
+    border: 1px solid var(--club-line);
+    background: var(--club-panel);
     border-radius: 14px;
     padding: 0 12px;
     text-align: start;
@@ -445,13 +415,13 @@
 .audio-setting-volume span { grid-column: 1 / -1; font-size: .86rem; }
 .audio-setting-volume input { min-width: 0; width: 100%; }
 .audio-setting-volume output { min-width: 3rem; text-align: end; }
-.audio-settings input { accent-color: #80e0c3; }
+.audio-settings input { accent-color: var(--club-paper); }
 .audio-setting-toggle input { width: 20px; height: 20px; flex-shrink: 0; }
 .audio-settings summary:focus-visible, .audio-settings input:focus-visible {
     outline: 2px solid #ffc57a;
     outline-offset: 3px;
 }
-.audio-settings-note { color: #c6d6e2; font-size: .78rem; margin: 2px 0; }
+.audio-settings-note { color: var(--club-muted); font-size: .78rem; margin: 2px 0; }
 #menu-screen .menu-panel { max-height: min(88dvh, 48rem); overflow: auto; }
 
 
@@ -460,3 +430,90 @@
     width: max-content;
     min-width: 100%;
 }
+
+/* Setup panels and reference pages use the same quiet furniture as the home page. */
+:is(#solo-modal, #online-modal) .modal-card {
+    border-color: var(--club-line);
+    background: var(--club-panel);
+    border-radius: 15px;
+    padding: clamp(12px, 4.4vw, 24px);
+}
+:is(#solo-modal, #online-modal) .account-modal-title-wrap h2 {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: clamp(1.15rem, 4.8vw, 1.52rem);
+    line-height: 1.13;
+}
+:is(#solo-modal, #online-modal) .settings-group label { color: var(--club-muted); }
+:is(#solo-modal, #online-modal) :is(input, select, .btn-action, .btn-option, .multi-panel, .modal-close-btn) {
+    background: var(--club-surface);
+    border: 1px solid var(--club-line);
+    color: var(--club-ink);
+    border-radius: 9px;
+    box-shadow: none;
+}
+:is(#solo-modal, #online-modal) .btn-option.active {
+    background: var(--club-selected);
+    border-color: var(--club-brass);
+    color: var(--club-ink);
+    box-shadow: inset 0 0 0 1px var(--club-brass);
+}
+:is(#solo-modal, #online-modal) .btn-option:not(.active):hover { border-color: var(--club-edge); }
+:is(#solo-modal, #online-modal) .btn-option { transform: none; transition: none; }
+:is(#solo-modal, #online-modal) .btn-strong,
+#solo-modal #start-game-btn {
+    background: var(--club-paper);
+    color: var(--club-on-paper);
+    border-color: var(--club-paper);
+}
+#solo-modal #dloss-setting { background: var(--club-surface); border-color: var(--club-line); }
+
+
+
+#leaderboard-modal .leaderboard-modal { width: min(100%, 620px); }
+#leaderboard-modal .leaderboard-mode-row { justify-content: start; margin-block: 4px 8px; }
+#leaderboard-modal .leaderboard-mode-switcher {
+    width: min(100%, 360px);
+    background: var(--club-panel);
+    border: 1px solid var(--club-line);
+    border-radius: 9px;
+    box-shadow: none;
+    padding: 3px;
+}
+#leaderboard-modal .mode-switcher-segment { min-height: 44px; border-radius: 6px; }
+#leaderboard-modal .mode-switcher-segment[aria-pressed="true"] {
+    background: var(--club-selected);
+    color: var(--club-ink);
+    box-shadow: none;
+}
+#leaderboard-modal .leaderboard-tab {
+    min-height: 44px;
+    padding: 4px 5px;
+    border-radius: 8px;
+    border-color: var(--club-line);
+    background: var(--club-panel);
+}
+#leaderboard-modal .leaderboard-tab.is-active { background: var(--club-paper); border-color: var(--club-paper); color: var(--club-on-paper); }
+#leaderboard-modal .leaderboard-card { background: var(--club-panel); border-color: var(--club-line); border-radius: 9px; box-shadow: none; }
+#leaderboard-modal .leaderboard-card.is-self { border-color: var(--club-brass); }
+#leaderboard-modal .leaderboard-rank { border: 0; border-radius: 6px; background: var(--club-surface); font-variant-numeric: tabular-nums; }
+#leaderboard-modal .leaderboard-card-meta { gap: 2px 8px; line-height: 1.35; }
+#open-rooms-modal :is(.open-room-card, .open-rooms-filter-panel, .room-badge) {
+    background: var(--club-panel);
+    border-color: var(--club-line);
+    border-radius: 9px;
+    box-shadow: none;
+}
+:is(#leaderboard-modal, #open-rooms-modal, #coin-shop-modal) button:focus-visible {
+    outline: 2px solid var(--club-paper);
+    outline-offset: 2px;
+}
+#coin-shop-modal :is(.coin-shop-hero, .coin-shop-panel, .coin-pack-card) {
+    background: var(--club-panel);
+    border-color: var(--club-line);
+    border-radius: 10px;
+    box-shadow: none;
+}
+#coin-shop-modal .coin-shop-wallet-icon { background: var(--club-surface); border-color: var(--club-line); border-radius: 8px; }
+#coin-shop-modal .coin-shop-hero { padding-block: 10px; }
+#coin-shop-modal :is(.coin-shop-video-icon, .coin-pack-icon) { background: var(--club-surface); border-color: var(--club-line); }

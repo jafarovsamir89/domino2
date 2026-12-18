@@ -1,11 +1,17 @@
-import { KonvaBoardRenderer } from './konvaBoardRenderer.js?v=baku-toss-2';
+import { KonvaBoardRenderer, getBoardFrameInsets } from './konvaBoardRenderer.js?v=club-board-9';
 
 import { isEquippableTileSkin } from './cosmetics-catalog.js';
 
 const gsap = window.gsap;
-const ARROW_BUTTON_SIZE = 38;
-const ARROW_BUTTON_SIZE_SMALL = 36;
-const ARROW_BUTTON_GAP = 10;
+const END_TARGET_SIZE = 44;
+const END_TARGET_GAP = 4;
+
+function boardDisplayName(app, value, fallback) {
+    const label = String(value || fallback).trim();
+    // The local bot labels are seat names, not human first and last names.
+    if (/^(?:bot|бот) [1-4]$/iu.test(label)) return label;
+    return app?.getFirstNameDisplayName?.(label, fallback) || label;
+}
 
 function isKonvaBoardEnabled() {
     try {
@@ -45,6 +51,7 @@ export class Renderer {
         this.stakeInfoEl = document.getElementById('stake-info');
         this.boneyardInfoEl = document.getElementById('boneyard-info');
         this.boneyardVisual = document.getElementById('boneyard-visual');
+        if (this.boneyardVisual) this.boardContainerEl?.append(this.boneyardVisual);
         this.roundStageBannerEl = document.getElementById('round-stage-banner');
         this.drawBtn = document.getElementById('draw-btn');
         this.passBtn = document.getElementById('pass-btn');
@@ -130,11 +137,7 @@ export class Renderer {
         const skinValue = assetUrl ? `url("${assetUrl}")` : 'none';
         const target = document.getElementById('game-screen') || document.documentElement;
         target.style.setProperty('--table-skin-image', skinValue);
-        if (assetUrl) {
-            target.style.setProperty('--table-skin-overlay', 'radial-gradient(circle, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.65) 100%)');
-        } else {
-            target.style.setProperty('--table-skin-overlay', 'linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))');
-        }
+        target.classList.toggle('is-classic-felt', !assetUrl || assetUrl.endsWith('/club-olive.svg'));
         if (window.DOMINO_DEBUG_RENDERER === true) {
             console.debug('[Renderer] setTableSkin', {
                 assetUrl,
@@ -205,6 +208,8 @@ export class Renderer {
     }
 
     renderOpponentHands(hands, hi, playersOrNames, cur = -1) {
+        const gs = document.getElementById('game-screen');
+        if (gs) gs.dataset.boardSeats = String(hands.length);
         document.getElementById('opp-top').innerHTML = '';
         document.getElementById('opp-left').innerHTML = '';
         document.getElementById('opp-right').innerHTML = '';
@@ -219,9 +224,7 @@ export class Renderer {
             const rawLabelText = typeof playerRef === 'string'
                 ? playerRef
                 : (playerRef?.name || playerRef?.displayName || fallbackName);
-            const labelText = this.app?.getFirstNameDisplayName
-                ? this.app.getFirstNameDisplayName(rawLabelText, fallbackName)
-                : rawLabelText;
+            const labelText = boardDisplayName(this.app, rawLabelText, fallbackName);
             const playerId = typeof playerRef === 'object'
                 ? String(playerRef?.playerId || playerRef?.userId || playerRef?.id || '')
                 : '';
@@ -292,8 +295,8 @@ export class Renderer {
                 || this._konvaBoardRenderer?.getOpenEndAnchorRect?.(openEnd)
                 || null;
         }
-        const wrapper = this.boardEl.querySelector(`.board-layout [data-node-id="${openEnd.nodeId}"]`);
-        const rect = wrapper?.getBoundingClientRect?.() || null;
+        const tileEl = this.boardEl.querySelector(`.board-layout [data-node-id="${openEnd.nodeId}"] > .board-tile`);
+        const rect = tileEl?.getBoundingClientRect?.() || null;
         if (!rect) return null;
         const side = String(openEnd.side || '').trim();
         const offset = Math.max(12, Math.min(26, Math.max(rect.width, rect.height) * 0.38));
@@ -324,7 +327,7 @@ export class Renderer {
     }
 
     getArrowButtonSize() {
-        return window.matchMedia?.('(max-width: 390px)')?.matches ? ARROW_BUTTON_SIZE_SMALL : ARROW_BUTTON_SIZE;
+        return END_TARGET_SIZE;
     }
 
     getBoardOpenEndChoicePoint(openEnd, options = {}) {
@@ -332,11 +335,11 @@ export class Renderer {
         if (this.shouldUseKonvaBoard()) {
             return this._konvaBoardRenderer?.getOpenEndChoicePoint?.(openEnd, options) || null;
         }
-        const rect = this.getBoardOpenEndChoiceRect(openEnd);
+        const rect = this.boardEl.querySelector(`.board-layout [data-node-id="${openEnd.nodeId}"] > .board-tile`)?.getBoundingClientRect();
         if (!rect) return null;
         const buttonSize = Math.max(32, Number(options.buttonSize || this.getArrowButtonSize()));
         const radius = buttonSize / 2;
-        const gap = Math.max(6, Number(options.gap || ARROW_BUTTON_GAP));
+        const gap = Math.max(3, Number(options.gap || END_TARGET_GAP));
         const side = String(openEnd.side || '').trim();
         let x = rect.left + rect.width / 2;
         let y = rect.top + rect.height / 2;
@@ -407,7 +410,7 @@ export class Renderer {
 
     getArrowViewportBounds(buttonSize) {
         const radius = buttonSize / 2;
-        const gameRect = document.getElementById('game-screen')?.getBoundingClientRect?.() || null;
+        const gameRect = this.boardContainerEl?.getBoundingClientRect?.() || null;
         const minX = gameRect ? gameRect.left + radius + 8 : radius + 8;
         const maxX = gameRect ? gameRect.right - radius - 8 : window.innerWidth - radius - 8;
         const minY = gameRect ? gameRect.top + radius + 8 : radius + 8;
@@ -466,7 +469,7 @@ export class Renderer {
         const verticalSide = side === 'top' || side === 'bottom';
         const normalSign = side === 'left' || side === 'top' ? -1 : 1;
         const normalSteps = [0, 8, 16, 24, 32, 40, 52];
-        const emergencySteps = [-10, 10, -20, 20];
+        const emergencySteps = [-10, 10, -20, 20, -32, 32, -46, 46, -62, 62];
         const rawClamped = this.clampArrowPointToBounds(rawPoint, bounds);
         const rawCollisions = this.countArrowCollisions(rawClamped, buttonSize, relevantTileRects);
         if (rawCollisions === 0 && rawClamped.x === rawPoint.x && rawClamped.y === rawPoint.y) {
@@ -539,7 +542,7 @@ export class Renderer {
                     ? { x: rawPoint.x + perpendicularStep, y: rawPoint.y + (normalStep * normalSign) }
                     : { x: rawPoint.x + (normalStep * normalSign), y: rawPoint.y + perpendicularStep };
                 const scored = this.scoreArrowCandidate(candidate, rawPoint, buttonSize, relevantTileRects, side, bounds);
-                if (!best || scored.score < best.score) {
+                if (!best || scored.collisions < best.collisions || (scored.collisions === best.collisions && scored.score < best.score)) {
                     best = scored;
                 }
             }
@@ -692,14 +695,13 @@ export class Renderer {
             mxY = Math.max(mxY, n.y + hh);
         }
 
-        const pad = 20;
+        const { side, vertical, pad, maxScale } = getBoardFrameInsets(bc, board);
         const lw = (mxX - mnX) + pad * 2;
         const lh = (mxY - mnY) + pad * 2;
         const bcRect = bc.getBoundingClientRect();
-        const sideReserve = 50;
-        const vw = Math.max(bcRect.width - (board.nodes.length > 5 ? sideReserve * 2 : 0), 100);
-        const vh = Math.max(bcRect.height - 20, 100);
-        const scale = Math.min(vw / lw, vh / lh, 1.1);
+        const vw = Math.max(bcRect.width - side * 2, 1);
+        const vh = Math.max(bcRect.height - vertical * 2, 1);
+        const scale = Math.min(vw / lw, vh / lh, maxScale);
 
         this._lastScale = scale;
         container.style.cssText = `position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(${scale});transform-origin:center center;`;
@@ -771,25 +773,6 @@ export class Renderer {
             }
         }
 
-        let info = this.boardEl.querySelector('.board-open-ends-info');
-        if (board.openEnds.length) {
-            if (!info) {
-                info = document.createElement('div');
-                info.className = 'board-open-ends-info';
-                info.style.cssText = 'position:absolute;bottom:4px;left:50%;transform:translateX(-50%);display:flex;gap:5px;font-size:0.68rem;color:var(--text-dim);z-index:5;';
-                this.boardEl.style.position = 'relative';
-                this.boardEl.appendChild(info);
-            }
-            info.innerHTML = '';
-            for (const oe of board.openEnds) {
-                const c = document.createElement('span');
-                c.style.cssText = 'background:rgba(240,192,64,0.15);border:1px solid rgba(240,192,64,0.3);border-radius:8px;padding:1px 6px;';
-                c.textContent = oe.value;
-                info.appendChild(c);
-            }
-        } else if (info) {
-            info.remove();
-        }
     }
 
     animateBoardTileEntry(wrapper) {
@@ -961,114 +944,162 @@ export class Renderer {
 
     showArrowChoices(board, matchingEnds, onChoose, onCancel) {
         this.removeArrows();
-        if (this.shouldUseKonvaBoard()) {
-            const validIndexes = Array.isArray(matchingEnds) ? matchingEnds.map((value) => Number(value)).filter(Number.isFinite) : [];
-            if (!validIndexes.length) {
-                onCancel?.();
-                return;
-            }
-            this._konvaBoardRenderer?.syncPlayableOpenEndHighlights?.(
-                board?.openEnds || [],
-                validIndexes,
-                null,
-                (openEndIndex) => onChoose?.(openEndIndex),
-                () => onCancel?.()
-            );
+        const host = this.boardContainerEl;
+        const indexes = [...new Set(Array.isArray(matchingEnds) ? matchingEnds.map(Number) : [])]
+            .filter((index) => Number.isInteger(index) && board?.openEnds?.[index]);
+        if (!host || !indexes.length) {
+            onCancel?.();
             return;
         }
-        const gs = document.getElementById('game-screen');
-        const arrowSymbols = { left: '\u2190', right: '\u2192', top: '\u2191', bottom: '\u2193' };
-        const tapEvent = window.PointerEvent ? 'pointerup' : 'click';
-        const buttonSize = this.getArrowButtonSize();
-        const tileRects = this.collectBoardTileRects();
+
+        const trigger = this.handEl.querySelector('.tile.selected');
+        const returnFocus = () => {
+            const id = trigger?.dataset.tileId;
+            if (id) [...this.handEl.querySelectorAll('.tile.playable')].find(el => el.dataset.tileId === id)?.focus();
+        };
         const overlay = document.createElement('div');
         overlay.id = 'arrow-overlay';
-        overlay.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;z-index:100;background:rgba(0,0,0,0.04);';
+        overlay.className = 'board-end-choices';
+        overlay.setAttribute('role', 'group');
+        overlay.setAttribute('aria-label', this.app.t('board-end-choose'));
+        const caption = document.createElement('span');
+        caption.className = 'board-choice-caption';
+        caption.setAttribute('role', 'status');
+        caption.textContent = this.app.t('board-end-choose');
+        overlay.appendChild(caption);
+        host.appendChild(overlay);
 
-        overlay.addEventListener(tapEvent, (e) => {
-            if (e.target === overlay) {
+        const buttonSize = this.getArrowButtonSize();
+        const konva = this.shouldUseKonvaBoard();
+        const buttons = indexes.map((index) => {
+            const end = board.openEnds[index];
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `board-end-marker ${konva ? 'konva-open-end-highlight' : 'arrow-btn'} arrow-${end.side}`;
+            button.dataset.openEndIndex = String(index);
+            button.dataset.side = String(end.side || '');
+            button.dataset.value = String(end.value ?? '');
+            const direction = this.app.t(`board-end-side-${end.side}`);
+            button.title = `${this.app.format('arrow-place-to', { value: end.value })} · ${direction}`;
+            button.setAttribute('aria-label', button.title);
+            const face = document.createElement('span');
+            face.className = 'board-end-marker-face';
+            face.setAttribute('aria-hidden', 'true');
+            face.textContent = String(end.value);
+            button.appendChild(face);
+            button.addEventListener('click', () => {
                 this.removeArrows();
-                onCancel();
-            }
+                onChoose?.(index);
+            });
+            overlay.appendChild(button);
+            return { end, button };
         });
 
-        for (const ei of matchingEnds) {
-            const oe = board.openEnds[ei];
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'arrow-btn';
-            btn.textContent = arrowSymbols[oe.side] || '?';
-            btn.classList.add(`arrow-${oe.side || 'bottom'}`);
-            btn.title = this.app.format('arrow-place-to', { value: oe.value });
-            btn.setAttribute('aria-label', btn.title);
-            const rawPoint = this.getBoardOpenEndChoicePoint(oe, { buttonSize });
-            const point = rawPoint ? this.adjustArrowPointForCollision(rawPoint, buttonSize, tileRects, oe.side) : null;
-            if (!point) continue;
-            const gsRect = gs.getBoundingClientRect();
-            const ax = point.x - gsRect.left;
-            const ay = point.y - gsRect.top;
-            if (!Number.isFinite(ax) || !Number.isFinite(ay)) continue;
-            btn.style.cssText += `position:absolute;left:${ax}px;top:${ay}px;width:${buttonSize}px;height:${buttonSize}px;transform:translate(-50%,-50%);`;
+        const chooseCancel = (event) => {
+            const keyboard = event.type === 'keydown';
+            if (keyboard ? event.key !== 'Escape' : overlay.contains(event.target)) return;
+            if (keyboard) event.preventDefault();
+            this.removeArrows();
+            onCancel?.();
+            if (keyboard) returnFocus();
+        };
+        host.addEventListener('click', chooseCancel);
+        document.addEventListener('keydown', chooseCancel);
+        let resizeTimer = null;
+        let observer = null;
+        this._boardChoiceCleanup = () => {
+            clearTimeout(resizeTimer);
+            observer?.disconnect();
+            host.removeEventListener('click', chooseCancel);
+            document.removeEventListener('keydown', chooseCancel);
+        };
 
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.removeArrows();
-                onChoose(ei);
+        const placeChoices = () => {
+            const hostRect = host.getBoundingClientRect();
+            const collisions = this.collectBoardTileRects();
+            if (host.closest('#game-screen')?.dataset.boardSeats === '4') {
+                for (const seat of document.querySelectorAll('#game-screen .opp-container.side:not(:empty)')) {
+                    collisions.push(seat.getBoundingClientRect());
+                }
+            }
+            for (const { end, button } of buttons) {
+                const raw = this.getBoardOpenEndChoicePoint(end, { buttonSize, gap: END_TARGET_GAP });
+                if (!raw) {
+                    button.hidden = true;
+                    continue;
+                }
+                const point = this.adjustArrowPointForCollision({ x: raw.x, y: raw.y }, buttonSize, collisions, end.side);
+                const radius = buttonSize / 2;
+                button.hidden = false;
+                button.style.left = `${point.x - hostRect.left - host.clientLeft}px`;
+                button.style.top = `${point.y - hostRect.top - host.clientTop}px`;
+                collisions.push({ left: point.x - radius, top: point.y - radius, right: point.x + radius, bottom: point.y + radius });
+            }
+        };
+        placeChoices();
+        if (window.ResizeObserver) {
+            observer = new ResizeObserver(() => {
+                clearTimeout(resizeTimer);
+                // Konva batches its responsive reflow for 50 ms before anchors move.
+                resizeTimer = setTimeout(() => {
+                    if (!konva) this.renderBoard(board);
+                    placeChoices();
+                }, 75);
             });
-            overlay.appendChild(btn);
+            observer.observe(host);
         }
-        if (!overlay.children.length) {
-            onCancel();
-            return;
+        // Keyboard activation re-rendered the hand. Put focus on the first choice without
+        // bringing up a keyboard or drawing a focus ring on Android touch.
+        if (this._keyboardEndPicker && !buttons[0].button.hidden) {
+            buttons[0].button.focus({ preventScroll: true });
         }
-        gs.appendChild(overlay);
     }
 
     removeArrows() {
-        this._konvaBoardRenderer?.clearPlayableOpenEndHighlights?.();
-        const ov = document.getElementById('arrow-overlay');
-        if (ov) ov.remove();
+        this._boardChoiceCleanup?.();
+        this._boardChoiceCleanup = null;
+        document.getElementById('arrow-overlay')?.remove();
     }
-    renderHand(hand, validMoves = [], sel = -1, isCurrent = false) {
+
+    renderHand(hand, validMoves = [], sel = -1, isCurrent = this.app?.currentPlayer === this.app?.humanPlayerIndex) {
         this.handEl.innerHTML = '';
         if (isCurrent) this.handEl.parentElement.classList.add('active-turn');
         else this.handEl.parentElement.classList.remove('active-turn');
 
         const handContainer = this.handEl.parentElement;
-        if (handContainer) {
-            if (this.app?.isInputBlockedByStage?.()) {
-                handContainer.classList.add('input-locked');
-            } else {
-                handContainer.classList.remove('input-locked');
-            }
-        }
+        const locked = Boolean(this.app?.isInputBlockedByStage?.());
+        const legalTiles = new Set(isCurrent && !locked && this.app.gameActive && !this.app.roundOver && !this.app.matchOver
+            ? validMoves.map(move => move.tileIndex) : []);
+        handContainer?.classList.toggle('input-locked', locked);
+        this.handEl.classList.toggle('has-playable', legalTiles.size > 0);
 
         const tiles = Array.isArray(hand) ? hand : [];
         for (let i = 0; i < tiles.length; i++) {
             const t = tiles[i];
             if (!t || typeof t.a !== 'number' || typeof t.b !== 'number') continue;
             const el = this.createTileEl(t.a, t.b, 'vertical', false, t.id);
-            if (validMoves.some(m => m.tileIndex === i)) {
+            if (legalTiles.has(i)) {
                 el.classList.add('playable');
                 el.dataset.handIndex = i;
-                const locked = Boolean(this.app?.isInputBlockedByStage?.());
                 el.setAttribute('role', 'button');
                 el.setAttribute('aria-label', this.app.format('domino-tile-values', { first: t.a, second: t.b }));
                 el.setAttribute('aria-pressed', String(i === sel));
-                if (locked) el.setAttribute('aria-disabled', 'true');
-                el.tabIndex = locked ? -1 : 0;
+                el.tabIndex = 0;
                 el.addEventListener('keydown', (event) => {
                     if (event.key !== 'Enter' && event.key !== ' ') return;
                     event.preventDefault();
-                    if (!event.repeat && !locked) this.app?.onHandTileClick?.(i);
+                    if (!event.repeat) {
+                        this._keyboardEndPicker = true;
+                        try { this.app?.onHandTileClick?.(i); } finally { this._keyboardEndPicker = false; }
+                    }
                 });
                 if (window.PointerEvent) {
                     el.addEventListener('click', (event) => {
-                        if (event.detail === 0 && !locked) this.app?.onHandTileClick?.(i);
+                        if (event.detail === 0) this.app?.onHandTileClick?.(i);
                     });
                 }
             }
-            if (i === sel) el.classList.add('selected');
+            if (i === sel && legalTiles.has(i)) el.classList.add('selected');
             this.handEl.appendChild(el);
         }
     }
@@ -1076,14 +1107,19 @@ export class Renderer {
     renderScores(players, cur) {
         this.scoresEl.innerHTML = '';
         for (const p of players) {
-            const safeName = this.app?.getFirstNameDisplayName
-                ? this.app.getFirstNameDisplayName(p?.name || '', this.app?.playerNames?.[p?.index] || 'Player')
-                : String(p?.name || this.app?.playerNames?.[p?.index] || 'Player');
+            const fallbackName = this.app?.playerNames?.[p?.index] || 'Player';
+            const rawName = String(p?.name || fallbackName);
+            const safeName = rawName.split('\n').map((part) =>
+                boardDisplayName(this.app, part, fallbackName)
+            ).filter(Boolean).join(' / ');
             const safeScore = Number.isFinite(Number(p?.score)) ? Number(p.score) : 0;
             const safeRoundWins = Number.isFinite(Number(p?.roundWins)) ? Number(p.roundWins) : 0;
             const it = document.createElement('div');
             it.className = 'score-item';
-            if (p.index === cur) it.classList.add('current-player');
+            if (p.index === cur) {
+                it.classList.add('current-player');
+                it.setAttribute('aria-current', 'true');
+            }
             if (p.team) {
                 const teamTag = document.createElement('span');
                 teamTag.style.fontSize = '0.6rem';
@@ -1095,10 +1131,10 @@ export class Renderer {
             const canOpenProfile = Boolean(playerId && !p?.isBot);
             const name = document.createElement(canOpenProfile ? 'button' : 'span');
             name.className = canOpenProfile ? 'score-name score-name-button' : 'score-name';
-            name.textContent = `${safeName}:`;
+            name.textContent = safeName;
+            name.title = safeName;
             if (canOpenProfile) {
                 name.type = 'button';
-                name.title = safeName || 'Player';
                 name.addEventListener('click', () => {
                     this.app.openPlayerProfileModal({ id: playerId, displayName: safeName, playerId });
                 });
@@ -1113,10 +1149,10 @@ export class Renderer {
             wins.textContent = ` · ${safeRoundWins}`;
             wins.title = this.app.format('domino-score-wins', { count: safeRoundWins });
             wins.setAttribute('aria-label', wins.title);
-            it.appendChild(name);
-            it.appendChild(document.createTextNode(' '));
-            it.appendChild(value);
-            it.appendChild(wins);
+            const tally = document.createElement('span');
+            tally.className = 'score-tally';
+            tally.append(value, wins);
+            it.append(name, tally);
             this.scoresEl.appendChild(it);
         }
     }
@@ -1153,7 +1189,7 @@ export class Renderer {
         this.renderBoneyard(by);
     }
 
-    showGoshaBtn(combo, onGoshaClick) {
+    showGoshaBtn(combo, onGoshaClick, disabled = false) {
         let btn = document.getElementById('gosha-btn');
         if (!combo) {
             if (btn) btn.remove();
@@ -1162,11 +1198,14 @@ export class Renderer {
         if (!btn) {
             btn = document.createElement('button');
             btn.id = 'gosha-btn';
+            btn.type = 'button';
             btn.className = 'btn btn-gosha';
-            const host = document.getElementById('game-screen') || document.querySelector('.action-bar');
-            host?.appendChild?.(btn);
+            const rack = this.handEl?.parentElement;
+            if (rack) rack.before(btn);
+            else document.querySelector('.action-bar')?.append(btn);
         }
-        btn.textContent = this.app.t('gosha-button');
+        btn.textContent = this.app.format('gosha-button-detail', { count: combo.matches.length, score: combo.score });
+        btn.disabled = disabled;
         btn.onclick = () => {
             if (onGoshaClick) onGoshaClick();
         };

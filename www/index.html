@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Telefon - Domino</title>
     <link rel="stylesheet" href="css/studio-font.css?v=1">
-    <link rel="stylesheet" href="css/style.css?v=baku-8">
-    <link rel="stylesheet" href="css/baku.css?v=4">
+    <link rel="stylesheet" href="css/style.css?v=baku-9">
+    <link rel="stylesheet" href="css/baku.css?v=5">
     <link rel="stylesheet" href="css/sound-reactions.css">
-    <link rel="stylesheet" href="css/practice-guide.css?v=baku-8">
-    <link rel="stylesheet" href="css/tile-skins.css?v=baku-8">
-    <link rel="stylesheet" href="css/gift-studio.css?v=2">
-    <link rel="stylesheet" href="css/profile.css?v=1">
-    <link rel="stylesheet" href="css/home-studio.css">
+    <link rel="stylesheet" href="css/practice-guide.css?v=baku-9">
+    <link rel="stylesheet" href="css/tile-skins.css?v=baku-9">
+    <link rel="stylesheet" href="css/gift-studio.css?v=3">
+    <link rel="stylesheet" href="css/profile.css?v=2">
+    <link rel="stylesheet" href="css/home-studio.css?v=9">
+    <link rel="stylesheet" href="css/board-beta9.css?v=9">
     <link rel="icon" href="assets/icon.png">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#181f1b">
@@ -28,7 +29,6 @@
 </head>
 <body>
     <div id="splash-screen" aria-hidden="false">
-        <div class="splash-felt-glow"></div>
         <div class="splash-board">
             <div class="splash-tile v splash-arm-top" data-v="3-5"></div>
             <div class="splash-tile v splash-arm-bottom" data-v="5-2"></div>
@@ -43,7 +43,7 @@
         <div class="splash-loader"></div>
         <div class="splash-copyright">© Domino Telefon Simplesoft 2026</div>
     </div>
-    <script src="js/splash.js?v=baku-1"></script>
+    <script src="js/splash.js?v=baku-9"></script>
     <script src="js/endpoints.js"></script>
     <div id="start-screen" class="screen active auth-checking">
         <div class="start-topbar">
@@ -288,6 +288,16 @@
                             <button class="btn btn-option" data-value="stake_1000">1,000</button>
                             <button class="btn btn-option" data-value="stake_5000">5,000</button>
                         </div>
+                    </div>
+
+                    <div class="settings-group field-span-2" id="online-telefon-rules">
+                        <label class="toggle-card" for="online-instant-win-setting">
+                            <input type="checkbox" id="online-instant-win-setting" aria-describedby="online-instant-win-note" checked>
+                            <span class="toggle-copy">
+                                <strong data-i18n="online-label-35-win">35 xal bir gedişdə</strong>
+                                <small id="online-instant-win-note" data-i18n="online-label-365-note">365 xala qədər oynamaq üçün söndürün.</small>
+                            </span>
+                        </label>
                     </div>
 
                     <div class="settings-group field-span-2">
@@ -797,11 +807,11 @@
     <script src="shared/domino-model-core.cjs" defer></script>
     <script src="shared/domino-board-core.cjs" defer></script>
     <script src="shared/domino-rulesets.cjs" defer></script>
-    <script src="js/network.js?v=baku-reactions-1" defer></script>
-    <script type="module" src="js/app.js?v=baku-8" defer></script>
+    <script src="js/network.js?v=baku-9" defer></script>
+    <script type="module" src="js/app.js?v=baku-9" defer></script>
     <script>
         (() => {
-            const SW_VERSION = 'browser-baku-offline-v6';
+            const SW_VERSION = 'browser-baku-offline-v9';
             const SW_RELOAD_FLAG = 'dominoSwReloadedForVersion';
             let pendingSwReload = false;
 

@@ -277,7 +277,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             roomVisibility: this.game.onlineRoomVisibility === "open" ? "open" : "closed",
             stakeKey: this.game.onlineStakeKey || "stake_200",
             gameMode: this.game.getSelectedGameMode?.() || this.game.mode || "telefon",
-            instantWinEnabled: document.getElementById('instant-win-setting')?.checked,
+            instantWinEnabled: document.getElementById('online-instant-win-setting')?.checked !== false,
             dlossThreshold: parseInt(document.getElementById('dloss-setting')?.value || '255', 10),
             boardStartAxis: getBoardStartAxis(),
             ...extra

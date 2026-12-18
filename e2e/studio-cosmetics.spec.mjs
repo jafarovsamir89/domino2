@@ -136,7 +136,8 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
     await expect(page.locator("#board-container canvas").first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.game?.renderer?._konvaBoardRenderer?.metrics?.pipFill)).toBe("#173b31");
     const paintedGame = await page.locator("#game-screen").evaluate(el => getComputedStyle(el).backgroundImage);
-    expect(paintedGame).toMatch(/^radial-gradient\(circle, rgba\(0, 0, 0, 0\.3\)/);
+    expect(paintedGame).toMatch(/^linear-gradient\(/);
+    expect(paintedGame).not.toMatch(/radial-gradient/);
     expect(paintedGame).toMatch(/club-walnut\.svg/);
     const playable = '#player-hand .tile.playable:not([aria-disabled="true"])';
     await page.waitForFunction(selector => window.game?.board?.nodes?.length ||

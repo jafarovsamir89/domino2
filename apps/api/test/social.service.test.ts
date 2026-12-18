@@ -2110,15 +2110,15 @@ test("getInbox returns inbox items and unread count", async () => {
   assert.equal(result.items[0].isClaimable, true);
 });
 
-test("markDirectMessageThreadRead marks the matching direct message rows as read", async () => {
+test("markDirectMessageThreadRead serializes the unread reset and sends exact receipts", async () => {
   const currentPlayer = makePlayer("player-a", "Alpha");
   const targetPlayer = makePlayer("player-b", "Beta");
   const updates: any[] = [];
   const prismaMock = {
     directMessage: {
-      updateMany: async (query: any) => {
+      updateManyAndReturn: async (query: any) => {
         updates.push({ kind: "direct", query });
-        return { count: 2 };
+        return [{ id: "dm-1" }, { id: "dm-2" }];
       }
     },
     directMessageThread: {
@@ -2127,26 +2127,34 @@ test("markDirectMessageThreadRead marks the matching direct message rows as read
         return { count: 1 };
       }
     },
-    $transaction: async (arg: any) => Promise.all(arg)
+    $transaction: async (fn: any) => fn(prismaMock)
   } as any;
 
   const service = new SocialService(prismaMock, {} as any);
   (service as any).getCurrentPlayer = async () => currentPlayer;
-
+  const events: any[] = [];
+  const stop = service.subscribeToLiveEvents(event => events.push(event));
   const result = await service.markDirectMessageThreadRead({} as any, targetPlayer.id);
+  stop();
+
   assert.equal(result.ok, true);
   assert.equal(updates.length, 2);
-  assert.equal(updates[0].kind, "direct");
-  assert.deepEqual(updates[0].query.where, {
-    senderPlayerId: targetPlayer.id,
-    receiverPlayerId: currentPlayer.id,
-    readAt: null
+  assert.deepEqual(updates[0], {
+    kind: "thread", query: {
+      where: { playerAId: currentPlayer.id, playerBId: targetPlayer.id },
+      data: { unreadCountA: 0 }
+    }
   });
-  assert.equal(updates[1].kind, "thread");
+  assert.equal(updates[1].kind, "direct");
   assert.deepEqual(updates[1].query.where, {
-    playerAId: "player-a",
-    playerBId: "player-b"
+    senderPlayerId: targetPlayer.id, receiverPlayerId: currentPlayer.id, readAt: null
   });
+  assert.deepEqual(updates[1].query.select, { id: true });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "message_read");
+  assert.equal(events[0].playerId, targetPlayer.id);
+  assert.equal(events[0].data.readerPlayerId, currentPlayer.id);
+  assert.deepEqual(events[0].data.messageIds, ["dm-1", "dm-2"]);
 });
 
 test("markInboxRead claimInboxMessage and deleteInboxMessage update inbox state", async () => {

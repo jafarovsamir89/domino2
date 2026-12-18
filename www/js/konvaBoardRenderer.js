@@ -1,10 +1,14 @@
 const TILE_W = 66;
 const TILE_H = 34;
 const MAX_PIXEL_RATIO = 2;
-const SIDE_RESERVE = 50;
-const PILL_BG = 'rgba(8, 18, 13, 0.82)';
-const PILL_STROKE = 'rgba(240, 192, 64, 0.28)';
-const PILL_TEXT = '#e9e2c2';
+export function getBoardFrameInsets(container, board) {
+    const hasSideSeats = container?.closest('#game-screen')?.dataset.boardSeats === '4';
+    // Only longer chains need the full end-marker gutter; early turns can use larger stones.
+    const isDense = (board?.nodes?.length || 0) > 4;
+    const side = hasSideSeats ? 43 : isDense ? 47 : 30;
+    const vertical = isDense && container?.clientHeight >= 250 ? 46 : 22;
+    return { side, vertical, pad: 7, maxScale: 1.2 };
+}
 const FALLBACK_TILE_FILL = '#faf6eb';
 const FALLBACK_TILE_STROKE = '#b8a07a';
 const FALLBACK_TILE_SHADOW = 'rgba(0, 0, 0, 0.5)';
@@ -176,9 +180,6 @@ export class KonvaBoardRenderer {
         this.animatedTileIds = new Set();
         this.activeTileAnimations = new Map();
         this.tileGroupsById = new Map();
-        this.openEndGroupsByKey = new Map();
-        this.playableOpenEndHighlightsByKey = new Map();
-        this.playableOpenEndOverlayEl = null;
         this.enabled = false;
         this.sceneRoot = null;
         this.boardGroup = null;
@@ -224,16 +225,8 @@ export class KonvaBoardRenderer {
         this.anchorEl.setAttribute('aria-hidden', 'true');
         this.anchorEl.style.zIndex = '2';
         this.anchorEl.style.pointerEvents = 'none';
-        this.playableOpenEndOverlayEl = document.createElement('div');
-        this.playableOpenEndOverlayEl.className = 'konva-open-end-overlay';
-        this.playableOpenEndOverlayEl.style.position = 'absolute';
-        this.playableOpenEndOverlayEl.style.inset = '0';
-        this.playableOpenEndOverlayEl.style.zIndex = '4';
-        this.playableOpenEndOverlayEl.style.pointerEvents = 'none';
-
         this.rootEl.appendChild(this.stageHostEl);
         this.rootEl.appendChild(this.anchorEl);
-        this.rootEl.appendChild(this.playableOpenEndOverlayEl);
         this.containerEl.innerHTML = '';
         this.containerEl.appendChild(this.rootEl);
 
@@ -318,11 +311,6 @@ export class KonvaBoardRenderer {
         this.animatedTileIds.clear();
         this.activeTileAnimations.clear();
         this.tileGroupsById.clear();
-        this.openEndGroupsByKey.clear();
-        this.clearPlayableOpenEndHighlights();
-        this.playableOpenEndHighlightsByKey.clear();
-        this.playableOpenEndOverlayEl?.remove?.();
-        this.playableOpenEndOverlayEl = null;
     }
 
     syncStageSize() {
@@ -340,12 +328,12 @@ export class KonvaBoardRenderer {
         this.lowPowerMode = isLowPowerMode();
         const { width: stageWidth, height: stageHeight } = this.syncStageSize();
         const bounds = measureBoard(board, this.metrics);
-        const pad = 20;
+        const { side, vertical, pad, maxScale } = getBoardFrameInsets(this.containerEl, board);
         const boardWidth = (bounds.width || this.metrics.tileW) + pad * 2;
         const boardHeight = (bounds.height || this.metrics.tileH) + pad * 2;
-        const viewWidth = Math.max(stageWidth - (Array.isArray(board?.nodes) && board.nodes.length > 5 ? SIDE_RESERVE * 2 : 0), 100);
-        const viewHeight = Math.max(stageHeight - 20, 100);
-        const scale = Math.min(viewWidth / boardWidth, viewHeight / boardHeight, 1.1);
+        const viewWidth = Math.max(stageWidth - side * 2, 1);
+        const viewHeight = Math.max(stageHeight - vertical * 2, 1);
+        const scale = Math.min(viewWidth / boardWidth, viewHeight / boardHeight, maxScale);
 
         return {
             stageWidth,
@@ -383,7 +371,7 @@ export class KonvaBoardRenderer {
                 text: this.app?.t?.('board-empty') || 'Сделайте первый ход',
                 fontSize: 15,
                 fontFamily: 'system-ui, sans-serif',
-                fill: getCssVar('--text-dim', '#d3d9d1'),
+                fill: '#e5dac0',
                 opacity: 0.9,
                 listening: false
             });
@@ -488,11 +476,6 @@ export class KonvaBoardRenderer {
                 try { entry.group.destroy(); } catch {}
             }
             this.tileGroupsById.clear();
-            this.openEndGroupsByKey.forEach((entry) => {
-                try { entry.group.destroy(); } catch {}
-            });
-            this.openEndGroupsByKey.clear();
-            this.clearPlayableOpenEndHighlights();
             this.animatedTileIds.clear();
             this.pruneAnchors(new Set(), new Set());
             this.layer.batchDraw();
@@ -500,7 +483,6 @@ export class KonvaBoardRenderer {
         }
 
         const tileStats = this.syncBoardTiles(Konva, board, layout, context);
-        this.syncOpenEnds(Konva, board, layout);
         this.layer.batchDraw();
         const renderDuration = performance.now() - renderStartedAt;
         this.log(
@@ -696,7 +678,7 @@ export class KonvaBoardRenderer {
                     fillLinearGradientColorStops: this.metrics.tileHighlight
                         ? [0, this.metrics.tileHighlight, 0.78, this.metrics.tileFill]
                         : [],
-                    stroke: isEstablishedCross ? '#f0c040' : this.metrics.tileStroke,
+                    stroke: isEstablishedCross ? '#ad8956' : this.metrics.tileStroke,
                     strokeWidth: isEstablishedCross ? 1.7 : 1.5,
                     shadowColor: this.metrics.tileShadow,
                     shadowBlur: this.lowPowerMode ? 0 : 3,
@@ -783,85 +765,6 @@ export class KonvaBoardRenderer {
         return { createdTiles, updatedTiles, totalTiles: board.nodes.length };
     }
 
-    syncOpenEnds(Konva, board, layout) {
-        const openEnds = Array.isArray(board.openEnds) ? board.openEnds : [];
-        const nextKeys = new Set();
-        const pillHeight = 18;
-        const bottomPadding = Math.max(8, Math.min(14, layout.stageHeight * 0.025));
-        const minY = layout.stageHeight * 0.84;
-        const maxY = layout.stageHeight - 8 - (pillHeight / 2);
-        const preferredY = layout.stageHeight - bottomPadding - (pillHeight / 2);
-        const baseY = Math.min(maxY, Math.max(minY, preferredY));
-
-        for (let i = 0; i < openEnds.length; i++) {
-            const oe = openEnds[i];
-            const key = `${oe.nodeId ?? ''}:${oe.side ?? ''}:${oe.value ?? ''}:${oe.growthDir ?? ''}`;
-            nextKeys.add(key);
-            const label = String(oe.value ?? '');
-            const pillWidth = Math.max(18, 11 + label.length * 7);
-            const pillHeight = 18;
-            const pillX = layout.stageWidth / 2 + (i - (openEnds.length - 1) / 2) * (pillWidth + 6);
-            let entry = this.openEndGroupsByKey.get(key);
-            if (!entry) {
-                const group = new Konva.Group({ listening: false });
-                const bg = new Konva.Rect({
-                    x: -pillWidth / 2,
-                    y: -pillHeight / 2,
-                    width: pillWidth,
-                    height: pillHeight,
-                    cornerRadius: 9,
-                    fill: PILL_BG,
-                    stroke: PILL_STROKE,
-                    strokeWidth: 1,
-                    listening: false
-                });
-                const text = new Konva.Text({
-                    x: -pillWidth / 2,
-                    y: -(pillHeight / 2),
-                    width: pillWidth,
-                    height: pillHeight,
-                    align: 'center',
-                    verticalAlign: 'middle',
-                    text: label,
-                    fontSize: 11,
-                    fontFamily: 'system-ui, sans-serif',
-                    fill: PILL_TEXT,
-                    listening: false
-                });
-                group.add(bg);
-                group.add(text);
-                this.overlayGroup.add(group);
-                entry = { group, bg, text };
-                this.openEndGroupsByKey.set(key, entry);
-            }
-            entry.group.setAttrs({ x: pillX, y: baseY, visible: true });
-            entry.bg.setAttrs({
-                x: -pillWidth / 2,
-                y: -pillHeight / 2,
-                width: pillWidth,
-                height: pillHeight
-            });
-            entry.text.setAttrs({
-                x: -pillWidth / 2,
-                y: -(pillHeight / 2),
-                width: pillWidth,
-                height: pillHeight,
-                verticalAlign: 'middle',
-                text: label
-            });
-        }
-
-        for (const [key, entry] of this.openEndGroupsByKey.entries()) {
-            if (nextKeys.has(key)) continue;
-            try { entry.group.destroy(); } catch {}
-            this.openEndGroupsByKey.delete(key);
-        }
-
-        if (!openEnds.length) {
-            this.openEndGroupsByKey.clear();
-        }
-    }
-
     getTileRect(tileId) {
         if (!tileId) return null;
         const local = this.tileRects.get(String(tileId));
@@ -938,7 +841,7 @@ export class KonvaBoardRenderer {
         if (!rect) return null;
         const buttonSize = Math.max(32, Number(options.buttonSize || 42));
         const radius = buttonSize / 2;
-        const gap = Math.max(6, Number(options.gap || 8));
+        const gap = Math.max(3, Number(options.gap || 4));
         const side = String(openEnd.side || '').trim();
         let x = rect.left + rect.width / 2;
         let y = rect.top + rect.height / 2;
@@ -1004,158 +907,6 @@ export class KonvaBoardRenderer {
             centerX: rect.centerX,
             centerY: rect.centerY
         }));
-    }
-
-    ensurePlayableOpenEndOverlay() {
-        if (!this.rootEl) return null;
-        if (!this.playableOpenEndOverlayEl) {
-            this.playableOpenEndOverlayEl = document.createElement('div');
-            this.playableOpenEndOverlayEl.className = 'konva-open-end-overlay';
-            this.playableOpenEndOverlayEl.style.position = 'absolute';
-            this.playableOpenEndOverlayEl.style.inset = '0';
-            this.playableOpenEndOverlayEl.style.zIndex = '4';
-            this.playableOpenEndOverlayEl.style.pointerEvents = 'none';
-            this.rootEl.appendChild(this.playableOpenEndOverlayEl);
-        }
-        return this.playableOpenEndOverlayEl;
-    }
-
-    clearPlayableOpenEndHighlights() {
-        this.playableOpenEndHighlightsByKey.forEach((entry) => {
-            try { entry.button.remove(); } catch {}
-        });
-        this.playableOpenEndHighlightsByKey.clear();
-        if (this.playableOpenEndOverlayEl) {
-            this.playableOpenEndOverlayEl.innerHTML = '';
-        }
-    }
-
-    syncPlayableOpenEndHighlights(openEnds, validOpenEndIndexes, selectedTile = null, onChoose = null, onCancel = null) {
-        const overlay = this.ensurePlayableOpenEndOverlay();
-        if (!overlay) return;
-        const indexSet = new Set(Array.isArray(validOpenEndIndexes) ? validOpenEndIndexes.map((value) => Number(value)).filter(Number.isFinite) : []);
-        const openEndList = Array.isArray(openEnds) ? openEnds : [];
-        const nextKeys = new Set();
-        const buttonSize = window.matchMedia?.('(max-width: 390px)')?.matches ? 36 : 38;
-        const buttonThickness = Math.max(16, Math.round(buttonSize / 2));
-        const rootRect = this.rootEl?.getBoundingClientRect?.() || { left: 0, top: 0 };
-        const safeLeft = Number(rootRect.left || 0);
-        const safeTop = Number(rootRect.top || 0);
-        const shouldLog = window.DOMINO_DEBUG_BOARD_RENDERER === true;
-        let index = 0;
-
-        for (const validIndex of indexSet) {
-            const openEnd = openEndList[validIndex];
-            if (!openEnd) continue;
-            const key = `${String(openEnd.nodeId ?? '')}:${String(openEnd.side ?? '')}:${String(openEnd.value ?? '')}:${validIndex}`;
-            nextKeys.add(key);
-            const anchorRect = this.getOpenEndAnchorRect(openEnd);
-            if (!anchorRect) continue;
-            const centerX = anchorRect.left + anchorRect.width / 2;
-            const centerY = anchorRect.top + anchorRect.height / 2;
-            const side = String(openEnd.side || '').trim();
-            const isVertical = side === 'top' || side === 'bottom';
-            const width = isVertical ? buttonSize : buttonThickness;
-            const height = isVertical ? buttonThickness : buttonSize;
-            let x = centerX - safeLeft;
-            let y = centerY - safeTop;
-            if (side === 'top') {
-                y = anchorRect.bottom - safeTop - (height / 2);
-            } else if (side === 'bottom') {
-                y = anchorRect.top - safeTop + (height / 2);
-            } else if (side === 'left') {
-                x = anchorRect.right - safeLeft - (width / 2);
-            } else if (side === 'right') {
-                x = anchorRect.left - safeLeft + (width / 2);
-            }
-            let entry = this.playableOpenEndHighlightsByKey.get(key);
-            if (!entry) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'konva-open-end-highlight';
-                button.classList.add(`arrow-${side || 'bottom'}`);
-                button.dataset.openEndIndex = String(validIndex);
-                button.dataset.side = String(openEnd.side || '');
-                button.dataset.value = String(openEnd.value ?? '');
-                button.style.position = 'absolute';
-                button.style.left = '0';
-                button.style.top = '0';
-                button.style.width = `${width}px`;
-                button.style.height = `${height}px`;
-                button.style.transform = 'translate(-50%, -50%)';
-                button.style.border = '0';
-                button.style.padding = '0';
-                button.style.borderRadius = side === 'top'
-                    ? '999px 999px 0 0'
-                    : side === 'bottom'
-                        ? '0 0 999px 999px'
-                        : side === 'left'
-                            ? '999px 0 0 999px'
-                            : side === 'right'
-                                ? '0 999px 999px 0'
-                                : '999px';
-                button.style.pointerEvents = 'auto';
-                button.style.cursor = 'pointer';
-                button.style.background = '#20374C';
-                button.style.boxShadow = 'inset 0 0 0 2px #80E0C3';
-                button.style.filter = 'none';
-                button.style.animation = 'none';
-                button.style.color = '#FFF1D7';
-                button.style.lineHeight = '1';
-                button.textContent = ({ left: '‹', right: '›', top: '↑', bottom: '↓' })[side] || '+';
-                button.style.opacity = '1';
-                button.style.zIndex = '5';
-                const ariaLabel = this.app?.format?.('arrow-place-to', { value: openEnd.value }) || `Play to ${openEnd.value}`;
-                button.setAttribute('aria-label', ariaLabel);
-                button.title = ariaLabel;
-                button.addEventListener('click', (event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    this.clearPlayableOpenEndHighlights();
-                    onChoose?.(validIndex);
-                });
-                overlay.appendChild(button);
-                entry = { button, key };
-                this.playableOpenEndHighlightsByKey.set(key, entry);
-            }
-            entry.button.style.left = `${x}px`;
-            entry.button.style.top = `${y}px`;
-            entry.button.dataset.openEndIndex = String(validIndex);
-            entry.button.dataset.side = String(openEnd.side || '');
-            entry.button.dataset.value = String(openEnd.value ?? '');
-            entry.button.classList.remove('arrow-top', 'arrow-bottom', 'arrow-left', 'arrow-right');
-            entry.button.classList.add(`arrow-${side || 'bottom'}`);
-            entry.button.classList.toggle('is-selected', Boolean(selectedTile && String(selectedTile?.id || '') === String(openEnd?.nodeId || '')));
-            entry.button.style.width = `${width}px`;
-            entry.button.style.height = `${height}px`;
-            entry.button.style.borderRadius = side === 'top'
-                ? '999px 999px 0 0'
-                : side === 'bottom'
-                    ? '0 0 999px 999px'
-                    : side === 'left'
-                        ? '999px 0 0 999px'
-                        : side === 'right'
-                            ? '0 999px 999px 0'
-                            : '999px';
-            index += 1;
-        }
-
-        for (const [key, entry] of this.playableOpenEndHighlightsByKey.entries()) {
-            if (nextKeys.has(key)) continue;
-            try { entry.button.remove(); } catch {}
-            this.playableOpenEndHighlightsByKey.delete(key);
-        }
-
-        if (this.playableOpenEndOverlayEl) {
-            this.playableOpenEndOverlayEl.style.pointerEvents = 'none';
-            if (shouldLog) {
-                console.debug('[KonvaPlayableOpenEnds]', {
-                    count: index,
-                    selectedTileId: String(selectedTile?.id || ''),
-                    validIndexes: Array.from(indexSet)
-                });
-            }
-        }
     }
 
     revealTile(tileId) {

@@ -136,6 +136,7 @@ type DirectMessageRow = {
   senderPlayerId: string;
   receiverPlayerId: string;
   text: string;
+  clientMessageId?: string | null;
   createdAt: Date;
   readAt: Date | null;
   sender: PlayerSummary;
@@ -201,6 +202,7 @@ const DEFAULT_GIFT_COIN_COST = 1000;
 @Injectable()
 export class SocialService {
   isPlayerOnlineHandler?: (playerId: string) => boolean;
+  friendPresenceStatusHandler?: (playerId: string) => "online" | "in_game" | "offline" | undefined;
   private readonly fcmAvailable: boolean;
   private readonly sseEmitter = new EventEmitter();
   private readonly liveEmitter = new EventEmitter();
@@ -857,22 +859,9 @@ export class SocialService {
   }
 
   private async ensureGiftCatalog(db: Prisma.TransactionClient | PrismaService = this.prisma) {
-    for (const gift of this.giftSeedRows()) {
-      await db.giftCatalog.upsert({
-        where: { key: gift.key },
-        update: {
-          name: gift.name,
-          description: gift.description,
-          assetKey: gift.assetKey,
-          coinCost: gift.coinCost,
-          exchangeRateBps: gift.exchangeRateBps,
-          rarity: gift.rarity,
-          sortOrder: gift.sortOrder,
-          isActive: true
-        },
-        create: gift
-      });
-    }
+    // Seed missing SKUs atomically, without racing on the second unique key or
+    // overwriting active catalog settings on every player's inbox load.
+    await db.giftCatalog.createMany({ data: this.giftSeedRows(), skipDuplicates: true });
   }
 
   private async getGiftCatalogByKey(db: Prisma.TransactionClient | PrismaService, key: string) {
@@ -944,6 +933,7 @@ export class SocialService {
       senderPlayerId: row.senderPlayerId,
       receiverPlayerId: row.receiverPlayerId,
       text: row.text,
+      clientMessageId: row.clientMessageId || null,
       createdAt: row.createdAt.toISOString(),
       readAt: row.readAt ? row.readAt.toISOString() : null,
       sender: row.sender,
@@ -1246,13 +1236,19 @@ export class SocialService {
       ]
     });
 
-    const accepted = rows
+    const peer = (row: typeof rows[number]) => row.requesterPlayerId === currentPlayerId ? row.addresseePlayerId : row.requesterPlayerId;
+    const blocked = new Set(rows.filter(row => row.status === "blocked").map(peer));
+    const visibleRows = rows.filter(row => row.status !== "blocked" && !blocked.has(peer(row)));
+    const accepted = visibleRows
       .filter((row) => row.status === "accepted")
-      .map((row) => this.summarizeFriend(currentPlayerId, row));
-    const incoming = rows
+      .map((row) => {
+        const item = this.summarizeFriend(currentPlayerId, row);
+        return { ...item, friend: { ...item.friend, presenceStatus: this.friendPresenceStatusHandler?.(item.friend.id) } };
+      });
+    const incoming = visibleRows
       .filter((row) => row.status === "pending" && row.addresseePlayerId === currentPlayerId)
       .map((row) => this.summarizeFriend(currentPlayerId, row));
-    const outgoing = rows
+    const outgoing = visibleRows
       .filter((row) => row.status === "pending" && row.requesterPlayerId === currentPlayerId)
       .map((row) => this.summarizeFriend(currentPlayerId, row));
 
@@ -1260,7 +1256,7 @@ export class SocialService {
       accepted,
       incoming,
       outgoing,
-      items: rows.map((row) => this.summarizeFriend(currentPlayerId, row))
+      items: visibleRows.map((row) => this.summarizeFriend(currentPlayerId, row))
     };
   }
 
@@ -1364,23 +1360,26 @@ export class SocialService {
     const [playerAId, playerBId] = [currentPlayer.id, targetPlayerId].sort();
     const isPlayerA = currentPlayer.id === playerAId;
 
-    await this.prisma.$transaction([
-      this.prisma.directMessage.updateMany({
-        where: {
-          senderPlayerId: targetPlayerId,
-          receiverPlayerId: currentPlayer.id,
-          readAt: null
-        },
-        data: {
-          readAt: now
-        }
-      }),
-      this.prisma.directMessageThread.updateMany({
+    // Serialize the read count reset on the same row that message creation increments.
+    const read = await this.prisma.$transaction(async (tx) => {
+      await tx.directMessageThread.updateMany({
         where: { playerAId, playerBId },
         data: isPlayerA ? { unreadCountA: 0 } : { unreadCountB: 0 }
-      })
-    ]);
-
+      });
+      return tx.directMessage.updateManyAndReturn({
+        where: { senderPlayerId: targetPlayerId, receiverPlayerId: currentPlayer.id, readAt: null },
+        data: { readAt: now },
+        select: { id: true }
+      });
+    });
+    if (read.length) {
+      this.emitSseEvent(targetPlayerId, "message_read", {
+        threadPlayerId: currentPlayer.id,
+        readerPlayerId: currentPlayer.id,
+        readAt: now.toISOString(),
+        messageIds: read.map((row) => row.id)
+      });
+    }
     return { ok: true };
   }
 
@@ -1609,12 +1608,12 @@ export class SocialService {
     }
 
     const stats = player.stats || { rating: 1000, matchesPlayed: 0, wins: 0, losses: 0 };
-    const moderation = await this.getModerationState(currentPlayer.id, playerId);
+    const moderation = await this.getModerationState(currentPlayer.id, player.id);
     const friendship = await this.prisma.friendConnection.findFirst({
       where: {
         OR: [
-          { requesterPlayerId: currentPlayer.id, addresseePlayerId: playerId },
-          { requesterPlayerId: playerId, addresseePlayerId: currentPlayer.id }
+          { requesterPlayerId: currentPlayer.id, addresseePlayerId: player.id },
+          { requesterPlayerId: player.id, addresseePlayerId: currentPlayer.id }
         ]
       },
       select: {
@@ -1626,7 +1625,7 @@ export class SocialService {
     });
 
     let friendshipStatus: "self" | "none" | "pending_incoming" | "pending_outgoing" | "accepted" = "none";
-    if (playerId === currentPlayer.id) {
+    if (player.id === currentPlayer.id) {
       friendshipStatus = "self";
     } else if (friendship?.status === "accepted") {
       friendshipStatus = "accepted";
@@ -1940,7 +1939,7 @@ export class SocialService {
   }
 
 
-  async sendDirectMessage(headers: IncomingHttpHeaders, playerId: string, body: { text?: string }) {
+  async sendDirectMessage(headers: IncomingHttpHeaders, playerId: string, body: { text?: string; clientMessageId?: string }) {
     const currentPlayer = await this.getCurrentPlayer(headers);
     return this.sendDirectMessageForPlayer(currentPlayer, playerId, body);
   }
@@ -1972,49 +1971,39 @@ export class SocialService {
     if (!text) {
       throw new BadRequestException("Message cannot be empty");
     }
-    let isMedia = false;
-    if (text.startsWith("{") && text.endsWith("}")) {
-      try {
-        const parsed = JSON.parse(text);
-        if (parsed && (parsed.type === "image" || parsed.type === "voice")) {
-          isMedia = true;
-        }
-      } catch {}
+    let media: any = null;
+    if (text.startsWith("{") && text.endsWith("}") && text.length <= 1_000_000) {
+      try { media = JSON.parse(text); } catch {}
     }
-
-    if (isMedia) {
-      if (text.length > 1000000) {
-        throw new BadRequestException("Media message is too large");
-      }
-    } else {
-      if (text.length > 500) {
-        throw new BadRequestException("Message is too long");
-      }
+    const isMedia = media?.type === "image" || media?.type === "voice";
+    const dataType = media?.type === "image" ? "image/(?:jpeg|png|webp)" : "audio/(?:webm|ogg|mp4|wav|mpeg|aac|x-m4a|3gpp)(?:;codecs=[a-z0-9._,-]+)?";
+    if (isMedia && (typeof media.data !== "string" || !new RegExp(`^data:${dataType};base64,[a-z0-9+/]+={0,2}$`, "i").test(media.data))) {
+      throw new BadRequestException("Unsupported media attachment");
     }
-
+    if (!isMedia && text.length > 500) {
+      throw new BadRequestException("Message is too long");
+    }
     const normalizedText = isMedia ? text : maskProfanity(text).text;
+    const clientMessageId = String(body.clientMessageId || "").trim() || null;
+    if (clientMessageId && clientMessageId.length > 128) throw new BadRequestException("Message ID is too long");
 
-    const clientMessageId = body.clientMessageId ? String(body.clientMessageId).trim() : null;
-
-    if (clientMessageId) {
+    const findRetry = async () => {
+      if (!clientMessageId) return null;
       const existing = await this.prisma.directMessage.findUnique({
         where: {
-          senderPlayerId_clientMessageId: {
-            senderPlayerId: currentPlayer.id,
-            clientMessageId
-          }
+          senderPlayerId_clientMessageId: { senderPlayerId: currentPlayer.id, clientMessageId }
         },
         include: {
           sender: { select: this.playerSelect() },
           receiver: { select: this.playerSelect() }
         }
       });
-      if (existing) {
-        return {
-          item: this.summarizeDirectMessage(existing as unknown as DirectMessageRow)
-        };
-      }
-    }
+      if (!existing) return null;
+      if (existing.receiverPlayerId !== targetPlayerId) throw new BadRequestException("Message ID belongs to another conversation");
+      return { item: this.summarizeDirectMessage(existing as unknown as DirectMessageRow), duplicate: true };
+    };
+    const retry = await findRetry();
+    if (retry) return retry;
 
     this.enforceChatFloodLimit(currentPlayer.id);
 
@@ -2024,7 +2013,7 @@ export class SocialService {
     const [playerAId, playerBId] = [currentPlayer.id, targetPlayerId].sort();
     const isReceiverA = targetPlayerId === playerAId;
 
-    const messageRow = await this.prisma.$transaction(async (tx) => {
+    const persisted = await this.prisma.$transaction(async (tx) => {
       const msg = await tx.directMessage.create({
         data: {
           senderPlayerId: currentPlayer.id,
@@ -2058,10 +2047,16 @@ export class SocialService {
         }
       });
 
-      return msg;
+      return { item: this.summarizeDirectMessage(msg as unknown as DirectMessageRow), duplicate: false };
+    }).catch(async (error) => {
+      if (error?.code === "P2002" && clientMessageId) {
+        const duplicate = await findRetry();
+        if (duplicate) return duplicate;
+      }
+      throw error;
     });
-
-    const message = this.summarizeDirectMessage(messageRow as unknown as DirectMessageRow);
+    if (persisted.duplicate) return persisted;
+    const message = persisted.item;
     if (options.emitEvents !== false) {
       this.emitSseEvent(targetPlayerId, "message", {
         type: "direct_message_created",
@@ -2079,9 +2074,7 @@ export class SocialService {
       void this.sendFcmPushNotification(targetPlayerId, currentPlayer.displayName || "", normalizedText);
     }
 
-    return {
-      item: message
-    };
+    return persisted;
   }
 
   async acceptFriend(headers: IncomingHttpHeaders, id: string) {

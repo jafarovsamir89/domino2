@@ -2700,7 +2700,7 @@ class DominoRoom extends Room {
 
     buildFullStatePayloadForClient(client) {
         const playerIndex = this.getPlayerIndex(client);
-        const turnInfo = playerIndex === Number(this.state.currentPlayerIndex || 0)
+        const turnInfo = this.state.gameActive && playerIndex === Number(this.state.currentPlayerIndex || 0)
             ? this.buildTurnInfoForPlayer(playerIndex)
             : { validMoves: [], goshaCombo: null };
         return {
@@ -3490,7 +3490,7 @@ class DominoRoom extends Room {
             hands: this.hands,
             boneyard: this.boneyard,
             playerIndex: pi,
-            isInstantWinEnabled: this.instantWinEnabled,
+            instantWinEnabled: this.instantWinEnabled,
             isGosha: false,
             isTeamMode: isRoomTeamMode(this),
             matchState: this.matchState,
@@ -3625,32 +3625,14 @@ class DominoRoom extends Room {
             return false;
         }
         this.configureBoardForCurrentMode(this.internalBoard);
-        this.broadcast("sound", "gosha");
-        const hand = this.hands[pi];
-        const matches = combo.matches;
-        const sorted = [...matches].sort((a, b) => b.tileIndex - a.tileIndex);
-        const tilesByIndex = new Map(matches.map((m) => [m.tileIndex, hand[m.tileIndex]]));
-        const placements = matches.map((m) => {
-            const tile = tilesByIndex.get(m.tileIndex);
-            return {
-                nodeId: Number(m.nodeId),
-                side: String(m.side || ""),
-                tile: tile ? { a: tile.a, b: tile.b } : null
-            };
-        });
-        for (const m of sorted) hand.splice(m.tileIndex, 1);
-
-        for (const m of matches) {
-            const openEndIndex = this.internalBoard.findOpenEndIndex(m.nodeId, m.side);
-            const tile = tilesByIndex.get(m.tileIndex);
-            if (openEndIndex === -1 || !tile) {
-                return false;
-            }
-            this.internalBoard.placeTile(tile, openEndIndex);
-        }
+        const move = this.internalBoard.stageGosha(this.hands[pi], combo?.matches);
+        if (!move) return false;
+        const { board, hand, placements, score } = move;
+        this.internalBoard = board;
+        this.hands[pi] = hand;
         this.state.boardJson = JSON.stringify(this.internalBoard);
+        this.broadcast("sound", "gosha");
 
-        const score = combo.score || this.getActiveRuleset().scoreDuringPlay(this.internalBoard);
         const scoreDelta = score > 0 ? this.addScore(pi, score, { broadcast: false }) : 0;
         const roundEnd = this.getActiveRuleset().resolveRoundEnd({
             score,
@@ -3659,7 +3641,7 @@ class DominoRoom extends Room {
             hands: this.hands,
             boneyard: this.boneyard,
             playerIndex: pi,
-            isInstantWinEnabled: this.instantWinEnabled,
+            instantWinEnabled: this.instantWinEnabled,
             isGosha: true,
             isTeamMode: isRoomTeamMode(this),
             matchState: this.matchState,
@@ -3679,7 +3661,7 @@ class DominoRoom extends Room {
             actorIndex: pi,
             winnerIndex: Number.isInteger(Number(roundEnd?.winnerIndex)) ? Number(roundEnd.winnerIndex) : pi,
             finishKind: finishKind || "gosha",
-            tileCount: matches.length,
+            tileCount: placements.length,
             action: "gosha",
             fish: Boolean(roundEnd?.fish),
             tableScoreDelta: scoreDelta,
@@ -3934,15 +3916,11 @@ class DominoRoom extends Room {
         
         // Check for round win (target score reached)
         const scorePool = isTeamMode
-            ? this.state.teamScores
-            : Array.from(this.state.players.values()).map(p => p.score);
-        const cs = scorePool.length > 0 ? Math.max(...scorePool) : 0;
-        if (cs >= this.getActiveRuleset().matchTarget) {
-            const rw = isTeamMode
-                ? scorePool.indexOf(cs)
-                : this.state.playerOrder.findIndex((sid) => (this.state.players.get(sid)?.score || 0) >= this.getActiveRuleset().matchTarget);
-            if (rw === -1) return;
-            this.endRound(isTeamMode ? (rw === 0 ? 0 : 1) : rw, false);
+            ? Array.from(this.state.teamScores)
+            : Array.from(this.state.playerOrder, sid => this.state.players.get(sid)?.score || 0);
+        const topScore = scorePool.length > 0 ? Math.max(...scorePool) : 0;
+        if (topScore >= this.getActiveRuleset().matchTarget) {
+            this.endRound(scorePool.indexOf(topScore), false);
             return;
         }
 
@@ -4037,6 +4015,13 @@ class DominoRoom extends Room {
             : (this.state.players.get(this.state.playerOrder[wi])?.score || 0) >= this.getActiveRuleset().matchTarget;
         const isMatchOver = finalScoreReached || Boolean(isInstantWin);
 
+        if (isMatchOver) {
+            this.matchFinished = true;
+            this.state.matchOver = true;
+            this.state.gameOverReason = "completed";
+            this.state.gameOverWinnerIndex = wi;
+        }
+
         // Build player data for the round end screen
         const playerData = [];
         for (let i = 0; i < this.state.playerOrder.length; i++) {
@@ -4073,7 +4058,6 @@ class DominoRoom extends Room {
         });
 
         if (isMatchOver) {
-            this.matchFinished = true;
             this.recordMatchResult(wi, !!isInstantWin, playerData, wins);
         } else {
             this.scheduleNextRound(2000);
@@ -4139,6 +4123,12 @@ class DominoRoom extends Room {
         this.state.currentPlayerIndex = restored.currentPlayerIndex;
         this.state.boneyardCount = restored.boneyardCount;
         this.state.gameActive = restored.gameActive;
+        if (restored.completedWinnerIndex >= 0) {
+            this.matchFinished = true;
+            this.state.matchOver = true;
+            this.state.gameOverReason = "completed";
+            this.state.gameOverWinnerIndex = restored.completedWinnerIndex;
+        }
         this.state.matchRound = restored.matchRound;
         this.state.deal = restored.deal;
         this.state.boardJson = restored.boardJson;

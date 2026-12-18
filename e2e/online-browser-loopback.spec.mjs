@@ -252,8 +252,11 @@ test("two authenticated browsers join a private 1v1 and share a verified move", 
       await host.locator("#gift-confirm-send").click();
       const receipt = await (await sendConfirmed).json();
       expect(receipt.ok).toBe(true);
-      const burst = guest.locator(".gift-studio-burst");
-      await expect(burst.locator('[data-motif="steam"]')).toBeVisible();
+      const notice = guest.locator(".gift-room-notice");
+      await expect(notice.locator('.gift-art-object')).toBeVisible();
+      expect(await notice.evaluate(el => [el, ...el.querySelectorAll("*")]
+        .every(node => getComputedStyle(node).animationName === "none" &&
+          getComputedStyle(node).transitionDuration.split(",").every(duration => parseFloat(duration) === 0)))).toBe(true);
       expect(await hostWallet()).toBe(priorWallet - giftCost);
       await guest.reload({ waitUntil: "domcontentloaded" });
       await guest.locator("#open-social-btn").click();
@@ -267,7 +270,7 @@ test("two authenticated browsers join a private 1v1 and share a verified move", 
       await saveEvidence(guest, "domino-beta6-gift-opening.png");
       await guest.locator("#gift-opening-close").click();
       await expect(guest.locator("#account-gifts-list .gift-inventory-card")).toHaveCount(1);
-      console.log("Loopback browser: real gift debited only after confirm, animated for peer, opened from inbox and in vault");
+      console.log("Loopback browser: real gift debited only after confirm, shown without animation for peer, opened from inbox and in vault");
 
     }
   } catch (error) {

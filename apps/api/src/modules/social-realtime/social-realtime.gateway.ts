@@ -30,6 +30,7 @@ export class SocialRealtimeGateway implements OnModuleInit, OnModuleDestroy {
       this.forwardLiveEvent(event.playerId, event.type, event.data);
     });
 
+    this.socialService.friendPresenceStatusHandler = (playerId) => this.realtimeService.getPresence(playerId)?.status;
     this.socialService.isPlayerOnlineHandler = (playerId: string) => {
       const presence = this.realtimeService.getPresence(playerId);
       return presence?.status === "online" || presence?.status === "in_game";
@@ -127,11 +128,13 @@ export class SocialRealtimeGateway implements OnModuleInit, OnModuleDestroy {
           message,
           threadPlayerId: receiverPlayerId
         };
-        this.realtimeService.emitSocketEventToPlayer(receiverPlayerId, "dm:new", {
-          message,
-          threadPlayerId: claims.playerId
-        });
         ack?.(ackPayload);
+        if (!result.duplicate) {
+          this.realtimeService.emitSocketEventToPlayer(receiverPlayerId, "dm:new", {
+            message,
+            threadPlayerId: claims.playerId
+          });
+        }
       } catch (error: any) {
         const errorPayload = {
           ok: false,
@@ -152,13 +155,7 @@ export class SocialRealtimeGateway implements OnModuleInit, OnModuleDestroy {
 
       try {
         await this.socialService.markDirectMessageThreadReadForPlayer(player, threadPlayerId);
-        const readPayload = {
-          threadPlayerId,
-          readerPlayerId: claims.playerId,
-          readAt: new Date().toISOString()
-        };
-        this.realtimeService.emitSocketEventToPlayer(threadPlayerId, "dm:read", readPayload);
-        ack?.({ ok: true, ...readPayload });
+        ack?.({ ok: true });
       } catch (error: any) {
         ack?.({ ok: false, error: String(error?.message || "message_read_failed") });
       }
@@ -430,6 +427,11 @@ export class SocialRealtimeGateway implements OnModuleInit, OnModuleDestroy {
     }
 
 
+
+    if (type === "message_read") {
+      this.server.to(`player:${key}`).emit("dm:read", data);
+      return;
+    }
 
     if (type === "invite_update") {
       const inviteType = String(data?.type || "").trim();

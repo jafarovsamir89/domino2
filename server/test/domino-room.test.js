@@ -1778,3 +1778,139 @@ test("classic101 custom snapshots round-trip matchState and board flags", async 
     assert.equal(telefonSnapshot.matchStateJson, "");
     assert.equal(telefonSnapshot.state.matchStateJson, "");
 });
+
+function setupGoshaRoom({ team = false, mode = "telefon", instantWinEnabled = true } = {}) {
+    const room = Object.create(DominoRoom.prototype);
+    room.gameMode = mode;
+    room.roomMode = team ? "team" : "ffa";
+    room.totalPlayers = team ? 4 : 2;
+    room.instantWinEnabled = instantWinEnabled;
+    room.internalBoard = new Board();
+    room.hands = [
+        [new Tile(2, 2), new Tile(3, 3), new Tile(4, 6)],
+        [new Tile(2, 6)],
+        [new Tile(3, 6)],
+        [new Tile(2, 4)],
+    ].slice(0, room.totalPlayers);
+    room.boneyard = [];
+    const playerOrder = Array.from({ length: room.totalPlayers }, (_, i) => `seat-${i}`);
+    room.state = {
+        playerOrder,
+        players: new Map(playerOrder.map((sid, i) => [sid, { name: `Player ${i}`, score: 0, isConnected: true }])),
+        currentPlayerIndex: 0,
+        gameActive: true,
+        turnVersion: 8,
+        isTeamMode: team,
+        teamScores: [0, 0],
+    };
+    const deltas = [];
+    const acks = [];
+    const gameEvents = [];
+    room.broadcast = (name, payload) => gameEvents.push([name, payload]);
+    room.broadcastGameDelta = delta => deltas.push(delta);
+    room.clearTurnTimer = () => {};
+    room.scheduleTurnAdvance = delay => gameEvents.push(["advance", delay]);
+    room.endRound = (winner, instant) => gameEvents.push(["round-ended", { winner, instant }]);
+    const client = { sessionId: playerOrder[0], send: (name, payload) => acks.push([name, payload]) };
+    return { room, client, deltas, acks, gameEvents };
+}
+
+test("Qoşa is one authoritative action, rejecting stale retries and awarding only the combined score", () => {
+    const { room, client, deltas, acks, gameEvents } = setupGoshaRoom({ team: true });
+    room.internalBoard.placeFirst(new Tile(2, 3));
+    const expected = room.buildTurnInfoForPlayer(0).goshaCombo;
+    assert.equal(expected.score, 10);
+    assert.equal(expected.matches.length, 2);
+
+    room.handleGosha(client, { turnVersion: 8, actionId: "test-combo" });
+    assert.equal(deltas.length, 1);
+    assert.equal(deltas[0].action, "gosha");
+    assert.equal(deltas[0].scoreDelta, 10);
+    assert.deepEqual(deltas[0].boardDelta.placements.map(({ tile }) => tile), [{ a: 2, b: 2 }, { a: 3, b: 3 }]);
+    assert.deepEqual(room.hands[0].map(tile => tile.id), ["4-6"]);
+    assert.equal(room.internalBoard.nodes.length, 3);
+    assert.equal(room.state.players.get("seat-0").score, 10);
+    assert.deepEqual(room.state.teamScores, [10, 0]);
+    assert.ok(gameEvents.some(([name]) => name === "advance"));
+
+    room.handleGosha(client, { turnVersion: 8, actionId: "test-retry" });
+    assert.equal(acks.at(-1)[1].reason, "stale_turn");
+    assert.equal(deltas.length, 1);
+    assert.equal(room.internalBoard.nodes.length, 3);
+    assert.deepEqual(room.state.teamScores, [10, 0]);
+});
+
+test("Qoşa refuses a stale placement atomically and cannot be submitted in 101", () => {
+    for (const mode of ["telefon", "classic101"]) {
+        const { room, client, deltas, acks, gameEvents } = setupGoshaRoom({ mode });
+        room.internalBoard.placeFirst(new Tile(2, 3));
+        const before = room.internalBoard.toJSON();
+        if (mode === "telefon") {
+            const combo = room.buildTurnInfoForPlayer(0).goshaCombo;
+            combo.matches[1].nodeId = 999;
+            assert.equal(room.performGosha(0, combo), false);
+        } else {
+            room.handleGosha(client, { actionId: "test-disabled", turnVersion: 8 });
+            assert.equal(acks.at(-1)[1].reason, "invalid_gosha");
+        }
+        assert.deepEqual(room.internalBoard.toJSON(), before);
+        assert.equal(room.hands[0].length, 3);
+        assert.equal(room.state.players.get("seat-0").score, 0);
+        assert.deepEqual(deltas, []);
+        assert.deepEqual(gameEvents, []);
+    }
+});
+
+test("Qoşa worth 35 honors the configured instant-win switch", () => {
+    for (const enabled of [true, false]) {
+        const { room, client, deltas, gameEvents } = setupGoshaRoom({ instantWinEnabled: enabled });
+        const board = room.internalBoard;
+        board.placeFirst(new Tile(1, 1));
+        for (const [side, pip] of [["left", 4], ["right", 5], ["top", 6], ["bottom", 2]]) {
+            board.placeTile(new Tile(1, pip), board.findOpenEndIndex(0, side));
+        }
+        board.placeTile(new Tile(2, 5), board.openEnds.findIndex(end => end.value === 2));
+        room.hands = [[4, 5, 6].map(pip => new Tile(pip, pip)).concat(new Tile(0, 3)), [new Tile(4, 6)]];
+        assert.equal(room.buildTurnInfoForPlayer(0).goshaCombo.score, 35); // 8 + 10 + 12 + 5
+        room.handleGosha(client, { turnVersion: 8, actionId: "test-35" });
+        assert.equal(deltas[0].scoreDelta, 35);
+        assert.equal(deltas[0].isFinalMove, enabled);
+        assert.equal(gameEvents.some(([name]) => name === "round-ended"), enabled);
+        assert.equal(gameEvents.some(([name]) => name === "advance"), !enabled);
+    }
+});
+
+test("Telefon 365 FFA winner is the highest scoring seat, not the first seat past 365", () => {
+    const { room, gameEvents } = setupGoshaRoom();
+    room.state.players.get("seat-0").score = 365;
+    room.state.players.get("seat-1").score = 375;
+    room.endDeal(0, false);
+    assert.deepEqual(gameEvents.at(-1), ["round-ended", { winner: 1, instant: false }]);
+});
+
+test("finished Telefon match keeps its winner and final scores in full_state without settling twice", async () => {
+    const { room, client, gameEvents } = setupGoshaRoom();
+    room.currentStakeKey = "free";
+    room.state.teamRoundWins = [0, 0];
+    room.state.players.get("seat-0").score = 365;
+    room.state.players.get("seat-0").roundWins = 0;
+    room.state.players.get("seat-1").score = 375;
+    room.state.players.get("seat-1").roundWins = 0;
+    room.state.matchRound = 1;
+    room.syncState = () => {};
+    const receipts = [];
+    room.recordMatchResult = (...receipt) => receipts.push(receipt);
+
+    await DominoRoom.prototype.endRound.call(room, 1, false);
+    const event = gameEvents.find(([name]) => name === "round_end")[1];
+    const full = room.buildFullStatePayloadForClient(client);
+    assert.equal(full.matchOver, true);
+    assert.equal(full.gameActive, false);
+    assert.equal(full.gameOverReason, "completed");
+    assert.equal(full.gameOverWinnerIndex, event.winnerIndex);
+    assert.deepEqual(full.players.map(player => player.score), event.players.map(player => player.score));
+    assert.deepEqual(full.turnInfo, { validMoves: [], goshaCombo: null });
+    assert.equal(room.buildSchemaStateSnapshot().completedWinnerIndex, 1);
+    room.buildFullStatePayloadForClient(client);
+    assert.equal(receipts.length, 1);
+});

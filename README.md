@@ -38,7 +38,7 @@ Located in the `/apps` and `/packages` directories. This is the modernized archi
 The goal of the game is to score points by making the sum of all open ends of the domino chain a multiple of **5**.
 - **The Telephone (Spinner)**: The first double played on the board becomes the "Telephone". It allows connections on all four sides (top, bottom, left, right).
 - **Scoring**: If the sum of open ends is 5, 10, 15, 20, etc., you get that many points.
-- **Gosha (Combo)**: If you have tiles that match all open ends and the resulting sum is a multiple of 5, you can play them all at once.
+- **Gosha (Combo)**: You can play two, three or four doubles at once, each on a different matching open end. The final board total must be a positive multiple of five; the combined move scores only once.
 - **Fish (Рыба)**: If no player can make a move, the round ends in a "Fish". The player with the fewest points in hand wins the bonus.
 
 ## 🚀 Building and Running
@@ -118,7 +118,7 @@ The project includes automated scripts for deploying to Google Cloud in the `/sc
 Цель игры - заработать очки, делая так, чтобы сумма всех открытых концов цепочки домино была кратна **5**.
 - **Телефон (Спиннер)**: Первый дубль, сыгранный на доске, становится "Телефоном". К нему можно присоединять костяшки со всех четырех сторон (сверху, снизу, слева, справа).
 - **Подсчет очков**: Если сумма открытых концов равна 5, 10, 15, 20 и т.д., вы получаете соответствующее количество очков.
-- **Гоша (Комбо)**: Если у вас есть костяшки, которые подходят ко всем открытым концам, и итоговая сумма кратна 5, вы можете сыграть их все одновременно.
+- **Гоша (Комбо)**: Можно сыграть два, три или четыре дубля одновременно: каждый на свой подходящий открытый конец. Общая сумма на столе после всего хода должна быть положительной и кратной 5; очки начисляются один раз.
 - **Рыба**: Если ни один игрок не может сделать ход и базар пуст, раунд заканчивается "Рыбой". Игрок с наименьшим количеством очков на руках выигрывает бонус.
 
 ## 🚀 Сборка и запуск

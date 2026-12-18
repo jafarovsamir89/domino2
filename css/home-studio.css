@@ -253,7 +253,13 @@
 #start-screen .auth-landing-card :is(.modal-desc, .account-legal-copy) { color: var(--home-dim); }
 #start-screen .auth-landing-card .modal-desc { font-size: .83rem; }
 #start-screen .auth-landing-card .account-legal-copy a { color: #e8cb91; }
-#start-screen .auth-landing-card .auth-provider-btn { border-radius: 8px; }
+#start-screen .auth-landing-card .auth-provider-btn {
+    border: 1px solid var(--club-edge);
+    border-radius: 8px;
+    background: var(--club-selected);
+    color: var(--home-ink);
+    box-shadow: none;
+}
 #start-screen .auth-landing-card #studio-tester-login {
     margin: 0;
     background: #314033;
@@ -278,4 +284,29 @@
 }
 @media (prefers-reduced-motion: reduce) {
     #start-screen .start-hero-face { transition: none; }
+}
+
+/* The host can choose a full match from the same place they set the room size. */
+#online-telefon-rules .toggle-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    text-transform: none;
+    letter-spacing: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+#online-telefon-rules .toggle-card input[type="checkbox"] {
+    accent-color: #8d5134;
+}
+#online-telefon-rules .toggle-card input:focus-visible {
+    outline: 2px solid #bf9767;
+    outline-offset: 3px;
+}
+#online-telefon-rules .toggle-copy small {
+    display: block;
+    margin-top: .2rem;
+    color: inherit;
+    font-size: .77rem;
+    line-height: 1.35;
 }

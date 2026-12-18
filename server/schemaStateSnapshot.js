@@ -6,6 +6,8 @@ function buildSchemaStateSnapshotData({ state, roomMode = "", scoreMode = "" }) 
         currentPlayerIndex: state?.currentPlayerIndex,
         boneyardCount: state?.boneyardCount,
         gameActive: state?.gameActive,
+        completedWinnerIndex: state?.matchOver && state?.gameOverReason === "completed"
+            ? state.gameOverWinnerIndex : -1,
         matchRound: state?.matchRound,
         deal: state?.deal,
         gameMode: String(state?.gameMode || state?.mode || "telefon").trim() || "telefon",
@@ -83,6 +85,7 @@ function buildRestoredSchemaStateData({ snapshot, currentState, totalPlayers, sa
     const playerRows = Array.isArray(snapshot?.players) ? snapshot.players : [];
     const players = buildRestoredPlayerRows({ playerRows, sanitizeName });
     const playerOrder = normalizeRestoredPlayerOrder({ snapshot, playerRows });
+    const completedWinnerIndex = snapshot?.completedWinnerIndex;
 
     return {
         playerOrder,
@@ -90,6 +93,8 @@ function buildRestoredSchemaStateData({ snapshot, currentState, totalPlayers, sa
         currentPlayerIndex: Number(snapshot?.currentPlayerIndex || 0),
         boneyardCount: Number(snapshot?.boneyardCount || 0),
         gameActive: Boolean(snapshot?.gameActive),
+        completedWinnerIndex: !snapshot?.gameActive && Number.isInteger(completedWinnerIndex)
+            && completedWinnerIndex >= 0 && completedWinnerIndex < playerOrder.length ? completedWinnerIndex : -1,
         matchRound: Number(snapshot?.matchRound || 1),
         deal: Number(snapshot?.deal || 1),
         gameMode: String(snapshot?.gameMode || snapshot?.mode || "telefon").trim() || "telefon",

@@ -15,15 +15,15 @@ const motifs = {
 };
 export function giftPresentation(gift, t) {
     const key = [gift?.assetKey, gift?.key].find((value) => Object.hasOwn(motifs, value));
-    const [motif, color, shape] = key ? motifs[key] : ['star', '#b9b6ff', 'M50 7v20M40 17h20 M13 48v16M5 56h16 M87 48v16M79 56h16'];
+    const [motif, color, shape] = key ? motifs[key] : ['star', '#bda67b', 'M50 7v20M40 17h20 M13 48v16M5 56h16 M87 48v16M79 56h16'];
     const existing = String(gift?.name || '').trim();
     const title = key && (!existing || /^gift[ _-]?\d+$/i.test(existing)) ? t('gift-studio-' + key) : existing || t('gift-button');
     return { motif, color, shape, title };
 }
-export function makeGiftArt(gift, t, stillPath, { animated = false } = {}) {
+export function makeGiftArt(gift, t, stillPath) {
     const { motif, color, shape } = giftPresentation(gift, t);
     const art = document.createElement('span');
-    art.className = 'gift-art' + (animated ? ' gift-art--animated' : '');
+    art.className = 'gift-art';
     art.dataset.motif = motif;
     art.style.setProperty('--gift-accent', color);
     art.setAttribute('aria-hidden', 'true');
@@ -37,8 +37,12 @@ export function makeGiftArt(gift, t, stillPath, { animated = false } = {}) {
     img.className = 'gift-art-object';
     img.alt = '';
     img.decoding = 'async';
-    if (!animated) img.loading = 'lazy';
-    if (stillPath) img.src = stillPath;
+    if (!stillPath) {
+        art.classList.add('gift-art--fallback');
+        art.append(field, svg);
+        return art;
+    }
+    img.src = stillPath;
     img.addEventListener('error', () => { img.remove(); art.classList.add('gift-art--fallback'); }, { once: true });
     art.append(field, svg, img);
     return art;

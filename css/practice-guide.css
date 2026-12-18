@@ -9,17 +9,17 @@
     min-width: 0;
     max-width: 100%;
     flex: 1 1 170px;
-    color: #d6e3ec;
+    color: var(--club-muted);
 }
 #practice-options summary,
 #practice-rules-open {
     min-height: 48px;
     box-sizing: border-box;
     padding: 11px 12px;
-    border: 1px solid #506e82;
+    border: 1px solid var(--club-line);
     border-radius: 12px;
-    background: #192936;
-    color: #e9f3fa;
+    background: var(--club-panel);
+    color: var(--club-ink);
     font: inherit;
     font-size: .85rem;
     line-height: 1.45;
@@ -43,9 +43,9 @@
     min-height: 48px;
     border-radius: 10px;
     padding: 7px 10px;
-    border: 1px solid #506e82;
-    background: #20374c;
-    color: #fff1d7;
+    border: 1px solid var(--club-line);
+    background: var(--club-surface);
+    color: var(--club-ink);
     font: inherit;
 }
 #practice-rules-dialog {
@@ -54,30 +54,30 @@
     box-sizing: border-box;
     margin: auto;
     padding: clamp(16px, 5vw, 24px);
-    border: 1px solid #506e82;
+    border: 1px solid var(--club-line);
     border-radius: 18px;
-    background: #192936;
-    color: #e9f3fa;
+    background: var(--club-panel);
+    color: var(--club-ink);
     text-align: left;
     overflow: auto;
-    box-shadow: 0 16px 36px #080e16aa;
+    box-shadow: 0 16px 36px #0006;
 }
-#practice-rules-dialog::backdrop { background: #08111bce; }
-#practice-rules-dialog h2 { margin: 0 0 12px; font-size: 1.25rem; color: #fff1d7; }
+#practice-rules-dialog::backdrop { background: var(--club-scrim); }
+#practice-rules-dialog h2 { margin: 0 0 12px; font-size: 1.25rem; color: var(--club-ink); }
 #practice-rules-dialog p { margin: 0 0 12px; font-size: .95rem; line-height: 1.5; }
-#practice-rules-dialog .btn { min-height: 48px; width: 100%; margin-top: 4px; color: #18232e; background: #80e0c3; }
+#practice-rules-dialog .btn { min-height: 48px; width: 100%; margin-top: 4px; color: var(--club-on-paper); background: var(--club-paper); }
 :is(#practice-options, #practice-rules-dialog) :focus-visible,
-#practice-rules-open:focus-visible { outline: 2px solid #80e0c3; outline-offset: 2px; }
+#practice-rules-open:focus-visible { outline: 2px solid var(--club-paper); outline-offset: 2px; }
 
 #shared-room-preview {
-    border: 1px solid #506e82;
+    border: 1px solid var(--club-line);
     border-radius: 14px;
     padding: 8px 10px 10px;
-    background: #20374c;
+    background: var(--club-surface);
 }
 .shared-room-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .shared-room-preview-actions .btn { flex: 1 0 auto; min-height: 48px; }
-.shared-room-preview-actions .btn:focus-visible { outline: 2px solid #80e0c3; }
+.shared-room-preview-actions .btn:focus-visible { outline: 2px solid var(--club-paper); }
 
 #voice-slot .voice-ptt-btn {
     min-width: 48px;
@@ -98,7 +98,7 @@
 #voice-slot .voice-ptt-btn:focus-visible { outline: 2px solid #fff1d7; outline-offset: 2px; }
 
 .practice-help-bar { min-width: 0; max-width: 100%; }
-#practice-options summary, #practice-rules-open, #practice-difficulty { border-color: #7294a8; }
+#practice-options summary, #practice-rules-open, #practice-difficulty { border-color: var(--club-edge); }
 #game-screen .message-area {
     padding-inline: clamp(30px, 11vw, 57px);
     overflow-wrap: anywhere;

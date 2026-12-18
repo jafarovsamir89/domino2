@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, access } from 'node:fs/promises';
 
 const paths = [
-  'index.html', 'sw.js', 'css/home-studio.css', 'css/profile.css', 'css/style.css', 'css/baku.css', 'css/studio-font.css', 'css/tile-skins.css', 'css/gift-studio.css', 'js/gift-studio.js', 'js/cosmetics-catalog.js', 'css/sound-reactions.css',
+  'index.html', 'sw.js', 'css/board-beta9.css', 'js/board.js', 'shared/domino-board-core.cjs', 'shared/domino-rulesets.cjs', 'css/home-studio.css', 'css/profile.css', 'css/style.css', 'css/baku.css', 'css/studio-font.css', 'css/tile-skins.css', 'css/gift-studio.css', 'js/gift-studio.js', 'js/cosmetics-catalog.js', 'css/sound-reactions.css',
   'assets/fonts/Inter-cyrillic.woff2', 'assets/fonts/Inter-latin-ext.woff2', 'assets/fonts/Inter-latin.woff2', 'assets/fonts/Inter-OFL.txt', 'css/practice-guide.css', 'js/practice-guide.js', 'js/app.js', 'js/splash.js',
     ...['olive', 'slate', 'emerald', 'walnut', 'caspian', 'claret'].map(name => `assets/cosmetics/table/club-${name}.svg`),
    'assets/cosmetics/table/table_skin_03.webp', 'assets/cosmetics/table/table_skin_05.webp',
@@ -17,6 +17,38 @@ for (const path of paths) {
   ]);
   if (!source.equals(mirror)) {
     console.error(`Web asset differs from Android mirror: ${path}`);
+    mismatches++;
+  }
+}
+// The worker keys its cache by the complete URL, including a version query.
+const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const worker = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
+const precache = worker.match(/const ASSETS = \[([\s\S]*?)\];/)?.[1] ?? '';
+const pathsInWorker = new Set([...precache.matchAll(/'([^']+)'/g)].map(([, path]) => path));
+const base = new URL('https://offline.local/');
+async function checkEntry(path, from = base) {
+  const url = new URL(path, from);
+  if (url.origin !== base.origin || !/^\/(css|js|shared)\//.test(url.pathname)) return;
+  if (!pathsInWorker.has(url.pathname + url.search)) {
+    console.error(`Offline cache is missing exact entry: ${url.pathname + url.search}`);
+    mismatches++;
+  }
+}
+for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+  await checkEntry(url);
+}
+for (const path of ['/js/app.js', '/js/renderer.js']) {
+  const source = await readFile(new URL('..' + path, import.meta.url), 'utf8');
+  for (const [, dependency] of source.matchAll(/^import\s+.*?['"](\.\/[^'"]+)['"]/gm)) {
+    await checkEntry(dependency, new URL(path, base));
+  }
+}
+for (const path of pathsInWorker) {
+  if (path === '/') continue;
+  try {
+    await access(new URL('../www' + new URL(path, base).pathname, import.meta.url));
+  } catch {
+    console.error(`Offline cache lists an asset absent from Android web files: ${path}`);
     mismatches++;
   }
 }

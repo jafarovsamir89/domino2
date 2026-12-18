@@ -9,7 +9,7 @@ async function fixture(page, lang = 'ru') {
     const expensiveGift = { ...gift, key: 'gift_002', assetKey: 'gift_002', name: 'Test vase', coinCost: 900 };
     const skins = () => state.empty ? [] : [
         { key: 'table_skin_default', name: 'Classic', owned: true, equipped: state.equipped === null, price: 0, isActive: true },
-        { key: 'table_skin_02', name: 'Blue felt', owned: state.owned, equipped: state.equipped === 'table_skin_02', price: 75, isActive: true },
+        { key: 'table_skin_02', name: 'Graphite slate', owned: state.owned, equipped: state.equipped === 'table_skin_02', price: 75, isActive: true },
         { key: 'table_skin_03', name: 'Gold felt', owned: false, equipped: false, price: 325, isActive: true },
         { key: 'table_skin_04', name: 'Inactive', owned: false, equipped: false, price: 45, isActive: false },
     ];
@@ -76,7 +76,7 @@ async function fixture(page, lang = 'ru') {
 
 const card = (page, suffix) => page.locator(`#cosmetics-shop-table-skins-grid [data-skin-key="table_skin_${suffix}"]`);
 
-test('mobile cosmetics distinguishes available, owned, equipped, insufficient and disabled items', async ({ page }, info) => {
+test('mobile cosmetics distinguishes available, owned, equipped and unaffordable items, hiding inactive ones', async ({ page }, info) => {
     await page.setViewportSize({ width: 320, height: 568 });
     const { state } = await fixture(page);
     await page.locator('#start-cosmetics-shop-btn').click();
@@ -85,8 +85,7 @@ test('mobile cosmetics distinguishes available, owned, equipped, insufficient an
     await expect(card(page, '02').locator('.table-skin-price')).toContainText('75');
     await expect(card(page, '03')).toContainText('Недостаточно монет');
     await expect(card(page, '03').locator('button')).toBeDisabled();
-    await expect(card(page, '04')).toContainText('Недоступно');
-    await expect(card(page, '04').locator('button')).toBeDisabled();
+    await expect(card(page, '04')).toHaveCount(0); // inactive catalog offerings are hidden
     await expect(card(page, 'default').locator('button')).toBeDisabled();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.screenshot({ path: info.outputPath('cosmetics-mobile.png') });
@@ -147,7 +146,7 @@ test('gift sends once to selected social recipient, keeps error local, no match 
     await confirm.evaluate((button) => { button.click(); button.click(); });
     await expect(page.locator('.gift-picker-status')).toContainText('Hədiyyə göndərildi');
     await expect(page.locator('.gift-picker-receipt [data-motif="steam"]')).toHaveCount(1);
-    await expect(page.locator('.gift-studio-burst')).toHaveCount(0);
+    await expect(page.locator('.gift-room-notice')).toHaveCount(0);
     await expect(tea).toBeEnabled();
     expect(state.gifts).toHaveLength(1);
     expect(state.gifts[0]).toMatchObject({ recipientPlayerId: friend.id, giftKey: 'gift_001', contextType: 'social', contextId: '', fromInventory: false });
@@ -179,9 +178,9 @@ test('received gift opens inventory and is marked read without minting it again'
     await page.screenshot({ path: info.outputPath('gift-received-desktop.png') });
 });
 
-test('room gift broadcasts only after API confirmation; reduced motion stays still', async ({ page }, info) => {
+test('room gift broadcasts only after API confirmation and always stays still', async ({ page }, info) => {
     const { state, friend } = await fixture(page, 'en');
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate((recipient) => {
         const game = window.game;
         game.currentRoomState = { roomId: 'room-fixture', players: [{ playerId: recipient.id, name: recipient.displayName }] };
@@ -194,10 +193,11 @@ test('room gift broadcasts only after API confirmation; reduced motion stays sti
     await page.locator('#gift-picker [data-gift-key="gift_001"]').click();
     expect(await page.evaluate(() => window.testGiftRoomEvents ?? [])).toEqual([]);
     await page.locator('#gift-confirm-send').press('Enter');
-    await expect(page.locator('.gift-studio-burst')).toBeVisible();
-    await expect(page.locator('.gift-studio-burst .gift-art-object')).toHaveCSS('animation-name', 'none');
-    await expect(page.locator('.gift-studio-burst video')).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath('gift-room-reduced.png') });
+    await expect(page.locator('.gift-room-notice')).toBeVisible();
+    await expect(page.locator('.gift-room-notice .gift-art-object')).toHaveCSS('animation-name', 'none');
+    await expect(page.locator('.gift-room-notice')).toHaveCSS('transition-duration', '0s');
+    await expect(page.locator('.gift-room-notice video')).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('gift-room-notice.png') });
     expect(state.gifts).toHaveLength(1);
     expect(await page.evaluate(() => window.testGiftRoomEvents)).toHaveLength(1);
     expect(state.gifts[0]).toMatchObject({ giftKey: 'gift_001', contextType: 'room', contextId: 'room-fixture' });

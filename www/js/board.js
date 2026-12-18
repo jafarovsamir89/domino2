@@ -233,57 +233,79 @@ export class Board {
     }
 
     getGoshaCombo(hand) {
-        this.normalizeOpenEnds();
-        if (this.isEmpty || this.openEnds.length < 2) return null;
+        if (!this.scoringEnabled || this.isEmpty || !Array.isArray(hand)
+            || !this.openEnds || this.openEnds.length < 2) return null;
+        const seenTiles = new Set(this.nodes.map(({ tile }) => tile.id));
+        const doubles = [];
+        for (let tileIndex = 0; tileIndex < hand.length; tileIndex++) {
+            const tile = hand[tileIndex];
+            if (!tile?.isDouble || seenTiles.has(tile.id)) continue;
+            seenTiles.add(tile.id);
+            doubles.push({ tile, tileIndex });
+        }
+        if (doubles.length < 2) return null;
+        const initialBoard = cloneBoard(this);
+        initialBoard.normalizeOpenEnds();
+        // A compound move covers different ends from the start of the turn.
+        const ends = initialBoard.openEnds;
+        if (ends.length < 2) return null;
         let bestCombo = null;
-        let bestScore = 0;
-
-        const search = (boardState, availableTiles, chain = []) => {
-            const options = [];
-            for (const oe of boardState.openEnds) {
-                for (const item of availableTiles) {
-                    if (item.tile?.isDouble && item.tile.a === oe.value) {
-                        options.push({
-                            tileIndex: item.tileIndex,
-                            tile: item.tile,
-                            nodeId: oe.nodeId,
-                            side: oe.side,
-                            value: oe.value
-                        });
+        const search = (boardState, unusedEnds, availableTiles, matches) => {
+            for (const end of unusedEnds) {
+                for (const { tile, tileIndex } of availableTiles) {
+                    if (tile.a !== end.value) continue;
+                    const sim = cloneBoard(boardState);
+                    const endIndex = sim.findOpenEndIndex(end.nodeId, end.side);
+                    if (endIndex < 0) continue;
+                    const nodeCount = sim.nodes.length;
+                    const score = sim.placeTile(tile, endIndex);
+                    if (sim.nodes.length !== nodeCount + 1) continue;
+                    const next = [...matches, { tileIndex, nodeId: end.nodeId, side: end.side, value: end.value }];
+                    if (next.length >= 2 && score > 0 && (!bestCombo
+                        || next.length > bestCombo.matches.length
+                        || (next.length === bestCombo.matches.length && score > bestCombo.score))) {
+                        bestCombo = { matches: next, score };
                     }
-                }
-            }
-
-            for (const option of options) {
-                const sim = cloneBoard(boardState);
-                const openEndIndex = sim.findOpenEndIndex(option.nodeId, option.side);
-                if (openEndIndex === -1) continue;
-                sim.placeTile(option.tile, openEndIndex);
-
-                const nextChain = chain.concat({
-                    tileIndex: option.tileIndex,
-                    nodeId: option.nodeId,
-                    side: option.side,
-                    value: option.value
-                });
-                const score = sim.calculateScore();
-                if (nextChain.length >= 2 && score > 0) {
-                    if (!bestCombo || nextChain.length > bestCombo.length || (nextChain.length === bestCombo.length && score > bestScore)) {
-                        bestCombo = nextChain;
-                        bestScore = score;
+                    if (unusedEnds.length > 1 && availableTiles.length > 1 && next.length < 4) {
+                        search(sim, unusedEnds.filter((item) => item !== end),
+                            availableTiles.filter((item) => item.tileIndex !== tileIndex), next);
                     }
-                }
-
-                const remainingTiles = availableTiles.filter((item) => item.tileIndex !== option.tileIndex);
-                if (remainingTiles.length > 0) {
-                    search(sim, remainingTiles, nextChain);
                 }
             }
         };
+        search(initialBoard, ends, doubles, []);
+        return bestCombo;
+    }
 
-        search(this, hand.map((tile, tileIndex) => ({ tile, tileIndex })));
-
-        return bestCombo ? { matches: bestCombo.map((m) => ({ ...m })), score: bestScore } : null;
+    // Simulate before committing. If any placement is stale or invalid, the
+    // caller's original board, hand and score are left completely untouched.
+    stageGosha(hand, matches) {
+        if (!this.scoringEnabled || this.isEmpty || !Array.isArray(hand) || !Array.isArray(matches)
+            || matches.length < 2 || matches.length > 4) return null;
+        const board = cloneBoard(this);
+        board.normalizeOpenEnds();
+        const originalEnds = new Set(board.openEnds.map(({ nodeId, side }) => `${nodeId}:${side}`));
+        const usedIndices = new Set();
+        const usedTileIds = new Set(board.nodes.map(({ tile }) => tile.id));
+        const placements = [];
+        for (const match of matches) {
+            const { tileIndex, nodeId, side } = match || {};
+            if (!Number.isInteger(tileIndex) || !Number.isInteger(nodeId) || typeof side !== 'string'
+                || usedIndices.has(tileIndex) || !originalEnds.delete(`${nodeId}:${side}`)) return null;
+            const tile = hand[tileIndex];
+            const endIndex = board.findOpenEndIndex(nodeId, side);
+            if (!tile?.isDouble || usedTileIds.has(tile.id) || endIndex < 0
+                || board.openEnds[endIndex].value !== tile.a) return null;
+            const nodeCount = board.nodes.length;
+            board.placeTile(tile, endIndex);
+            if (board.nodes.length !== nodeCount + 1) return null;
+            usedIndices.add(tileIndex);
+            usedTileIds.add(tile.id);
+            placements.push({ nodeId, side, tile: { a: tile.a, b: tile.b } });
+        }
+        const score = board.calculateScore();
+        if (score <= 0) return null;
+        return { board, hand: hand.filter((_, index) => !usedIndices.has(index)), placements, score };
     }
 
     getValidMoves(hand) {
