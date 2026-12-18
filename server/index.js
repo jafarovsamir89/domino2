@@ -13,7 +13,7 @@ const { RedisDriver } = require("@colyseus/redis-driver");
 const DominoRoom = require("./DominoRoom");
 const { resolvePlatformApiUrl, probePlatformApiUrl } = require("./economyConfig");
 const { getLiveSummary, getOpenRooms, getLiveSession } = require("./livePresence");
-const { resolveRoomIdByCode, resolveRoomCodeById } = require("./roomRegistry");
+const { resolveRoomIdByCode, resolveRoomCodeById, resolveRoomModeById } = require("./roomRegistry");
 const { buildReadinessHealth } = require("./health");
 
 const port = process.env.PORT || 2567;
@@ -279,7 +279,7 @@ app.get("/room-id/:code", (req, res) => {
             res.status(404).json({ error: "Room not found" });
             return;
         }
-        res.json({ code, roomId });
+        res.set("Cache-Control", "no-store").json({ code, roomId, gameMode: await resolveRoomModeById(roomId) });
     })().catch((err) => {
         console.error("[GameServer] room-id lookup failed:", err);
         res.status(500).json({ error: "Room lookup failed" });

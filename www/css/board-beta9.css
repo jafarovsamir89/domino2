@@ -346,3 +346,52 @@ html #game-screen :is(.opp-tile, .boneyard-stack .stack-tile) {
     #game-screen #player-hand .tile { width: 31px; height: 59px; --pip-size: 5px; }
     #game-screen .message-area { min-height: 22px; padding-block: 2px; }
 }
+
+/* Keep a rectangular hit target around the smaller printed pip. When two
+   anchors cannot coexist, the same buttons become a separate choice dock. */
+#game-screen .board-end-marker { border-radius: 0; }
+#game-screen .board-end-dock-label { display: none; }
+#game-screen .board-end-choices.is-reflowing .board-end-marker { pointer-events: none; }
+#game-screen .board-end-choices.is-docked {
+    position: fixed;
+    inset: auto auto var(--choice-dock-bottom) var(--choice-dock-left);
+    transform: translateX(-50%);
+    z-index: 31;
+    display: flex;
+    gap: 4px;
+    width: max-content;
+    max-width: calc(100% - 12px);
+    padding: 3px;
+    border: 1px solid #9c895e;
+    border-radius: 9px;
+    color: #2e2419;
+    background: #eee2cb;
+    box-shadow: 0 2px 5px #17130950;
+    pointer-events: auto;
+}
+#game-screen .board-end-choices.is-docked .board-choice-caption {
+    clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+}
+#game-screen .board-end-choices.is-docked .board-end-marker {
+    position: static;
+    transform: none !important;
+    grid-template-rows: auto auto;
+    gap: 1px;
+    min-width: 48px;
+    width: auto;
+    height: auto;
+    min-height: 48px;
+    padding: 3px 6px;
+    border: 1px solid #a49273;
+    border-radius: 5px;
+    background: #fff9e9;
+}
+#game-screen .is-docked .board-end-marker-face {
+    width: auto; height: auto; border: 0; box-shadow: none; background: none;
+}
+#game-screen .is-docked .board-end-dock-label {
+    display: block;
+    color: #493d2c;
+    font: 600 .68rem/1.1 system-ui,sans-serif;
+}
+#game-screen .is-docked .board-end-dock-label::after { content: attr(data-label); }

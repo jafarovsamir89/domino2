@@ -231,7 +231,7 @@ test("Studio profile tabs and settings work at 320px including local name, avata
     const name = page.locator("#account-edit-name-btn");
     await name.click();
     await page.locator("#account-name-modal-input").fill(" ");
-    await page.locator("#account-name-modal-save").click();
+    await expect(page.locator("#account-name-modal-save")).toBeDisabled();
     await expect(page.locator("#account-name-modal-status")).not.toBeEmpty();
     await page.locator("#account-name-modal-cancel").click();
     await expect(name).toBeFocused();

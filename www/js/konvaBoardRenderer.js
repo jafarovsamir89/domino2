@@ -5,7 +5,8 @@ export function getBoardFrameInsets(container, board) {
     const hasSideSeats = container?.closest('#game-screen')?.dataset.boardSeats === '4';
     // Only longer chains need the full end-marker gutter; early turns can use larger stones.
     const isDense = (board?.nodes?.length || 0) > 4;
-    const side = hasSideSeats ? 43 : isDense ? 47 : 30;
+    const clubRail = container?.closest('#game-screen')?.querySelector('.club-seats');
+    const side = hasSideSeats && clubRail ? 14 : hasSideSeats ? 43 : isDense ? 47 : 30;
     const vertical = isDense && container?.clientHeight >= 250 ? 46 : 22;
     return { side, vertical, pad: 7, maxScale: 1.2 };
 }
@@ -153,6 +154,7 @@ function buildSignature(board, layout, context = {}) {
         String(board?.crossNodeId ?? ''),
         String(board?.crossSidesClosed ?? ''),
         pendingTravel,
+        [...(context?.pendingBatch?.keys() || [])].join(','),
         animatedCount
     ].join('::');
 }
@@ -185,6 +187,8 @@ export class KonvaBoardRenderer {
         this.boardGroup = null;
         this.overlayGroup = null;
         this.emptyTextNode = null;
+        this.flightLayer = null;
+        this.flightRoot = null;
         this.metrics = readBoardMetrics();
         this.lowPowerMode = isLowPowerMode();
         this._resizeTimer = null;
@@ -299,6 +303,8 @@ export class KonvaBoardRenderer {
         this.boardGroup = null;
         this.overlayGroup = null;
         this.emptyTextNode = null;
+        this.flightLayer = null;
+        this.flightRoot = null;
         this.enabled = false;
         this.lastSignature = '';
         this.lastBoard = null;
@@ -641,7 +647,7 @@ export class KonvaBoardRenderer {
             ].join(';');
             this.anchorElsByNodeId.set(String(i), nodeAnchor);
 
-            const isPendingTravel = pendingTravelId && pendingTravelId === tileId;
+            const isPendingTravel = (pendingTravelId && pendingTravelId === tileId) || context?.pendingBatch?.has(tileId);
             const isActiveTravel = this.activeTileAnimations.has(tileId);
             const isNewestTile = i === lastNodeIndex && board.nodes.length > 1 && !this.animatedTileIds.has(tileId);
             const shouldUpdateGeometry = !isActiveTravel;
@@ -749,7 +755,7 @@ export class KonvaBoardRenderer {
                 this.animatedTileIds.add(tileId);
             }
 
-            entry.group.zIndex(i);
+            if (entry.group.parent === this.boardGroup) entry.group.zIndex(Math.min(i, this.boardGroup.children.length - 1));
         }
 
         for (const [tileId, entry] of this.tileGroupsById.entries()) {
@@ -931,31 +937,35 @@ export class KonvaBoardRenderer {
         for (const flight of this.activeTileAnimations.values()) flight.finish(settle);
     }
 
-    async animateTileTravel(tileId, sourceRect = null) {
+    async animateTileTravel(tileId, sourceRect = null, _sourceNode = null, { contact, delayMs = 0, combo = false } = {}) {
         const key = String(tileId);
         const existing = this.activeTileAnimations.get(key);
         if (existing) return existing.promise;
         const entry = this.tileGroupsById.get(key);
         if (!entry || !this.lastLayout) {
             this.revealTile(tileId);
+            if (!document.hidden) contact?.();
             return Promise.resolve();
         }
 
         const targetRect = this.getTileRect(tileId);
         if (!targetRect) {
             this.revealTile(tileId);
+            if (!document.hidden) contact?.();
             return Promise.resolve();
         }
 
         const Konva = getKonva();
         if (!Konva) {
             this.revealTile(tileId);
+            if (!document.hidden) contact?.();
             return Promise.resolve();
         }
 
         const reduceMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
         if (reduceMotion) {
             this.revealTile(tileId);
+            if (!document.hidden) contact?.();
             return Promise.resolve();
         }
 
@@ -973,6 +983,7 @@ export class KonvaBoardRenderer {
         const sourceLocal = this.screenRectToLocalPoint(layout, fallbackSourceRect);
         if (!sourceLocal) {
             this.revealTile(tileId);
+            if (!document.hidden) contact?.();
             return Promise.resolve();
         }
 
@@ -981,6 +992,7 @@ export class KonvaBoardRenderer {
         const distance = Math.hypot(dx, dy);
         if (!Number.isFinite(distance) || typeof Konva.Animation !== 'function') {
             this.revealTile(tileId);
+            if (!document.hidden) contact?.();
             return;
         }
 
@@ -988,11 +1000,30 @@ export class KonvaBoardRenderer {
             Number(fallbackSourceRect.height || targetRect.height) / Math.max(1, targetRect.height)));
         const arc = Math.min(26, Math.max(8, distance * layout.scale * .14)) / layout.scale;
         const tilt = dx < 0 ? -7 : 7;
-        const duration = this.lowPowerMode
-            ? Math.min(300, Math.max(200, distance / 1.45))
-            : Math.min(360, Math.max(240, distance / 1.15));
+        const screenDistance = distance * layout.scale;
+        const duration = combo ? 190 : this.lowPowerMode
+            ? Math.min(260, Math.max(170, screenDistance / 1.65))
+            : Math.min(290, Math.max(180, screenDistance / 1.5));
         const landAt = .85;
-        const layer = this.layer;
+        // On long chains do not repaint all 20+ tiles / hundreds of pips for
+        // every airborne frame. Reuse the same stone, not a bitmap clone.
+        // Create the extra canvas lazily, and cap its pixel ratio as before.
+        let layer = this.layer;
+        const onFlightLayer = (this.lastBoard?.nodes?.length || 0) >= 12;
+        if (onFlightLayer) {
+            if (!this.flightLayer) {
+                this.flightLayer = new Konva.Layer({ listening: false });
+                this.flightRoot = new Konva.Group({ listening: false });
+                this.flightLayer.add(this.flightRoot);
+                this.stage.add(this.flightLayer);
+                this.flightLayer.getCanvas().setPixelRatio(this.layer.getCanvas().getPixelRatio());
+            }
+            this.flightRoot.setAttrs({ x: layout.stageWidth / 2, y: layout.stageHeight / 2,
+                scaleX: layout.scale, scaleY: layout.scale });
+            entry.group.moveTo(this.flightRoot);
+            this.layer.batchDraw();
+            layer = this.flightLayer;
+        }
         let animation, resolve, done = false;
         const promise = new Promise((complete) => { resolve = complete; });
         const onVisibility = () => { if (document.hidden) finish(); };
@@ -1003,11 +1034,19 @@ export class KonvaBoardRenderer {
             animation?.stop();
             this.activeTileAnimations.delete(key);
             try {
+                if (onFlightLayer && this.boardGroup && this.tileGroupsById.get(key) === entry) {
+                    entry.group.moveTo(this.boardGroup);
+                    const i = this.lastBoard?.nodes?.findIndex(n => n.tile.id === key);
+                    if (i >= 0) entry.group.zIndex(Math.min(i, this.boardGroup.children.length - 1));
+                    this.layer?.batchDraw();
+                    layer.batchDraw();
+                }
                 if (settle && this.tileGroupsById.get(key) === entry) {
                     entry.group.position(targetLocal);
                     entry.group.rotation(0);
                     this.revealTile(key);
                     layer?.batchDraw();
+                    contact?.();
                 }
             } finally {
                 resolve();
@@ -1031,9 +1070,10 @@ export class KonvaBoardRenderer {
             entry.group.opacity(1);
             draw(0);
             animation = new Konva.Animation((frame) => {
-                const progress = Math.min(1, Math.max(0, Number(frame?.time || 0) / duration));
-                if (progress >= 1) { finish(); return false; }
+                const progress = Math.min(1, Math.max(0, (Number(frame?.time || 0) - delayMs) / duration));
                 draw(progress);
+                if (progress >= landAt) contact?.();
+                if (progress >= 1) { finish(); return false; }
                 return true;
             }, layer);
             document.addEventListener('visibilitychange', onVisibility);

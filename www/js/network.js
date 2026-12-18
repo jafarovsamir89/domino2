@@ -270,8 +270,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.connect("create", onReady, onError, null, extraOptions);
     }
 
-    joinGame(code, onReady, onError) {
-        this.connect("join", onReady, onError, code);
+    joinGame(code, onReady, onError, options = {}) {
+        this.connect("join", onReady, onError, code, options);
     }
 
     buildJoinOptions(extra = {}) {
@@ -356,19 +356,25 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         return this.sendResumeControl();
     }
 
-    async resolveRoomId(code) {
+    async resolveRoomPreview(code) {
         const roomCode = String(code || '').trim().toUpperCase();
         if (!roomCode) return null;
         const endpoint = this.getGameHttpBase().replace(/\/$/, '');
         try {
-            const response = await fetch(`${endpoint}/room-id/${encodeURIComponent(roomCode)}`);
+            const response = await fetch(`${endpoint}/room-id/${encodeURIComponent(roomCode)}`, { cache: "no-store" });
             if (!response.ok) return null;
             const data = await response.json();
-            return data?.roomId || null;
+            if (!data?.roomId || String(data.code || roomCode).toUpperCase() !== roomCode) return null;
+            const gameMode = ["telefon", "classic101"].includes(data.gameMode) ? data.gameMode : null;
+            return { roomId: String(data.roomId), gameMode };
         } catch (e) {
             console.warn('Failed to resolve room code:', e);
             return null;
         }
+    }
+
+    async resolveRoomId(code) {
+        return (await this.resolveRoomPreview(code))?.roomId || null;
     }
 
     async resolveRoomCode(roomId) {
@@ -386,6 +392,30 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         }
     }
 
+    waitForOwnRoomState(room, gameMode) {
+        // Socket admission isn't a seat. A server may accept the transport only to
+        // send room_closed. Require matching room, ruleset and our connected human.
+        return new Promise((resolve, reject) => {
+            const finish = (ok) => {
+                clearTimeout(timer);
+                if (this._seatReceipt === receipt) this._seatReceipt = null;
+                if (ok) resolve(true);
+                else reject(new Error(this.game.t?.('play-entry-unconfirmed') || 'Table entry not confirmed'));
+            };
+            const receipt = {
+                room, fail: () => finish(false),
+                observe: state => {
+                    const id = room.roomId || room.id;
+                    if (state?.roomId !== id || state.gameMode !== gameMode) return;
+                    if (state.players?.some(p => p.sessionId === room.sessionId && p.isConnected && !p.isBot)) finish(true);
+                }
+            };
+            const timer = setTimeout(receipt.fail, 9000);
+            this._seatReceipt?.fail();
+            this._seatReceipt = receipt;
+        });
+    }
+
     async connect(mode, onReady, onError, roomId = null, extraOptions = {}) {
         this.cancelReconnect();
         const initialized = await this.initClient();
@@ -396,7 +426,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         try {
             this.manualLeaveRequested = false;
             this.clearReconnectTimer();
-            const options = this.buildJoinOptions(extraOptions);
+            const { expectedRoomId, ...joinOptions } = extraOptions;
+            const options = this.buildJoinOptions(joinOptions);
 
             debugLog("[CLIENT_DEBUG] network:connect", {
                 mode,
@@ -414,7 +445,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                 room = await this.client.create("domino", options);
             } else {
                 const resolvedRoomId = await this.resolveRoomId(roomId);
-                if (!resolvedRoomId) {
+                if (!resolvedRoomId || (expectedRoomId && resolvedRoomId !== expectedRoomId)) {
                     throw new Error('Room not found or server unavailable');
                 }
                 room = await this.client.joinById(resolvedRoomId, options);
@@ -426,6 +457,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             });
             debugLog("Connected! Room ID:", connectedRoomId);
             this.game.resetOnlineCoinSummary?.();
+            if (mode === "join" && expectedRoomId) await this.waitForOwnRoomState(room, options.gameMode);
             if (onReady) onReady(connectedRoomId);
             if (mode === "create") {
                 this.resolveRoomCode(connectedRoomId).then((inviteCode) => {
@@ -472,6 +504,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                     }))
                     : []
             });
+            if (this._seatReceipt?.room === activeRoom) this._seatReceipt.observe(roomState);
             this.game.onRoomStateUpdate(roomState);
         });
 
@@ -543,7 +576,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         });
 
         onMessage("sound", (name) => {
-            this.game.playSound(name);
+            // Placement cues follow confirmed board contact, not the earlier unkeyed packet.
+            if (name !== "place" && name !== "gosha") this.game.playSound(name);
         });
 
         onMessage("round_stage", (payload) => {
@@ -568,10 +602,12 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
 
         onMessage("room_closed", (payload) => {
             debugLog("[CLIENT_DEBUG] room_closed received", payload || {});
+            if (this._seatReceipt?.room === activeRoom) this._seatReceipt.fail();
             this.game.onRoomClosed(payload);
         });
 
         activeRoom.onLeave(onlyWhileActive((code) => {
+            if (this._seatReceipt?.room === activeRoom) this._seatReceipt.fail();
             this.awaitingReconnectState = false;
             debugLog("Left room, code:", code);
             const token = activeRoom.reconnectionToken || this.getStoredReconnectionToken();

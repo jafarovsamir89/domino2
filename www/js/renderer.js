@@ -1,5 +1,6 @@
 import { KonvaBoardRenderer, getBoardFrameInsets } from './konvaBoardRenderer.js?v=club-board-9';
 
+import { initClubTable, updateClubHud, decorateClubSeat, buildClubReceipt, syncClubInspector } from './club-table.js';
 import { isEquippableTileSkin } from './cosmetics-catalog.js';
 
 const gsap = window.gsap;
@@ -42,6 +43,7 @@ function isKonvaBoardEnabled() {
 export class Renderer {
     constructor(app) {
         this.app = app;
+        this.clubTable = initClubTable(app);
         this.boardEl = document.getElementById('board');
         this.boardContainerEl = document.getElementById('board-container');
         this.handEl = document.getElementById('player-hand');
@@ -57,6 +59,8 @@ export class Renderer {
         this.passBtn = document.getElementById('pass-btn');
         this._pendingBoardTileTravel = null;
         this._activeTileTravel = null;
+        this._batchTileTravels = new Map();
+        this._activeDomTravels = new Map();
         this._animatedBoardTileIds = new Set();
         this._lastAnimatedBoardTileId = null;
         this._timeoutForfeitCountdownTimer = null;
@@ -260,6 +264,7 @@ export class Renderer {
                 g.appendChild(takeoverBadge);
             }
 
+            decorateClubSeat(this.clubTable, this.app, g, i, hi, (hands[i] || []).length, cur);
             if (hands.length === 4) {
                 const relativeSeat = (i - hi + hands.length) % hands.length;
                 if (relativeSeat === 1) {
@@ -635,12 +640,14 @@ export class Renderer {
     }
 
     renderBoard(board) {
+        syncClubInspector(this.clubTable, this, board);
         if (this.shouldUseKonvaBoard()) {
             try {
                 const renderer = this.ensureKonvaBoardRenderer();
                 if (renderer) {
                     renderer.render(board, {
                         pendingTravel: this._pendingBoardTileTravel,
+                        pendingBatch: this._batchTileTravels,
                         animatedBoardTileIds: this._animatedBoardTileIds,
                         lastAnimatedBoardTileId: this._lastAnimatedBoardTileId
                     });
@@ -737,7 +744,7 @@ export class Renderer {
                 el.classList.add('board-tile');
                 
                 const alreadyAnimated = this._animatedBoardTileIds.has(n.tile.id);
-                if (pendingTravel?.tileId === n.tile.id) {
+                if (pendingTravel?.tileId === n.tile.id || this._batchTileTravels.has(tileId)) {
                     el.style.visibility = 'hidden';
                 } else if (i === last && board.nodes.length > 1 && !alreadyAnimated) {
                     if (useGsap && this._lastAnimatedBoardTileId !== n.tile.id) {
@@ -792,25 +799,41 @@ export class Renderer {
         );
     }
 
-    animateTileTravel(tileId) {
-        const pending = this._pendingBoardTileTravel;
-        if (!pending || pending.tileId !== tileId) return Promise.resolve();
+    // Stage every destination before the one authoritative board render. The
+    // paired trajectories never perform moves or adjust points themselves.
+    stageTileBatch(entries) {
+        this._batchTileTravels.clear();
+        for (const item of entries) this._batchTileTravels.set(item.tileId, item);
+    }
+
+    animateTileTravel(tileId, { onContact, delayMs = 0, combo = false } = {}) {
+        const pending = this._batchTileTravels.get(tileId) ||
+            (this._pendingBoardTileTravel?.tileId === tileId ? this._pendingBoardTileTravel : null);
+        let contacted = false;
+        const contact = () => {
+            if (contacted) return;
+            contacted = true;
+            if (!document.hidden) onContact?.();
+        };
+        if (!pending) { contact(); return Promise.resolve(); }
+        this._batchTileTravels.delete(tileId);
+        if (this._pendingBoardTileTravel === pending) this._pendingBoardTileTravel = null;
+        const { sourceRect, sourceNode } = pending;
 
         if (this.shouldUseKonvaBoard()) {
-            this._pendingBoardTileTravel = null;
             const konvaRenderer = this._konvaBoardRenderer;
+            if (konvaRenderer?.lastContext?.pendingTravel === pending) konvaRenderer.lastContext.pendingTravel = null;
             if (konvaRenderer?.animateTileTravel) {
-                return konvaRenderer.animateTileTravel(tileId, pending.sourceRect, pending.sourceNode);
+                return konvaRenderer.animateTileTravel(tileId, sourceRect, sourceNode, { contact, delayMs, combo });
             }
             this.revealBoardTile(tileId);
+            contact();
             return Promise.resolve();
         }
 
-        this._pendingBoardTileTravel = null;
-        const { sourceRect, sourceNode } = pending;
-        this.cancelActiveTileTravel();
         const skip = () => {
             this.revealBoardTile(tileId);
+            contact();
             return Promise.resolve();
         };
         const targetEl = this.getBoardTileElement(tileId);
@@ -853,10 +876,10 @@ export class Renderer {
         const lift = Math.min(26, Math.max(8, distance * .085));
         const wobble = Math.min(8, Math.max(3, distance / 55)) * (dx < 0 ? -1 : 1);
         const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-        const duration = mobile ? Math.min(.30, Math.max(.20, distance / 1450))
-            : Math.min(.36, Math.max(.24, distance / 1150));
+        const duration = combo ? .19 : mobile ? Math.min(.26, Math.max(.17, distance / 1650))
+            : Math.min(.29, Math.max(.18, distance / 1500));
         const renderFrame = () => {
-            if (state.progress >= 1) { clone.style.transform = 'none'; return; }
+            if (state.progress >= 1) { clone.style.transform = 'none'; contact(); return; }
             const t = Math.min(1, state.progress / .85);
             const move = 1 - (1 - t) ** 2;
             const arc = Math.sin(Math.PI * move);
@@ -867,6 +890,7 @@ export class Renderer {
             const sx = 1 + (scaleX - 1) * (1 - move) + .022 * settle;
             const sy = 1 + (scaleY - 1) * (1 - move) - .027 * settle;
             clone.style.transform = `translate3d(${x}px,${y}px,0) rotate(${rotation}deg) scale(${sx},${sy})`;
+            if (state.progress >= .85) contact();
         };
         renderFrame();
         document.body.appendChild(clone);
@@ -876,22 +900,25 @@ export class Renderer {
             const abortMotion = () => { run.tween?.kill(); run.finish(); };
             const onVisibility = () => { if (document.hidden) abortMotion(); };
             run.finish = () => {
-                if (this._activeTileTravel !== run) return;
-                this._activeTileTravel = null;
+                if (this._activeDomTravels.get(tileId) !== run) return;
+                this._activeDomTravels.delete(tileId);
+                if (this._activeTileTravel === run) this._activeTileTravel = [...this._activeDomTravels.values()].at(-1) || null;
                 window.removeEventListener('resize', abortMotion);
                 window.removeEventListener('scroll', abortMotion, true);
                 document.removeEventListener('visibilitychange', onVisibility);
                 this.revealBoardTile(tileId);
+                if (this.getBoardTileElement(tileId)) contact();
                 clone.remove();
                 resolve();
             };
+            this._activeDomTravels.set(tileId, run);
             this._activeTileTravel = run;
             window.addEventListener('resize', abortMotion, { passive: true });
             window.addEventListener('scroll', abortMotion, { passive: true, capture: true });
             document.addEventListener('visibilitychange', onVisibility);
             try {
                 run.tween = gsap.to(state, {
-                    progress: 1, duration, ease: 'none', onUpdate: renderFrame,
+                    progress: 1, duration, delay: delayMs / 1000, ease: 'none', onUpdate: renderFrame,
                     onComplete: run.finish, onInterrupt: run.finish
                 });
             } catch {
@@ -902,15 +929,16 @@ export class Renderer {
 
     cancelActiveTileTravel() {
         this._konvaBoardRenderer?.cancelTileFlights?.();
-        const run = this._activeTileTravel;
-        if (!run) return;
-        run.tween?.kill();
-        run.finish();
+        this._batchTileTravels.clear();
+        for (const run of [...this._activeDomTravels.values()]) {
+            run.tween?.kill();
+            run.finish();
+        }
     }
 
     revealBoardTile(tileId) {
         if (this.shouldUseKonvaBoard()) {
-            this._pendingBoardTileTravel = null;
+            if (this._pendingBoardTileTravel?.tileId === tileId) this._pendingBoardTileTravel = null;
             this._konvaBoardRenderer?.revealTile?.(tileId);
             return;
         }
@@ -942,7 +970,11 @@ export class Renderer {
         return clone;
     }
 
-    showArrowChoices(board, matchingEnds, onChoose, onCancel) {
+    showSelectedTileEnds(board, matchingEnds, onChoose, onCancel) {
+        return this.showArrowChoices(board, matchingEnds, onChoose, onCancel, { liveSelection: true });
+    }
+
+    showArrowChoices(board, matchingEnds, onChoose, onCancel, { liveSelection = false } = {}) {
         this.removeArrows();
         const host = this.boardContainerEl;
         const indexes = [...new Set(Array.isArray(matchingEnds) ? matchingEnds.map(Number) : [])]
@@ -971,15 +1003,59 @@ export class Renderer {
 
         const buttonSize = this.getArrowButtonSize();
         const konva = this.shouldUseKonvaBoard();
+        // Indexes can change when the authoritative board is reconstructed. Identify an
+        // end by its physical connection and the piece at it, never by pip value alone.
+        const endKey = (b, end) => [end.nodeId, b.nodes[end.nodeId]?.tile?.id, end.side, end.value].join(':');
+        // Board-only render previews intentionally use the board supplied by their caller.
+        // Real gameplay always opts into live input guards through showSelectedTileEnds.
+        const activeBoard = () => liveSelection ? this.app.board : board;
+        const stateKey = () => {
+            const g = this.app;
+            const b = activeBoard();
+            if (!liveSelection) return JSON.stringify(b.openEnds.map(e => endKey(b, e)).sort());
+            const hand = g.getHumanHandForRender();
+            if (!b || !g.gameActive || g.roundOver || g.matchOver || g.isInputBlockedByStage()
+                || g.currentPlayer !== g.humanPlayerIndex || g.isLocalSeatBotControlled()
+                || g.turnInProgress || g.postMoveWindowActive
+                || !hand?.[g.selectedTileIndex] || g.network.isMultiplayer && !g.canSendMultiplayerAction()) return null;
+            return JSON.stringify([g.mode, g.currentRoomState?.roomId, g._turnCycleId, g.matchRound, g.deal, g.currentPlayer, g.selectedTileIndex,
+                hand[g.selectedTileIndex].id, b.nodes.map(n => n.tile.id), b.openEnds.map(e => endKey(b, e)).sort()]);
+        };
+        const initialState = stateKey();
+        const isCurrent = () => initialState !== null && initialState === stateKey() && overlay.isConnected;
+        const invalidate = () => {
+            this.removeArrows();
+            if (!liveSelection) return;
+            const g = this.app;
+            g.selectedTileIndex = -1;
+            this.renderHand(g.getHumanHandForRender(), g.validMoves, -1);
+            g.syncMoveHintSelectionUiState();
+            this.showMessage(g.t('board-end-choice-expired'), 1300);
+            returnFocus();
+        };
+        let contact = null;
+        let readyButton = null;
+        const resetContact = () => { contact = null; readyButton = null; };
+        const detectSecondPointer = e => { if (contact && e.pointerId !== contact.id) resetContact(); };
+        const rejectDrag = e => {
+            if (contact?.id === e.pointerId && Math.hypot(e.clientX - contact.x, e.clientY - contact.y) > 12) resetContact();
+        };
+        const losePointer = e => { if (contact?.id === e.pointerId) resetContact(); };
         const buttons = indexes.map((index) => {
             const end = board.openEnds[index];
+            const key = endKey(board, end);
             const button = document.createElement('button');
             button.type = 'button';
             button.className = `board-end-marker ${konva ? 'konva-open-end-highlight' : 'arrow-btn'} arrow-${end.side}`;
             button.dataset.openEndIndex = String(index);
+            button.dataset.endKey = key;
             button.dataset.side = String(end.side || '');
             button.dataset.value = String(end.value ?? '');
-            const direction = this.app.t(`board-end-side-${end.side}`);
+            const ambiguous = indexes.some(other => other !== index && board.openEnds[other].side === end.side
+                && board.openEnds[other].value === end.value);
+            const parentTile = board.nodes[end.nodeId].tile;
+            const direction = this.app.t(`board-end-side-${end.side}`)
+                + (ambiguous ? ` · ${parentTile.a}|${parentTile.b}` : '');
             button.title = `${this.app.format('arrow-place-to', { value: end.value })} · ${direction}`;
             button.setAttribute('aria-label', button.title);
             const face = document.createElement('span');
@@ -987,12 +1063,36 @@ export class Renderer {
             face.setAttribute('aria-hidden', 'true');
             face.textContent = String(end.value);
             button.appendChild(face);
-            button.addEventListener('click', () => {
+            const desc = document.createElement('span');
+            desc.className = 'board-end-dock-label';
+            desc.setAttribute('aria-hidden', 'true');
+            desc.dataset.label = direction;
+            button.appendChild(desc);
+
+            // A cancelled contact (system Back/tab switch), slide, or a control that moved
+            // beneath a pressed finger must not later turn a compatibility click into play.
+            button.addEventListener('pointerdown', e => {
+                readyButton = null;
+                contact = e.isPrimary && e.button === 0 ? { id: e.pointerId, button, x: e.clientX, y: e.clientY } : null;
+            });
+            button.addEventListener('pointerup', e => {
+                readyButton = contact?.id === e.pointerId && contact.button === button
+                    && Math.hypot(e.clientX - contact.x, e.clientY - contact.y) <= 12
+                    && document.elementFromPoint(e.clientX, e.clientY)?.closest('.board-end-marker') === button ? button : null;
+                contact = null;
+            });
+            button.addEventListener('click', e => {
+                if (!overlay.isConnected || overlay.classList.contains('is-reflowing')
+                    || e.detail > 0 && window.PointerEvent && readyButton !== button) return;
+                resetContact();
+                if (!isCurrent()) return invalidate();
+                const current = activeBoard().openEnds.findIndex(e => endKey(activeBoard(), e) === key);
+                if (current < 0) return invalidate();
                 this.removeArrows();
-                onChoose?.(index);
+                onChoose?.(current);
             });
             overlay.appendChild(button);
-            return { end, button };
+            return { end, key, button };
         });
 
         const chooseCancel = (event) => {
@@ -1007,44 +1107,87 @@ export class Renderer {
         document.addEventListener('keydown', chooseCancel);
         let resizeTimer = null;
         let observer = null;
-        this._boardChoiceCleanup = () => {
-            clearTimeout(resizeTimer);
-            observer?.disconnect();
-            host.removeEventListener('click', chooseCancel);
-            document.removeEventListener('keydown', chooseCancel);
-        };
-
+        const screen = host.closest('#game-screen') || host;
         const placeChoices = () => {
+            if (!isCurrent()) return invalidate();
+            const focused = document.activeElement?.closest('.board-end-marker');
+            if (overlay.parentNode !== host) host.append(overlay);
+            overlay.classList.remove('is-docked', 'is-reflowing');
             const hostRect = host.getBoundingClientRect();
             const collisions = this.collectBoardTileRects();
-            if (host.closest('#game-screen')?.dataset.boardSeats === '4') {
-                for (const seat of document.querySelectorAll('#game-screen .opp-container.side:not(:empty)')) {
-                    collisions.push(seat.getBoundingClientRect());
-                }
-            }
-            for (const { end, button } of buttons) {
+            const sideSeats = screen.querySelectorAll('.opp-container.side:not(:empty), .opp-hand-group.side-seat');
+            for (const seat of sideSeats) collisions.push(seat.getBoundingClientRect());
+            let needsDock = false;
+            for (const { key, button } of buttons) {
+                const active = activeBoard();
+                const i = active.openEnds.findIndex(e => endKey(active, e) === key);
+                if (i < 0) return invalidate();
+                const end = active.openEnds[i];
+                button.dataset.openEndIndex = String(i);
                 const raw = this.getBoardOpenEndChoicePoint(end, { buttonSize, gap: END_TARGET_GAP });
-                if (!raw) {
-                    button.hidden = true;
-                    continue;
-                }
+                if (!raw) { needsDock = true; continue; }
                 const point = this.adjustArrowPointForCollision({ x: raw.x, y: raw.y }, buttonSize, collisions, end.side);
                 const radius = buttonSize / 2;
-                button.hidden = false;
+                const rect = { left: point.x - radius, top: point.y - radius, right: point.x + radius, bottom: point.y + radius };
+                needsDock ||= rect.left < hostRect.left || rect.top < hostRect.top || rect.right > hostRect.right || rect.bottom > hostRect.bottom
+                    || collisions.some(other => this.rectIntersectsRect(rect, other));
                 button.style.left = `${point.x - hostRect.left - host.clientLeft}px`;
                 button.style.top = `${point.y - hostRect.top - host.clientTop}px`;
-                collisions.push({ left: point.x - radius, top: point.y - radius, right: point.x + radius, bottom: point.y + radius });
+                collisions.push(rect);
             }
+            // DOM stacking/children can extend beyond the seat container's own rect.
+            // Validate the actual touch surface, not only our predicted geometry.
+            if (!needsDock) {
+                needsDock = buttons.some(({ button }) => {
+                    const b = button.getBoundingClientRect();
+                    return [[.5,.5],[.05,.05],[.95,.05],[.05,.95],[.95,.95]].some(([x,y]) =>
+                        document.elementFromPoint(b.left + b.width*x, b.top + b.height*y)?.closest('.board-end-marker') !== button);
+                });
+            }
+            if (needsDock) {
+                // Deliberately separate actions from the miniature board; no invisible
+                // overlapping hit areas and no attempt to fix wrong input with z-index alone.
+                screen.append(overlay);
+                overlay.classList.add('is-docked');
+                overlay.style.setProperty('--choice-dock-left', `${hostRect.left + hostRect.width / 2}px`);
+                overlay.style.setProperty('--choice-dock-bottom', `${Math.max(0, window.innerHeight - hostRect.bottom) + 3}px`);
+            }
+            if (focused && overlay.contains(focused) && focused !== document.activeElement) focused.focus({ preventScroll: true });
         };
+        const schedule = () => {
+            resetContact();
+            overlay.classList.add('is-reflowing');
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                if (!konva) this.renderBoard(activeBoard());
+                placeChoices();
+            }, 75);
+        };
+        document.addEventListener('pointerdown', detectSecondPointer, true);
+        overlay.addEventListener('pointermove', rejectDrag);
+        overlay.addEventListener('pointercancel', losePointer);
+        overlay.addEventListener('lostpointercapture', losePointer);
+        window.addEventListener('blur', resetContact);
+        this._boardChoiceCleanup = () => {
+            resetContact();
+            document.removeEventListener('pointerdown', detectSecondPointer, true);
+            window.removeEventListener('blur', resetContact);
+            clearTimeout(resizeTimer);
+            observer?.disconnect();
+            window.removeEventListener('resize', schedule);
+            host.removeEventListener('click', chooseCancel);
+            document.removeEventListener('keydown', chooseCancel);
+            this.refreshBoardChoices = null;
+        };
+        this.refreshBoardChoices = placeChoices;
         placeChoices();
+        if (!overlay.isConnected) return;
+        window.addEventListener('resize', schedule, { passive: true });
         if (window.ResizeObserver) {
+            let last = [host.clientWidth, host.clientHeight].join(':');
             observer = new ResizeObserver(() => {
-                clearTimeout(resizeTimer);
-                // Konva batches its responsive reflow for 50 ms before anchors move.
-                resizeTimer = setTimeout(() => {
-                    if (!konva) this.renderBoard(board);
-                    placeChoices();
-                }, 75);
+                const next = [host.clientWidth, host.clientHeight].join(':');
+                if (last !== next) { last = next; schedule(); }
             });
             observer.observe(host);
         }
@@ -1155,6 +1298,7 @@ export class Renderer {
             it.append(name, tally);
             this.scoresEl.appendChild(it);
         }
+        updateClubHud(this.clubTable, this.app, players, cur);
     }
 
     renderInfo(mr, deal, by, sum, stakeLabel = '') {
@@ -1241,12 +1385,12 @@ export class Renderer {
         this.passBtn.disabled = !e;
     }
 
-    renderDealEnd(wn, players, fish, bonus) {
+    renderDealEnd(wn, players, fish, bonus, _finishInfo = {}, kind = 'deal') {
         const title = document.getElementById('round-end-title');
         const details = document.getElementById('round-end-details');
         const action = document.getElementById('next-round-btn');
         if (title) title.textContent = fish ? this.app.t('msg-fish') : `${wn} ${this.app.t('out-suffix')}`;
-        if (details) {
+        if (details && !buildClubReceipt(this.clubTable, this, wn, players || [], fish, bonus, kind)) {
             details.innerHTML = '';
             const orderedPlayers = [...(players || [])].sort(
                 (a, b) => (b?.isWinner ? 1 : 0) - (a?.isWinner ? 1 : 0)
@@ -1321,7 +1465,9 @@ export class Renderer {
         this.clearTimeoutForfeitUi();
         if (action) action.style.display = over ? '' : 'none';
 
+        document.getElementById('round-end-screen')?.classList.remove('club-result');
         if (options?.timeoutForfeit) {
+            this.clubTable?.dialog?.close();
             const isTimeoutLoser = Boolean(options.isTimeoutLoser);
             const loserName = String(options.loserName || wn || '').trim() || wn;
             const requiredStakeAmount = Math.max(0, Number(options.requiredStakeAmount || options.bankAmount || 0));
@@ -1429,7 +1575,7 @@ export class Renderer {
         }
 
         if (!over) {
-            this.renderDealEnd(wn, players, false, wins);
+            this.renderDealEnd(wn, players, false, wins, {}, 'round');
         }
     }
 
@@ -1439,6 +1585,7 @@ export class Renderer {
     }
 
     renderGameOver(wn, players, economySummary = null, options = {}) {
+        this.clubTable?.dialog?.close();
         this.clearTimeoutForfeitUi();
         const title = options?.titleText || `${wn} ${this.app.t('won-suffix')}`;
         document.getElementById('game-over-title').textContent = title;

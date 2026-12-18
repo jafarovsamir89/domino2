@@ -29,7 +29,7 @@ function createActiveRoom() {
         currentPlayerIndex: 0,
         isTeamMode: false,
         playerOrder: ["session-1"],
-        players: new Map([["session-1", { name: "Alice", isConnected: true, isBot: false }]]),
+        players: new Map([["session-1", { name: "Alice", isConnected: true, isBot: false, controller: "human", takeoverActive: false, takeoverReason: "" }]]),
         turnDeadlineAt: 0,
         turnDurationMs: 45000,
         serverNow: Date.now()
@@ -164,6 +164,8 @@ test("grace timeout triggers a disconnect forfeit", async () => {
 test("disconnect keeps live presence offline during grace and removes it after timeout", async () => {
     global.__DOMINO_LIVE_PRESENCE = new Map();
     const room = createActiveRoom();
+    room.settleForfeitStake = async () => ({ ok: true });
+    room.recordForfeitMatchResult = async () => true;
     room.allowReconnection = () => new Promise(() => {});
     room.identityBySessionId.set("session-1", {
         provider: "platform",
@@ -190,6 +192,12 @@ test("disconnect keeps live presence offline during grace and removes it after t
 
 test("grace timeout starts bot takeover instead of forfeit when the feature is enabled", async () => {
     const room = createActiveRoom();
+    let botTurnRequests = 0;
+    room.scheduleBotTurn = () => { botTurnRequests++; };
+    // A connected opponent remains; if everyone is gone the product policy ends the match.
+    room.state.playerOrder.push("opponent");
+    room.state.players.set("opponent", { name: "Omar", isBot: false, isConnected: true, controller: "human", takeoverActive: false });
+    room.clients.push({ sessionId: "opponent", send() {} });
     const originalEnabled = BOT_TAKEOVER_CONFIG.enabled;
     BOT_TAKEOVER_CONFIG.enabled = true;
     room.botTakeover = new BotTakeoverController(room);
@@ -210,6 +218,7 @@ test("grace timeout starts bot takeover instead of forfeit when the feature is e
         const player = room.state.players.get("session-1");
         assert.equal(forfeitCount, 0);
         assert.equal(room.state.gameActive, true);
+        assert.equal(botTurnRequests, 1);
         assert.equal(player.controller, "bot");
         assert.equal(player.takeoverActive, true);
         assert.equal(player.isConnected, true);
@@ -398,7 +407,9 @@ test("beforeunload and visibility handlers do not send explicit leave", () => {
     assert.ok(visibilityIndex >= 0);
     const visibilitySnippet = source.slice(visibilityIndex, visibilityIndex + 180);
     assert.equal(visibilitySnippet.includes("leaveRoom"), false);
-    assert.equal(source.includes("pagehide"), false);
+    // The pagehide listener cancels an unfinished microphone capture; it is not forfeit.
+    assert.match(source, /window\.addEventListener\('pagehide', this\._cancelInactiveVoiceRecording\)/);
+    assert.doesNotMatch(source, /window\.addEventListener\('pagehide'[^;]*leaveRoom/);
     assert.ok(source.includes("leaveRoom({ explicit: false, reason: 'room_closed' })"));
     assert.ok(source.includes("leaveRoom({ explicit: true, reason: 'menu' })"));
 });
@@ -575,6 +586,7 @@ test("sendReconnectRestoreState sends full_state after turn timer resumed", () =
 
 test("reusable session restore sends full_state to new sessionId", () => {
     const room = createActiveRoom();
+    room.voiceEnabledBySessionId = new Set(["session-1"]);
     room.hands = [[], []];
     room.state.playerOrder = ["session-1"];
     room.state.players.set("session-1", { name: "Alice", isConnected: false, isBot: false });
@@ -587,6 +599,8 @@ test("reusable session restore sends full_state to new sessionId", () => {
         reason: "accidental_disconnect"
     });
 
+    room.updateSchemaState = () => {};
+    room.scheduleBotTurn = () => {};
     let sentTo = null;
     room.resumeTurnTimerAfterReconnect = () => false;
     room.sendFullState = (client) => {
@@ -599,6 +613,7 @@ test("reusable session restore sends full_state to new sessionId", () => {
     const completed = room.completeReconnectGrace("session-1", "session-2", { source: "join" });
     
     assert.equal(completed, true);
+    assert.equal(room.voiceEnabledBySessionId.size, 0, "new transport cannot inherit an old mic state");
     assert.equal(sentTo, "session-2");
     assert.equal(room.state.players.has("session-1"), false);
     assert.equal(room.state.players.has("session-2"), true);

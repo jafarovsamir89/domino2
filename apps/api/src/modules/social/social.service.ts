@@ -64,6 +64,7 @@ type RoomInviteRow = {
 
 type PlayInviteRow = {
   id: string;
+  gameMode: string | null;
   roomId: string | null;
   roomCode: string | null;
   stakeKey: string | null;
@@ -1146,6 +1147,7 @@ export class SocialService {
       id: row.id,
       roomId: roomContext.roomId,
       roomCode: roomContext.roomCode,
+      gameMode: roomContext.gameMode,
       stakeKey: roomContext.stakeKey,
       stakeAmount: roomContext.stakeAmount,
       humanSeats: roomContext.humanSeats,
@@ -1214,7 +1216,9 @@ export class SocialService {
       ?? normalizedPayloadJson?.isTeamMode
       ?? false
     );
-    return { roomId, roomCode, stakeKey, stakeAmount, humanSeats, totalPlayers, isTeamMode };
+    const modeHint = String(payloadRoomContext?.gameMode || normalizedPayloadJson?.gameMode || "").trim();
+    const gameMode = ["telefon", "classic101"].includes(modeHint) ? modeHint : null;
+    return { roomId, roomCode, gameMode, stakeKey, stakeAmount, humanSeats, totalPlayers, isTeamMode };
   }
 
   async getFriends(headers: IncomingHttpHeaders) {

@@ -517,3 +517,14 @@
 #coin-shop-modal .coin-shop-wallet-icon { background: var(--club-surface); border-color: var(--club-line); border-radius: 8px; }
 #coin-shop-modal .coin-shop-hero { padding-block: 10px; }
 #coin-shop-modal :is(.coin-shop-video-icon, .coin-pack-icon) { background: var(--club-surface); border-color: var(--club-line); }
+
+/* The cross-ruleset confirmation shares Android Back and native dialog focus. */
+#room-mode-confirm {
+    box-sizing: border-box; width: min(26rem, calc(100% - 2rem)); margin: auto;
+    padding: 1.15rem; border-radius: 16px; border: 1px solid #ad9370;
+    color: #231d16; background: #f7f1e6;
+}
+#room-mode-confirm::backdrop { background: rgb(21 27 24 / 58%); }
+#room-mode-confirm h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+#room-mode-confirm form { display: flex; flex-wrap: wrap; gap: .5rem; }
+#room-mode-confirm .btn { min-height: 48px; flex: 1 1 auto; }

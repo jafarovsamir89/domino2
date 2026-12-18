@@ -185,12 +185,11 @@ class DominoRoom extends Room {
         }
 
         this.roomCode = restoreSnapshot?.roomCode || generateRoomCode();
-        void rememberRoom(this.roomCode, this.roomId);
-
         this.setState(new GameState());
         this.attachStateCollections();
         this.gameMode = normalizeGameMode(restoreSnapshot?.gameMode || restoreSnapshot?.mode || options.gameMode || options.mode);
         this.mode = this.gameMode;
+        void rememberRoom(this.roomCode, this.roomId, this.gameMode);
         this.ruleset = this.getActiveRuleset();
         this.botTakeover = new BotTakeoverController(this);
         this.voiceEnabledBySessionId = new Set();
@@ -707,11 +706,8 @@ class DominoRoom extends Room {
                 this.identityBySessionId.delete(normalizedSessionId);
                 this.identityBySessionId.set(normalizedNextSessionId, ident);
             }
-            if (this.voiceEnabledBySessionId?.has?.(normalizedSessionId) && !this.voiceEnabledBySessionId?.has?.(normalizedNextSessionId)) {
-                const voice = this.voiceEnabledBySessionId.get(normalizedSessionId);
-                this.voiceEnabledBySessionId.delete(normalizedSessionId);
-                this.voiceEnabledBySessionId.set(normalizedNextSessionId, voice);
-            }
+            // Reconnecting a seat never grants the new transport microphone consent.
+            this.voiceEnabledBySessionId?.delete(normalizedSessionId);
             removeLivePlayer(normalizedSessionId);
         }
 
@@ -850,6 +846,9 @@ class DominoRoom extends Room {
             }
         }
 
+        // Do not advertise an expired disconnected seat after the grace period.
+        // The room still owns its immutable participant identity for settlement.
+        removeLivePlayer(normalizedSessionId);
         this.lastForfeitReason = "reconnect_timeout";
         this.lastGameEndReason = "disconnect";
         this.lastGameEndWasExplicitLeave = false;
@@ -4208,9 +4207,6 @@ class DominoRoom extends Room {
 
         this.roomCode = restoredMetadata.roomCode;
         this.roomVisibility = restoredMetadata.roomVisibility;
-        if (this.roomCode) {
-            void rememberRoom(this.roomCode, this.roomId);
-        }
 
         this.humanSeats = restoredMetadata.humanSeats;
         this.totalPlayers = restoredMetadata.totalPlayers;
@@ -4230,6 +4226,7 @@ class DominoRoom extends Room {
         this.forfeitSettlementMade = restoredMetadata.forfeitSettlementMade;
         this.pendingEconomySettlementState = restoredMetadata.pendingEconomySettlementState;
         this.gameMode = normalizeGameMode(data.gameMode || data.mode || data.state?.gameMode || data.state?.mode || this.gameMode || this.mode);
+        if (this.roomCode) void rememberRoom(this.roomCode, this.roomId, this.gameMode);
         this.mode = this.gameMode;
         this.ruleset = this.getActiveRuleset();
         this.configureBoardForCurrentMode(this.internalBoard);
@@ -4332,7 +4329,7 @@ class DominoRoom extends Room {
             await redis.setex(`domino:custom:${roomId}`, CUSTOM_STATE_TTL, snapshot);
             if (this.roomCode) {
                 await redis.setex(`domino:custom:code:${this.roomCode}`, CUSTOM_STATE_TTL, snapshot);
-                await rememberRoom(this.roomCode, roomId);
+                await rememberRoom(this.roomCode, roomId, this.gameMode);
             }
         } catch (e) {
             console.error("Redis error", e);

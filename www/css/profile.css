@@ -252,3 +252,11 @@
 #start-screen.auth-required .start-topbar .start-profile-group { display: flex !important; }
 .profile-avatar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .profile-avatar-actions .btn { min-height: 44px; }
+
+/* The editor stays legible above a short software keyboard. */
+#account-name-modal .modal-card { width: min(100%, 380px); max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; padding: clamp(12px, 4vw, 22px); }
+#account-name-modal .modal-card, #account-name-modal .modal-header > *, #account-name-modal .settings-group { min-width: 0; overflow-wrap: anywhere; }
+#account-name-modal :is(button,input) { min-height: 48px; white-space: normal; }
+#account-name-modal :focus-visible { outline: 2px solid #f3c987; outline-offset: 2px; }
+#account-name-modal-status:empty { display: none; }
+@media (max-width: 359px) { #account-name-modal .modal-footer { flex-wrap: wrap; } }

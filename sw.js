@@ -16,6 +16,8 @@ const ASSETS = [
     '/css/profile.css?v=2',
     '/css/home-studio.css?v=9',
     '/css/board-beta9.css?v=9',
+    '/css/club-table.css?v=1',
+    '/js/club-table.js',
     '/css/sound-reactions.css',
     '/js/splash.js?v=baku-9-launch',
     '/js/app.js?v=baku-9-android',

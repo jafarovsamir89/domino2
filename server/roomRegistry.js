@@ -23,6 +23,8 @@ const globalRef = globalThis;
 globalRef.__DOMINO_ROOM_CODES = globalRef.__DOMINO_ROOM_CODES || new Map();
 globalRef.__DOMINO_ROOM_IDS = globalRef.__DOMINO_ROOM_IDS || new Map();
 
+const roomModes = new Map();
+
 function getCodeKey(code) {
     return `domino:room:code:${code}`;
 }
@@ -52,7 +54,7 @@ function normalizeRoomId(roomId) {
     return String(roomId || "").trim();
 }
 
-async function rememberRoom(roomCode, roomId) {
+async function rememberRoom(roomCode, roomId, gameMode) {
     const code = normalizeCode(roomCode);
     const id = normalizeRoomId(roomId);
     if (!code || !id) return null;
@@ -60,11 +62,14 @@ async function rememberRoom(roomCode, roomId) {
     globalRef.__DOMINO_ROOM_CODES.set(code, id);
     globalRef.__DOMINO_ROOM_IDS.set(id, code);
 
+    const mode = ["telefon", "classic101"].includes(gameMode) ? gameMode : null;
+    if (mode) roomModes.set(id, mode);
     const client = await getRedisClient();
     if (!client) return { roomCode: code, roomId: id };
 
-    await client.pipeline()
-        .setex(getCodeKey(code), ROOM_CODE_TTL_SECONDS, id)
+    const write = client.pipeline();
+    if (mode) write.setex(`domino:room:mode:${id}`, ROOM_CODE_TTL_SECONDS, mode);
+    await write.setex(getCodeKey(code), ROOM_CODE_TTL_SECONDS, id)
         .setex(getRoomKey(id), ROOM_CODE_TTL_SECONDS, code)
         .exec()
         .catch((err) => {
@@ -82,13 +87,14 @@ async function forgetRoom(roomCode, roomId) {
 
     if (code) globalRef.__DOMINO_ROOM_CODES.delete(code);
     if (id) globalRef.__DOMINO_ROOM_IDS.delete(id);
+    if (resolvedRoomId) roomModes.delete(resolvedRoomId);
 
     const client = await getRedisClient();
     if (!client) return;
 
     const pipeline = client.pipeline();
     if (resolvedCode) pipeline.del(getCodeKey(resolvedCode));
-    if (resolvedRoomId) pipeline.del(getRoomKey(resolvedRoomId));
+    if (resolvedRoomId) pipeline.del(getRoomKey(resolvedRoomId), `domino:room:mode:${resolvedRoomId}`);
     await pipeline.exec().catch((err) => {
         console.warn("[Redis] Room registry delete failed:", err.message);
     });
@@ -128,7 +134,19 @@ async function resolveRoomCodeById(roomId) {
     return code;
 }
 
+// Public code lookup already discloses the room id. Return only a whitelisted
+// ruleset as additional metadata, never a player, wallet or session record.
+async function resolveRoomModeById(roomId) {
+    const id = normalizeRoomId(roomId);
+    if (!id) return null;
+    if (roomModes.has(id)) return roomModes.get(id);
+    const client = await getRedisClient();
+    const mode = client ? await client.get(`domino:room:mode:${id}`).catch(() => null) : null;
+    return ["telefon", "classic101"].includes(mode) ? mode : null;
+}
+
 module.exports = {
+    resolveRoomModeById,
     forgetRoom,
     rememberRoom,
     resolveRoomCodeById,

@@ -1,5 +1,18 @@
 export const translations = {
     az: {
+        "play-entry-unconfirmed": "Masaya giriş hələ təsdiqlənməyib",
+        "room-mode-confirm-title": "Masa {code} · {mode}",
+        "room-mode-confirm-join": "{mode} rejiminə keç və qoşul",
+        "play-friend-waiting": "Dostunuz masanı gözləyir",
+        "play-room-ready": "Masa hazırdır",
+        "play-joined": "Masaya qoşuldunuz",
+        "play-friend-joined": "Dostunuz masaya qoşuldu",
+        "play-not-joined": "Masaya qoşulmaq alınmadı",
+        "play-invite-title": "Oyun dəvəti",
+        "play-responding": "Gözləyin…",
+        "play-room-connecting": "Masaya qoşulursunuz…",
+        "play-invite-awaiting-entry": "Dəvət qəbul edilib · masaya hələ qoşulmamısınız",
+        "play-room-unavailable": "Masa tapılmadı və ya əlçatan deyil",
         "game-title": "Domino (Telefon)",
         "game-subtitle": "Azərbaycan Dominosu",
         "home-game-name": "Domino",
@@ -320,6 +333,7 @@ export const translations = {
         "room-invites-title": "Otaq dəvətləri",
         "arrow-place-to": "{value} üzərinə qoy",
         "board-end-choose": "Daşı hara qoymaq istəyirsiniz?",
+        "board-end-choice-expired": "Masa dəyişdi. Daşı yenidən seçin.",
         "board-end-side-left": "sol uc",
         "board-end-side-right": "sağ uc",
         "board-end-side-top": "yuxarı uc",
@@ -706,6 +720,19 @@ export const translations = {
         ,"stage-kicker-counting": "Hesab"
     },
     en: {
+        "play-entry-unconfirmed": "Table entry is not confirmed yet",
+        "room-mode-confirm-title": "Table {code} · {mode}",
+        "room-mode-confirm-join": "Switch to {mode} and join",
+        "play-friend-waiting": "Your friend is waiting for the table",
+        "play-room-ready": "Table ready",
+        "play-joined": "You joined the table",
+        "play-friend-joined": "Your friend joined the table",
+        "play-not-joined": "Could not join the table",
+        "play-invite-title": "Play invitation",
+        "play-responding": "Please wait…",
+        "play-room-connecting": "Joining the table…",
+        "play-invite-awaiting-entry": "Accepted · not seated yet",
+        "play-room-unavailable": "Table not found or unavailable",
         "game-title": "Domino (Telephone)",
         "game-subtitle": "Azerbaijani Domino",
         "home-game-name": "Domino",
@@ -949,6 +976,7 @@ export const translations = {
         "invite-sent-empty": "No sent invites",
         "arrow-place-to": "Place on {value}",
         "board-end-choose": "Choose an end",
+        "board-end-choice-expired": "The table changed. Choose a tile again.",
         "board-end-side-left": "left end",
         "board-end-side-right": "right end",
         "board-end-side-top": "top end",
@@ -1426,6 +1454,19 @@ export const translations = {
         ,"stage-kicker-counting": "Counting"
     },
     ru: {
+        "play-entry-unconfirmed": "Вход за стол пока не подтверждён",
+        "room-mode-confirm-title": "Стол {code} · {mode}",
+        "room-mode-confirm-join": "Перейти в {mode} и войти",
+        "play-friend-waiting": "Друг ждёт создания стола",
+        "play-room-ready": "Стол готов",
+        "play-joined": "Вы за столом",
+        "play-friend-joined": "Друг за столом",
+        "play-not-joined": "Не удалось войти за стол",
+        "play-invite-title": "Приглашение сыграть",
+        "play-responding": "Подождите…",
+        "play-room-connecting": "Входим за стол…",
+        "play-invite-awaiting-entry": "Приглашение принято · вход не завершён",
+        "play-room-unavailable": "Стол не найден или недоступен",
         "game-title": "Домино (Телефон)",
         "game-subtitle": "Азербайджанское домино",
         "home-game-name": "Домино",
@@ -1655,6 +1696,7 @@ export const translations = {
         "room-invites-title": "Приглашения в комнаты",
         "arrow-place-to": "Поставить к {value}",
         "board-end-choose": "Выберите конец ряда",
+        "board-end-choice-expired": "Положение изменилось. Выберите кость заново.",
         "board-end-side-left": "левый конец",
         "board-end-side-right": "правый конец",
         "board-end-side-top": "верхний конец",
@@ -2290,3 +2332,7 @@ for (const [lang, pending, resume] of [
     ['ru','Ответ не получен. Повтор продолжит ту же отправку без второго списания.', '{gift} для {name} ({cost}) · Повторить отправку'],
     ['en','No reply yet. Retrying continues the same send without a second charge.', '{gift} for {name} ({cost}) · Retry send'],
 ]) Object.assign(translations[lang], { 'gift-recover-pending': pending, 'gift-recover-resume': resume });
+
+Object.assign(translations.az, { 'profile-name-format':'1–24 simvol: hərflər, rəqəmlər, boşluq, nöqtə, alt xətt və ya defis.' });
+Object.assign(translations.ru, { 'profile-name-format':'От 1 до 24 символов: буквы, цифры, пробел, точка, дефис или подчёркивание.' });
+Object.assign(translations.en, { 'profile-name-format':'Use 1–24 letters, numbers, spaces, dots, hyphens or underscores.' });

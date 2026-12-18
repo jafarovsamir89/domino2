@@ -2904,59 +2904,42 @@ class DominoGame {
         const inviteePlayerId = String(invite?.invitee?.id || invite?.inviteePlayerId || '').trim();
         if (status === 'accepted' && !this.isPlayInviteRoomBound(invite)) {
             if (inviteePlayerId === currentPlayerId) {
-                return this.currentLang === 'az'
-                    ? 'Otaq gözlənilir'
-                    : 'Waiting for room';
+                return this.t('invite-waiting-room');
             }
             if (inviterPlayerId === currentPlayerId) {
-                return this.currentLang === 'az'
-                    ? 'Dost gözləyir'
-                    : 'Friend waiting';
+                return this.t('play-friend-waiting');
             }
+        }
+        if (status === 'accepted' && this.isPlayInviteRoomBound(invite)) {
+            return this.t('play-invite-awaiting-entry');
         }
         if (status === 'room_created') {
             if (inviteePlayerId === currentPlayerId) {
-                return this.currentLang === 'az'
-                    ? 'Otaq hazırdır'
-                    : 'Room ready';
+                return this.t('play-room-ready');
             }
             if (inviterPlayerId === currentPlayerId) {
-                return this.currentLang === 'az'
-                    ? 'Otaq hazırdır'
-                    : 'Room ready';
+                return this.t('play-room-ready');
             }
         }
         if (status === 'joined') {
             if (inviteePlayerId === currentPlayerId) {
-                return this.currentLang === 'az'
-                    ? 'Qoşuldunuz.'
-                    : 'Joined.';
+                return this.t('play-joined');
             }
             if (inviterPlayerId === currentPlayerId) {
-                return this.currentLang === 'az'
-                    ? 'Dost otağa qoşuldu.'
-                    : 'Friend joined the room.';
+                return this.t('play-friend-joined');
             }
         }
         if (status === 'failed_to_join') {
-            return this.currentLang === 'az'
-                ? 'Qoşulma uğursuz oldu.'
-                : 'Failed to join.';
+            return this.t('play-not-joined');
         }
         if (status === 'declined') {
-            return this.currentLang === 'az'
-                ? 'Rədd edildi'
-                : 'Declined';
+            return this.t('invite-status-declined');
         }
         if (status === 'cancelled') {
-            return this.currentLang === 'az'
-                ? 'Ləğv edildi'
-                : 'Cancelled';
+            return this.t('invite-status-cancelled');
         }
         if (status === 'expired') {
-            return this.currentLang === 'az'
-                ? 'Müddəti bitdi'
-                : 'Expired';
+            return this.t('invite-status-expired');
         }
         return this.getRoomInvitationStatusLabel(invite);
     }
@@ -4775,9 +4758,7 @@ class DominoGame {
         this._lastPlayInviteAutoJoinAttemptAt = Date.now();
         this._lastPlayInviteAutoJoinError = '';
         this.renderer.showMessage(
-            this.currentLang === 'az'
-                ? 'Otaq hazırdır. Qoşulursunuz...'
-                : 'Room is ready. Joining...',
+            this.t('play-room-connecting'),
             1400
         );
 
@@ -4800,7 +4781,8 @@ class DominoGame {
                 this.acceptedWaitingInviteIds.delete(inviteId);
                 return true;
             }
-            throw new Error('join_failed');
+            this._lastPlayInviteAcceptedJoinError = 'not_joined';
+            return false;
         } catch (error) {
             const message = String(error?.message || error || '').trim();
             this._lastPlayInviteAutoJoinError = message;
@@ -6020,7 +6002,6 @@ class DominoGame {
             const activePlayerId = String(activePlayer.id || activePlayer.playerId || '').trim();
             const blockStatus = String(activePlayer?.blockStatus || activePlayer?.moderation?.blockStatus || 'none').trim() || 'none';
             const isBlockedByMe = blockStatus === 'blocked_by_you' || blockStatus === 'blocked_both';
-            const isBlocked = blockStatus !== 'none' && blockStatus !== 'self';
             let reportBtn = document.getElementById('chat-header-report-btn');
             if (!reportBtn) {
                 reportBtn = document.createElement('button');
@@ -6044,7 +6025,7 @@ class DominoGame {
             reportBtn.hidden = !activePlayerId || activePlayerId === this.getCurrentAccountPlayerId();
             reportBtn.onclick = () => {
                 if (!activePlayerId || activePlayerId === this.getCurrentAccountPlayerId()) return;
-                this.openPlayerReportModal(activePlayer, { category: isBlocked ? 'chat' : 'voice' });
+                this.openPlayerReportModal(activePlayer, { category: 'chat' });
             };
 
             const blockLabel = isBlockedByMe ? this.t('player-profile-unblock') : this.t('player-profile-block');
@@ -8445,25 +8426,46 @@ class DominoGame {
         return `${window.location.origin}/`;
     }
 
-    async saveAccountDisplayName() {
+    profileNameState(showError = false) {
         const input = document.getElementById('account-name-modal-input');
-        const nextName = this.sanitizeName(input?.value || '', '');
-        if (!nextName) {
-            const modalStatus = document.getElementById('account-name-modal-status');
-            if (modalStatus) modalStatus.textContent = this.t('account-name-required');
-            return;
+        if (!input) return null;
+        const name = input.value.trim();
+        // AccountClient supports 24 characters. Do not quietly apply the shorter
+        // table nickname sanitizer to a player's public profile name.
+        const valid = /^[\p{L}\p{N} _.\-]{1,24}$/u.test(name);
+        const changed = name !== String(this.accountProfile?.name || '').trim();
+        const save = document.getElementById('account-name-modal-save');
+        save.disabled = !valid || !changed || Boolean(this.profileNameSaving);
+        input.setAttribute('aria-invalid', String(!valid && showError));
+        if (showError) {
+            document.getElementById('account-name-modal-status').textContent =
+                valid ? '' : this.t(name ? 'profile-name-format' : 'account-name-required');
         }
+        return { input, name, valid, changed };
+    }
+
+    async saveAccountDisplayName() {
+        const state = this.profileNameState(true);
+        if (!state || this.profileNameSaving || !state.valid || !state.changed) {
+            state?.input?.focus(); return;
+        }
+        const owner = this.getCurrentAccountPlayerId();
+        this.profileNameSaving = true;
+        this.profileNameState();
         try {
-            await this.account.updateDisplayName(nextName);
+            await this.account.updateDisplayName(state.name);
+            if (owner !== this.getCurrentAccountPlayerId()) return;
             await this.loadAccountProfile();
-            const modalStatus = document.getElementById('account-name-modal-status');
-            if (modalStatus) modalStatus.textContent = this.t('account-name-saved');
             this.setAccountStatus(this.t('account-name-saved'));
-            this.closeNameEditModal();
+            if (document.getElementById('account-name-modal')?.classList.contains('active')) this.closeNameEditModal();
         } catch (err) {
+            if (owner !== this.getCurrentAccountPlayerId()) return;
             const modalStatus = document.getElementById('account-name-modal-status');
             if (modalStatus) modalStatus.textContent = err?.message || this.t('account-server-unavailable');
-            this.setAccountStatus(err?.message || this.t('account-server-unavailable'));
+            if (document.getElementById('account-name-modal')?.classList.contains('active')) state.input.focus();
+        } finally {
+            this.profileNameSaving = false;
+            this.profileNameState();
         }
     }
 
@@ -8627,20 +8629,23 @@ class DominoGame {
         const modal = document.createElement('div');
         modal.id = 'account-name-modal';
         modal.className = 'modal-backdrop';
+        modal.setAttribute('role','dialog');
+        modal.setAttribute('aria-modal','true');
+        modal.setAttribute('aria-labelledby','account-name-dialog-title');
         modal.innerHTML = `
             <section class="modal-card modal-card-small">
                 <div class="modal-header">
                     <div>
                         <p class="section-kicker" data-i18n="account-edit-name"></p>
-                        <h2 data-i18n="account-change-name-title"></h2>
-                        <p class="modal-desc" data-i18n="account-change-name-desc"></p>
+                        <h2 id="account-name-dialog-title" data-i18n="account-change-name-title"></h2>
+                        <p id="account-name-hint" class="modal-desc" data-i18n="account-change-name-desc"></p>
                     </div>
                     <button class="btn btn-action modal-close-btn" id="account-name-modal-close" data-i18n="modal-close"></button>
                 </div>
                 <form id="account-name-form" class="settings-grid compact-grid">
                     <div class="settings-group field-span-2">
                         <label for="account-name-modal-input" data-i18n="account-name"></label>
-                        <input type="text" id="account-name-modal-input" maxlength="24" placeholder="">
+                        <input type="text" id="account-name-modal-input" maxlength="24" aria-describedby="account-name-hint account-name-modal-status" autocomplete="off" placeholder="">
                     </div>
                     <div class="settings-group field-span-2">
                         <div id="account-name-modal-status" class="room-summary" role="status"></div>
@@ -8654,7 +8659,21 @@ class DominoGame {
         document.body.appendChild(modal);
         this.setLanguage(this.currentLang);
         const nameInput = document.getElementById('account-name-modal-input');
-        if (nameInput) nameInput.placeholder = this.t('placeholder-player-name');
+        nameInput.placeholder = this.t('placeholder-player-name');
+        nameInput.addEventListener('input', () => this.profileNameState(true));
+        modal.addEventListener('keydown', event => {
+            if (event.isComposing || event.keyCode === 229) return;
+            if (event.key === 'Escape') {
+                event.preventDefault(); event.stopPropagation(); this.closeNameEditModal(); return;
+            }
+            if (event.key !== 'Tab') return;
+            const controls = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled])')];
+            if (event.shiftKey && document.activeElement === controls[0]) {
+                event.preventDefault(); controls.at(-1)?.focus();
+            } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
+                event.preventDefault(); controls[0]?.focus();
+            }
+        });
     }
 
     openNameEditModal() {
@@ -8669,11 +8688,17 @@ class DominoGame {
         if (modal.parentElement !== document.body) document.body.appendChild(modal);
         modal.style.zIndex = '24000';
         modal.classList.add('active');
+        this.nameEditBackground ||= [...document.body.children].filter(el =>
+            el !== modal && !el.inert && !['SCRIPT','STYLE','LINK'].includes(el.tagName));
+        this.nameEditBackground.forEach(el => { el.inert = true; });
+        this.profileNameState();
         input?.focus?.();
         input?.select?.();
     }
 
     closeNameEditModal() {
+        this.nameEditBackground?.forEach(el => { el.inert = false; });
+        this.nameEditBackground = null;
         document.getElementById('account-name-modal')?.classList.remove('active');
         document.getElementById('account-edit-name-btn')?.focus({ preventScroll: true });
     }
@@ -9544,7 +9569,7 @@ class DominoGame {
         const isAcceptedWaiting = isPlayInvite
             ? status === 'accepted' && !this.isPlayInviteRoomBound(invite)
             : status === 'accepted' && !String(invite?.roomCode || '').trim();
-        const isRoomReady = isPlayInvite && status === 'room_created';
+        const isRoomReady = isPlayInvite && (status === 'room_created' || (status === 'accepted' && this.isPlayInviteRoomBound(invite)));
         const isJoined = isPlayInvite && status === 'joined';
         const isFailedJoin = isPlayInvite && status === 'failed_to_join';
 
@@ -9565,11 +9590,16 @@ class DominoGame {
             if (String(invite?.roomCode || '').trim()) {
                 metaParts.push(String(invite.roomCode).trim());
             } else {
-                metaParts.push(this.currentLang === 'az' ? 'Oyun dəvəti' : 'Play invite');
+                metaParts.push(this.t('play-invite-title'));
             }
         } else {
             if (String(invite?.roomCode || '').trim()) metaParts.push(String(invite.roomCode).trim());
             if (invite?.roomMode) metaParts.push(String(invite.roomMode).trim());
+        }
+        const modeHint = invite?.gameMode;
+        if (this.isValidRoomCode(invite?.roomCode) && ['classic101', 'telefon'].includes(modeHint)) {
+            // Informational only. At join time the game server establishes the actual ruleset.
+            metaParts.push(this.getModeLabel(modeHint));
         }
         meta.textContent = metaParts.filter(Boolean).join(' · ').trim();
         copy.appendChild(name);
@@ -9592,7 +9622,7 @@ class DominoGame {
                 if (pending) {
                     const acceptBtn = document.createElement('button');
                     acceptBtn.className = 'btn btn-action btn-strong accept-invite-btn';
-                    acceptBtn.textContent = this.currentLang === 'az' ? 'Qəbul et' : 'Accept';
+                    acceptBtn.textContent = this.t('invites-accept');
                     acceptBtn.disabled = this.acceptingInviteIds.has(inviteId) || this.decliningInviteIds.has(inviteId);
                     acceptBtn.addEventListener('click', async () => {
                         if (!inviteId || acceptBtn.disabled) return;
@@ -9600,7 +9630,7 @@ class DominoGame {
                         this.decliningInviteIds.delete(inviteId);
                         acceptBtn.disabled = true;
                         const originalText = acceptBtn.textContent;
-                        acceptBtn.textContent = this.currentLang === 'az' ? 'Qəbul edilir...' : 'Accepting...';
+                        acceptBtn.textContent = this.t('play-responding');
                         try {
                             const accepted = await this.acceptPlayInviteWithFallback(inviteId);
                             if (accepted?.ok === false) {
@@ -9628,9 +9658,7 @@ class DominoGame {
                                 this._lastPlayInviteAcceptedWaitingSuppressedForRoomBound = false;
                                 this.acceptedWaitingInviteIds.add(inviteId);
                                 this.renderer.showMessage(
-                                    this.currentLang === 'az'
-                                        ? 'Otaq gözlənilir'
-                                        : 'Waiting for room',
+                                    this.t('invite-waiting-room'),
                                     1800
                                 );
                             }
@@ -9647,7 +9675,7 @@ class DominoGame {
 
                     const declineBtn = document.createElement('button');
                     declineBtn.className = 'btn btn-menu decline-invite-btn';
-                    declineBtn.textContent = this.currentLang === 'az' ? 'Rədd et' : 'Decline';
+                    declineBtn.textContent = this.t('invites-decline');
                     declineBtn.disabled = this.acceptingInviteIds.has(inviteId) || this.decliningInviteIds.has(inviteId);
                     declineBtn.addEventListener('click', async () => {
                         if (!inviteId || declineBtn.disabled) return;
@@ -9655,7 +9683,7 @@ class DominoGame {
                         this.acceptingInviteIds.delete(inviteId);
                         declineBtn.disabled = true;
                         const originalText = declineBtn.textContent;
-                        declineBtn.textContent = this.currentLang === 'az' ? 'Rədd edilir...' : 'Declining...';
+                        declineBtn.textContent = this.t('play-responding');
                         try {
                             this.recordPlayInviteCancelAttempt({ inviteId, source: 'invitee-decline-button' }, 'invitee-decline-button');
                             const declined = await this.declinePlayInviteWithFallback(inviteId);
@@ -9683,12 +9711,12 @@ class DominoGame {
                 } else if (isAcceptedWaiting) {
                     const cancelBtn = document.createElement('button');
                     cancelBtn.className = 'btn btn-menu cancel-invite-btn';
-                    cancelBtn.textContent = this.currentLang === 'az' ? 'Ləğv et' : 'Cancel';
+                    cancelBtn.textContent = this.t('invite-cancel');
                     cancelBtn.addEventListener('click', async () => {
                         if (!inviteId || cancelBtn.disabled) return;
                         cancelBtn.disabled = true;
                         const originalText = cancelBtn.textContent;
-                        cancelBtn.textContent = this.currentLang === 'az' ? 'Ləğv edilir...' : 'Canceling...';
+                        cancelBtn.textContent = this.t('play-responding');
                         try {
                             const cancelled = await this.cancelPlayInviteWithFallback(inviteId, 'invitee-leave-waiting-button');
                             if (cancelled?.ok === false) {
@@ -9696,9 +9724,7 @@ class DominoGame {
                             }
                             await this.loadSocialInvitesPage();
                             this.renderer.showMessage(
-                                this.currentLang === 'az'
-                                    ? 'Dəvət ləğv edildi'
-                                    : 'Invite cancelled',
+                                this.t('invite-cancelled'),
                                 1400
                             );
                         } catch (err) {
@@ -9710,37 +9736,19 @@ class DominoGame {
                         }
                     });
                     action.appendChild(cancelBtn);
-                } else if (isRoomReady) {
+                } else if (isRoomReady || isFailedJoin) {
                     const joining = this.playInviteJoiningIds.has(inviteId);
                     const joinBtn = document.createElement('button');
                     joinBtn.className = 'btn btn-action btn-strong';
                     joinBtn.disabled = joining || !this.isValidRoomCode(invite?.roomCode || invite?.roomId || '');
                     joinBtn.textContent = joining
-                        ? (this.currentLang === 'az' ? 'Qoşulursunuz...' : 'Joining...')
-                        : (this.currentLang === 'az' ? 'Qoşul' : 'Join room');
+                        ? (this.t('online-room-status-connecting'))
+                        : (this.t('online-choice-connect'));
                     joinBtn.addEventListener('click', async () => {
                         if (!inviteId || joinBtn.disabled) return;
                         await this.joinPlayInviteRoom(invite, { manual: true });
                     });
                     action.appendChild(joinBtn);
-                } else if (isJoined) {
-                    const joinedBtn = document.createElement('button');
-                    joinedBtn.className = 'btn btn-menu';
-                    joinedBtn.disabled = true;
-                    joinedBtn.textContent = this.currentLang === 'az' ? 'Qoşuldunuz' : 'Joined';
-                    action.appendChild(joinedBtn);
-                } else if (isFailedJoin) {
-                    const failedBtn = document.createElement('button');
-                    failedBtn.className = 'btn btn-menu';
-                    failedBtn.disabled = true;
-                    failedBtn.textContent = this.currentLang === 'az' ? 'Qoşulma alınmadı' : 'Failed to join';
-                    action.appendChild(failedBtn);
-                } else {
-                    const statusBtn = document.createElement('button');
-                    statusBtn.className = 'btn btn-menu';
-                    statusBtn.disabled = true;
-                    statusBtn.textContent = this.getPlayInviteStatusLabel(invite);
-                    action.appendChild(statusBtn);
                 }
             } else {
                 if (pending) {
@@ -9767,12 +9775,12 @@ class DominoGame {
                 } else if (isAcceptedWaiting) {
                     const cancelBtn = document.createElement('button');
                     cancelBtn.className = 'btn btn-menu cancel-invite-btn';
-                    cancelBtn.textContent = this.currentLang === 'az' ? 'Ləğv et' : 'Cancel';
+                    cancelBtn.textContent = this.t('invite-cancel');
                     cancelBtn.addEventListener('click', async () => {
                         if (!inviteId || cancelBtn.disabled) return;
                         cancelBtn.disabled = true;
                         const originalText = cancelBtn.textContent;
-                        cancelBtn.textContent = this.currentLang === 'az' ? 'Ləğv edilir...' : 'Canceling...';
+                        cancelBtn.textContent = this.t('play-responding');
                         try {
                             const cancelled = await this.cancelPlayInviteWithFallback(inviteId, 'inviter-cancel-button');
                             if (cancelled?.ok === false) {
@@ -9780,9 +9788,7 @@ class DominoGame {
                             }
                             await this.loadSocialInvitesPage();
                             this.renderer.showMessage(
-                                this.currentLang === 'az'
-                                    ? 'Dəvət ləğv edildi'
-                                    : 'Invite cancelled',
+                                this.t('invite-cancelled'),
                                 1400
                             );
                         } catch (err) {
@@ -9794,18 +9800,6 @@ class DominoGame {
                         }
                     });
                     action.appendChild(cancelBtn);
-                } else if (isRoomReady || isJoined || isFailedJoin) {
-                    const statusBtn = document.createElement('button');
-                    statusBtn.className = 'btn btn-menu';
-                    statusBtn.disabled = true;
-                    statusBtn.textContent = this.getPlayInviteStatusLabel(invite);
-                    action.appendChild(statusBtn);
-                } else {
-                    const statusBtn = document.createElement('button');
-                    statusBtn.className = 'btn btn-menu';
-                    statusBtn.disabled = true;
-                    statusBtn.textContent = this.getPlayInviteStatusLabel(invite);
-                    action.appendChild(statusBtn);
                 }
             }
 
@@ -11104,9 +11098,7 @@ class DominoGame {
                     };
                     this.startGameInviteRefresh();
                     this.renderer.showMessage(
-                        this.currentLang === 'az'
-                            ? 'Otaq gözlənilir'
-                            : 'Waiting for room',
+                        this.t('invite-waiting-room'),
                         1800
                     );
                 } else {
@@ -11163,9 +11155,7 @@ class DominoGame {
                 this.stopGameInviteRefresh();
                 this.gameInviteState = null;
                 this.renderer.showMessage(
-                    this.currentLang === 'az'
-                        ? 'Qoşuldunuz.'
-                        : 'Joined.',
+                    this.t('play-joined'),
                     1400
                 );
             }
@@ -11710,9 +11700,7 @@ class DominoGame {
                 }
                 if (!state.waitingPromptShown) {
                     this.renderer.showMessage(
-                        this.currentLang === 'az'
-                            ? 'Otaq hazırdır'
-                            : 'Room ready',
+                        this.t('play-room-ready'),
                         1800
                     );
                     state.waitingPromptShown = true;
@@ -15464,6 +15452,49 @@ class DominoGame {
     }
 
     async joinOnlineRoom(codeOrContext) {
+        if (this._roomJoinBusy || this.network?.isMultiplayer || this.gameActive) return false;
+        this._roomJoinBusy = true;
+        try {
+            return await this.performExplicitRoomJoin(codeOrContext);
+        } finally {
+            this._roomJoinBusy = false;
+        }
+    }
+
+    confirmExplicitRoomMode(code, mode) {
+        return new Promise(resolve => {
+            const dialog = document.createElement('dialog');
+            dialog.id = 'room-mode-confirm';
+            dialog.setAttribute('aria-labelledby', 'room-mode-confirm-title');
+            const title = document.createElement('h2');
+            title.id = 'room-mode-confirm-title';
+            title.textContent = this.format('room-mode-confirm-title', { code, mode: this.getModeLabel(mode) });
+            const actions = document.createElement('form');
+            actions.method = 'dialog';
+            for (const [value, text] of [
+                ['cancel', this.t('online-room-cancel')],
+                ['join', this.format('room-mode-confirm-join', { mode: this.getModeLabel(mode) })]
+            ]) {
+                const button = document.createElement('button');
+                button.className = value === 'join' ? 'btn btn-action' : 'btn btn-menu';
+                button.type = 'submit';
+                button.value = value;
+                button.autofocus = value === 'cancel';
+                button.textContent = text;
+                actions.appendChild(button);
+            }
+            dialog.append(title, actions);
+            dialog.addEventListener('close', () => {
+                const approved = dialog.returnValue === 'join';
+                dialog.remove();
+                resolve(approved);
+            }, { once: true });
+            document.body.appendChild(dialog);
+            dialog.showModal();
+        });
+    }
+
+    async performExplicitRoomJoin(codeOrContext) {
         const context = typeof codeOrContext === 'object' && codeOrContext !== null
             ? codeOrContext
             : { roomCode: codeOrContext };
@@ -15487,10 +15518,20 @@ class DominoGame {
                 ? openRooms.find((room) => String(room?.roomCode || '').trim().toUpperCase() === nextCode) || null
                 : null;
         }
-        if (roomMeta && String(roomMeta.gameMode || 'telefon').trim().toLowerCase() !== selectedGameMode) {
-            this.setJoinStatus(this.t('online-room-game-mode-mismatch'));
+        const live = await this.network.resolveRoomPreview(nextCode);
+        const expectedRoomId = String(context?.roomId || '').trim();
+        // Addresses the exact invited table, not a reused code; no player or join
+        // permission is inferred from a preview. Old servers may omit gameMode.
+        if (!live || (expectedRoomId && live.roomId !== expectedRoomId)) {
+            this.renderer.showMessage(this.t('play-room-unavailable'), 2000);
+            this.setJoinStatus(this.t('play-room-unavailable'));
             return false;
         }
+        const roomGameMode = live.gameMode || (['telefon','classic101'].includes(roomMeta?.gameMode) ? roomMeta.gameMode : selectedGameMode);
+        if (roomGameMode !== selectedGameMode && !await this.confirmExplicitRoomMode(nextCode, roomGameMode)) {
+            return false;
+        }
+        if (this.network?.isMultiplayer || this.gameActive) return false;
         if (!this.canJoinRoomWithWalletGate(context, roomMeta, { roomId: String(context?.roomId || '').trim(), inviteId: String(context?.inviteId || '').trim() })) {
             return false;
         }
@@ -15513,13 +15554,15 @@ class DominoGame {
         try {
             await new Promise((resolve, reject) => {
                 this.network.joinGame(nextCode, () => {
+                    // This seat uses its own ruleset; keep the user's saved home preference.
+                    this.setPreferredStartMode(roomGameMode, { persist: false });
                     this.sendSocialPresenceUpdate('in_game', { roomCode: nextCode }).catch(() => {});
                     this.setJoinStatus(this.t('online-room-status-joined'));
                     this.clearSharedRoomPreview(nextCode);
                     resolve(true);
                 }, (err) => {
                     reject(new Error(err));
-                });
+                }, { gameMode: roomGameMode, expectedRoomId: live.roomId });
             });
             return true;
         } catch (err) {
@@ -15680,6 +15723,11 @@ class DominoGame {
         const input = document.getElementById('join-code-input');
         if (input) input.value = code;
         document.getElementById('connect-btn')?.focus?.();
+        void this.network.resolveRoomPreview(code).then(room => {
+            if (input?.value !== code || this.pendingSharedRoomCode !== code || this._roomJoinBusy
+                || !document.getElementById('online-modal')?.classList.contains('active')) return;
+            if (room?.gameMode) this.setJoinStatus(this.format('room-mode-confirm-title', { code, mode: this.getModeLabel(room.gameMode) }));
+        });
     }
 
     renderSharedRoomPreview(code) {
@@ -16290,16 +16338,21 @@ class DominoGame {
         this.goshaCombo = null;
         this.turnInProgress = true;
         this.renderState();
+        this._pendingOptimisticPlayTileId = String(tile.id || '');
+        this._pendingOptimisticPlayActionId = String(actionId || '').trim();
+        const cue = this._optimisticPlacementCue = { atRest: false, accepted: false, used: false };
+        const contact = () => {
+            cue.atRest = true;
+            if (cue.accepted && !cue.used && !document.hidden) { cue.used = true; this.playSound('place'); }
+        };
         if (this.renderer._pendingBoardTileTravel) {
-            this._pendingOptimisticPlayTileId = String(tile.id || '');
-            this._pendingOptimisticPlayActionId = String(actionId || '').trim();
             const raf = typeof requestAnimationFrame === 'function'
                 ? requestAnimationFrame.bind(window)
                 : (callback) => setTimeout(callback, 0);
             const animationPromise = new Promise((resolve) => {
                 raf(() => {
                     raf(() => {
-                        this.renderer.animateTileTravel(tile.id)
+                        this.renderer.animateTileTravel(tile.id, { onContact: contact })
                             .catch(() => {})
                             .finally(resolve);
                     });
@@ -16310,6 +16363,8 @@ class DominoGame {
                 action: 'play',
                 source: 'optimistic'
             });
+        } else {
+            contact();
         }
 
         this.queuePendingOnlineAction({
@@ -18231,7 +18286,6 @@ class DominoGame {
         return this.hands[this.humanPlayerIndex] || [];
     }
     renderState() {
-        this.renderer.removeArrows();
         const resolvedRoomMode = this.resolveRoomModeState(this.currentRoomState, null);
         this.isTeamMode = resolvedRoomMode.isTeamMode;
         this._resolvedRoomModeFromState = resolvedRoomMode.roomModeFromState || '';
@@ -18317,6 +18371,7 @@ class DominoGame {
         this.goshaCombo = canOfferGosha ? (this.network.isMultiplayer ? this.goshaCombo : this.board.getGoshaCombo(myHand)) : null;
         this.renderer.showGoshaBtn(this.goshaCombo, () => this.playGoshaCombo(),
             connectionLost || waitingOpenRoom || this.turnInProgress || this.isInputBlockedByStage());
+        this.renderer.refreshBoardChoices?.();
         this.updateTurnTimerHud();
         this.syncBotTakeoverUiState(this.currentRoomState);
         void this.syncLocalPresence();
@@ -19055,8 +19110,9 @@ class DominoGame {
         };
 
         if (Number(actorIndex) === Number(this.humanPlayerIndex)) {
-            const pendingRect = this.renderer?._pendingBoardTileTravel?.sourceRect || null;
-            const pendingNode = this.renderer?._pendingBoardTileTravel?.sourceNode || null;
+            const pending = this.renderer?._pendingBoardTileTravel;
+            const pendingRect = pending?.tileId === tileId ? pending.sourceRect : null;
+            const pendingNode = pendingRect ? pending.sourceNode : null;
             if (pendingRect) {
                 return { sourceRect: pendingRect, sourceNode: pendingNode };
             }
@@ -19090,7 +19146,22 @@ class DominoGame {
         const sourceRect = sourceEl?.getBoundingClientRect?.() || fallbackRect();
         return {
             sourceRect,
-            sourceNode: sourceEl?.cloneNode?.(true) || container?.cloneNode?.(true) || null
+            sourceNode: null // seat origin only; never clone an entire opponent panel for a toss
+        };
+    }
+
+    stageComboFlight(tileIds, actorIndex) {
+        const entries = tileIds.map(tileId => ({ tileId, ...this.getBoardAnimationSource(actorIndex, tileId) }));
+        this.renderer.stageTileBatch(entries);
+        return () => {
+            // Removing the Qoşa action changes available stage height on some
+            // screens. Measure once after HUD/hand update, before take-off.
+            this.renderer.renderBoard(this.board);
+            return Promise.all(entries.map(({ tileId }, i) => this.renderer.animateTileTravel(tileId, {
+                combo: true, delayMs: i * 52,
+                // Even a four-double Qoşa is one scored action with one sound.
+                onContact: i === entries.length - 1 ? () => this.playSound('gosha') : null
+            })));
         };
     }
 
@@ -19098,18 +19169,18 @@ class DominoGame {
         return this.getBoardAnimationSource(actorIndex, tileId).sourceRect;
     }
 
-    enqueueScorePopupAfterBoardAnimation(score) {
+    enqueueScorePopupAfterBoardAnimation(score, { sound = true } = {}) {
         const value = Number(score || 0);
         if (value > 0) {
-            this.pendingScorePopupAfterBoardAnimation.push(value);
+            this.pendingScorePopupAfterBoardAnimation.push({ value, sound });
         }
     }
 
     flushPendingScorePopupAfterBoardAnimation() {
         if (!this.pendingScorePopupAfterBoardAnimation.length) return;
         const queue = this.pendingScorePopupAfterBoardAnimation.splice(0);
-        for (const score of queue) {
-            this.showScoreFeedback(score);
+        for (const { value, sound } of queue) {
+            this.showScoreFeedback(value, { sound });
         }
     }
 
@@ -19616,6 +19687,20 @@ class DominoGame {
         let boardChanged = Boolean(payload?.boardDelta);
         const scoreDelta = Math.max(0, Number(payload?.scoreDelta || 0));
         const payloadTileId = String(payload?.boardDelta?.tile?.id || '');
+        // The same confirmed delta can be delivered twice across retries. Never
+        // apply the board, contacts, score popups, or player stats twice.
+        const placement = boardChanged && (action === 'play' || action === 'gosha');
+        const tileIds = placement ? (action === 'gosha' ? payload.boardDelta.placements?.map(p =>
+            p?.tile ? new Tile(p.tile.a, p.tile.b).id : '') || [] : [payloadTileId]) : [];
+        const placementKey = placement && Number(payload.turnVersion) > 0 && tileIds.length && tileIds.every(Boolean)
+            ? [payload.matchRound, payload.deal, payload.turnVersion, action, ...tileIds].join(':') : '';
+        if (this._placementRoom !== this.network.room || !this._placementReceipts) {
+            this._placementRoom = this.network.room;
+            this._placementReceipts = new Set();
+        }
+        if (placementKey && this._placementReceipts.has(placementKey)
+            && tileIds.every(id => this.board.nodes.some(n => n.tile.id === id))
+            && !(action === 'play' && payloadTileId && this._pendingOptimisticPlayTileId === payloadTileId)) return;
         const isOwnOptimisticPlay = action === 'play'
             && payloadTileId
             && String(this._pendingOptimisticPlayTileId || '') === payloadTileId;
@@ -19636,6 +19721,11 @@ class DominoGame {
         if (boardChanged && !isOwnOptimisticPlay && !this.applyBoardDelta(payload.boardDelta)) {
             this.requestRealtimeSync('board_delta_failed');
             return;
+        }
+
+        if (placementKey) {
+            this._placementReceipts.add(placementKey);
+            if (this._placementReceipts.size > 64) this._placementReceipts.delete(this._placementReceipts.values().next().value);
         }
 
         this.currentPlayer = Number(payload?.currentPlayerIndex ?? this.currentPlayer ?? 0);
@@ -19665,9 +19755,12 @@ class DominoGame {
         }
         this.turnInProgress = false;
 
+        let runCombo = null;
         if (boardChanged && !isOwnOptimisticPlay) {
             const newTiles = this.board.nodes.filter((n) => !previousTileIds.has(n.tile.id));
-            if (newTiles.length > 0) {
+            if (action === 'gosha' && newTiles.length > 1) {
+                runCombo = this.stageComboFlight(newTiles.map(n => n.tile.id), payload.actorIndex);
+            } else if (newTiles.length > 0) {
                 const lastNewTile = newTiles[newTiles.length - 1];
                 const tileId = String(lastNewTile?.tile?.id || '');
                 if (tileId) {
@@ -19692,18 +19785,29 @@ class DominoGame {
         this.renderRealtimeGameDeltaView(renderFlags);
 
         let animationPromise = Promise.resolve();
-        if (isBoardAnimationAction) {
+        if (runCombo) {
+            animationPromise = this.trackBoardAnimationPromise(runCombo(), {
+                tileId: tileIds.join(','), action, source: 'server-delta'
+            });
+        } else if (isBoardAnimationAction) {
             const animationTileId = String(this.renderer?._pendingBoardTileTravel?.tileId || '');
             if (animationTileId) {
                 fmLog('animate.start', { animationTileId, action });
                 animationPromise = this.trackBoardAnimationPromise(
-                    this.renderer.animateTileTravel(animationTileId).catch((error) => {
+                    this.renderer.animateTileTravel(animationTileId, { onContact: () => this.playSound('place') }).catch((error) => {
                         console.warn('[CLIENT_DEBUG] board animation failed', error);
                     }),
                     { tileId: animationTileId, action, source: 'server-delta' }
                 );
+            } else if (action === 'play' && !document.hidden) {
+                this.playSound('place');
             }
         } else if (isOwnOptimisticPlay) {
+            const cue = this._optimisticPlacementCue;
+            if (cue) {
+                cue.accepted = true;
+                if (cue.atRest && !cue.used && !document.hidden) { cue.used = true; this.playSound('place'); }
+            }
             fmLog('no-animation(optimistic)');
             animationPromise = this.getBoardAnimationPromise();
         }
@@ -19711,7 +19815,7 @@ class DominoGame {
         const shouldDelayScorePopup = scoreDelta > 0 && (action === 'play' || action === 'gosha') && (isBoardAnimationAction || isOwnOptimisticPlay);
 
         if (shouldDelayScorePopup && String(payload?.scoreSource || '').trim() !== 'hand_bonus') {
-            this.enqueueScorePopupAfterBoardAnimation(scoreDelta);
+            this.enqueueScorePopupAfterBoardAnimation(scoreDelta, { sound: action !== 'gosha' });
             animationPromise.finally(() => {
                 this.flushPendingScorePopupAfterBoardAnimation();
                 this.scheduleRealtimeRender({
@@ -20184,7 +20288,7 @@ class DominoGame {
                 this.selectedTileIndex = ti;
                 this.renderer.renderHand(this.myHand, this.validMoves, this.selectedTileIndex);
                 this.syncMoveHintSelectionUiState();
-                this.renderer.showArrowChoices(this.board, ends,
+                this.renderer.showSelectedTileEnds(this.board, ends,
                     (ei) => {
                         if (this.isInputBlockedByStage()) return;
                         const actionId = this.network.nextActionId('play');
@@ -20245,7 +20349,7 @@ class DominoGame {
             this.selectedTileIndex = ti;
             this.renderer.renderHand(hand, this.validMoves, this.selectedTileIndex);
             this.syncMoveHintSelectionUiState();
-            this.renderer.showArrowChoices(this.board, ends,
+            this.renderer.showSelectedTileEnds(this.board, ends,
                 (ei) => {
                     if (this.isInputBlockedByStage()) return;
                     this.selectedTileIndex = -1;
@@ -20296,13 +20400,21 @@ class DominoGame {
             return false;
         }
         const { board, hand, score, placements } = move;
+        const runCombo = this.stageComboFlight(board.nodes.slice(-placements.length).map(n => n.tile.id), pi);
+        const cycle = this._turnCycleId;
         this.clearTurnTimers();
         this.turnInProgress = true;
         this.board = board;
         this.hands[pi] = hand;
         this.selectedTileIndex = -1;
-        this.playSound('gosha');
+        // Commit the score together with both stones, before persisting the
+        // position. Present the one score popup only after contact.
+        let revealScore;
+        if (score > 0) this.addScore(pi, score, { sound: false, deferFeedback: feedback => { revealScore = feedback; } });
         this.renderState();
+        const flight = runCombo().catch(() => {}).then(() => {
+            if (cycle === this._turnCycleId) revealScore?.();
+        });
 
         const roundEnd = this.ruleset.resolveRoundEnd({
             score,
@@ -20317,13 +20429,16 @@ class DominoGame {
             matchState: this.matchRuleState,
             getTeamMembers: this.getTeamMembers.bind(this)
         });
-        if(score>0){this.addScore(pi,score);if(this.checkEnd(pi,score,true,placements.length))return true;}
+        if(score>0 && this.checkEnd(pi,score,true,placements.length))return true;
         this.broadcastMsg(this.format('msg-gosha', { player: this.playerNames[pi] }),2000);
         if(roundEnd?.dealEnd && !roundEnd?.fish){ this.delayLastMoveSettlement(()=>this.endDeal(pi,false), LAST_MOVE_REVEAL_DELAY_MS, this.inferFinalInfoFromLocalMove(pi, true, false, false, placements.length)); return true;}
         if(roundEnd?.dealEnd && roundEnd?.fish){ this.delayLastMoveSettlement(()=>this.endDeal(Number.isInteger(Number(roundEnd?.winnerIndex)) ? Number(roundEnd.winnerIndex) : this.findFishWinner(),true), LAST_MOVE_REVEAL_DELAY_MS, this.inferFinalInfoFromLocalMove(pi, true, true, false, placements.length)); return true;}
-        this.turnInProgress=false;
-        const advanceDelay = this.shouldOpenGoshaChainWindow(pi) ? this.postMoveAdvanceMs : 0;
-        this.scheduleTurnAdvance(advanceDelay, this._turnCycleId);
+        void flight.then(() => {
+            if (cycle !== this._turnCycleId || !this.gameActive) return;
+            this.turnInProgress = false;
+            const advanceDelay = this.shouldOpenGoshaChainWindow(pi) ? this.postMoveAdvanceMs : 0;
+            this.scheduleTurnAdvance(advanceDelay, cycle);
+        });
     }
 
     drawFromBoneyard(fromRemote=false) {
@@ -20481,10 +20596,13 @@ class DominoGame {
         l.appendChild(d); if(l.children.length > 5) l.removeChild(l.firstChild);
     }
 
-    addScore(pi,score){
+    addScore(pi,score,{ deferFeedback = null, sound = true } = {}){
         this.scores[pi]+=score; if(this.isTeamMode)this.teamScores[this.getTeam(pi)]+=score;
-        this.showScoreFeedback(score);
-        this.broadcastMsg(`${this.playerNames[pi]} +${score}!`,2000);
+        const present = () => {
+            this.showScoreFeedback(score, { sound });
+            this.broadcastMsg(`${this.playerNames[pi]} +${score}!`,2000);
+        };
+        if (deferFeedback) deferFeedback(present); else present();
         return score;
     }
     checkEnd(pi,score,isGosha=false,comboMatchesLength=0){
@@ -20534,7 +20652,6 @@ class DominoGame {
         } : this.getBoardAnimationSource(pi, tile.id);
         this.renderer._pendingBoardTileTravel = source?.sourceRect ? { tileId: tile.id, ...source } : null;
         hand.splice(ti,1);
-        this.playSound('place');
         const wasEmpty = this.board.isEmpty;
         let score = 0;
         if (wasEmpty) {
@@ -20551,11 +20668,11 @@ class DominoGame {
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
                         if (turnCycleId !== this._turnCycleId || !this.gameActive) { resolve(); return; }
-                        this.renderer.animateTileTravel(tile.id).then(resolve, resolve);
+                        this.renderer.animateTileTravel(tile.id, { onContact: () => this.playSound('place') }).then(resolve, resolve);
                     });
                 });
             })
-            : Promise.resolve();
+            : Promise.resolve().then(() => { if (turnCycleId === this._turnCycleId && !document.hidden) this.playSound('place'); });
         // Keep the previous human animation wait; never stall the next turn for a bot toss.
         if (isHumanMove) await travelPromise;
         if (turnCycleId !== this._turnCycleId || !this.gameActive) return;

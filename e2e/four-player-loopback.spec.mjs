@@ -61,7 +61,7 @@ for (const mode of ['team', 'ffa']) {
         const web = local(process.env.DOMINO_LOOPBACK_WEB || baseURL);
         const api = local(process.env.DOMINO_LOOPBACK_API);
         const game = local(process.env.DOMINO_LOOPBACK_GAME);
-        const rooms = [];
+        const rooms = [], clients = [];
         let host;
         const errors = [];
         const names = ['Adil', 'Nigar', 'Leyla', 'Murad'];
@@ -135,6 +135,7 @@ for (const mode of ['team', 'ffa']) {
                 const { token } = await minted.json();
                 const client = new Client(game.origin);
                 client.http.authToken = token;
+                clients.push(client);
                 const room = await client.joinById(roomId, { name: names[i], gameMode: 'telefon' });
                 rooms.push(room);
                 room.onMessage('*', () => {});
@@ -142,6 +143,27 @@ for (const mode of ['team', 'ffa']) {
             }
             await expect.poll(async () => (await sync(rooms[0])).gameActive, { timeout: 12000 }).toBe(true);
             await host.waitForFunction(() => document.getElementById('game-screen')?.classList.contains('active'), null, { timeout: 12000 });
+            // One of four real users loses transport, not the seat. No distinct player
+            // has acted yet; restore and compare the server's own private receipt.
+            const peer = rooms[2], token = peer.reconnectionToken;
+            const beforeDrop = await sync(peer);
+            peer.reconnection.enabled = false;
+            const dropped = new Promise(resolve => peer.onLeave(resolve));
+            peer.connection.close(4010);
+            await dropped;
+            await expect.poll(async () => (await sync(rooms[0])).players.find(p => p.sessionId === peer.sessionId)?.isConnected).toBe(false);
+            const recovered = await clients[2].reconnect(token);
+            recovered.onMessage('*', () => {});
+            rooms[2] = recovered;
+            const restored = await sync(recovered);
+            expect(recovered.roomId).toBe(roomId);
+            expect(recovered.sessionId).toBe(peer.sessionId);
+            expect(restored.selfHand).toEqual(beforeDrop.selfHand);
+            expect(restored.board).toEqual(beforeDrop.board);
+            expect(restored.currentPlayerIndex).toBe(beforeDrop.currentPlayerIndex);
+            expect(restored.players.length).toBe(4);
+            step('fourth player restored the same seat, hand, board and turn after transport drop');
+
             const read = () => host.evaluate(() => {
                 const g = window.game;
                 return { seat: g?.humanPlayerIndex, turn: g?.currentPlayer, team: g?.isTeamMode, ready: Boolean(g?.gameActive &&
