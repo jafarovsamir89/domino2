@@ -55,6 +55,7 @@ export class VoiceChatManager {
         this.audioPlaybackBlocked = false;
         this.remoteAudioPlayback = new Map();
         this.mutedPlayers = new Set();
+        this.authorizedVoicePeers = new Map();
     }
 
     isAvailable() {
@@ -83,6 +84,50 @@ export class VoiceChatManager {
             .filter((player) => player && !player.isBot && String(player.sessionId || "").trim())
             .map((player) => String(player.sessionId).trim())
             .filter((sessionId) => sessionId && sessionId !== this.mySessionId);
+    }
+
+    getModerationTargets(room) {
+        const roomId = room?.roomId || room?.id;
+        const players = this.roomState?.players;
+        if (!roomId || this.roomState?.roomId !== roomId || !Array.isArray(players)
+            || !players.some(p => p?.sessionId === room.sessionId && p.isConnected === true)) return null;
+        return players
+            .filter(p => p?.isConnected === true && !p.isBot && p.sessionId !== room.sessionId)
+            .map(p => ({ sessionId: String(p.sessionId || "").trim(), playerId: String(p.playerId || "").trim() }));
+    }
+
+    matchesModerationTargets(room, earlier) {
+        const latest = this.getModerationTargets(room);
+        return Boolean(latest && latest.length === earlier.length && latest.every(
+            target => earlier.some(peer => peer.sessionId === target.sessionId && peer.playerId === target.playerId)));
+    }
+
+    async checkModeration(room, targets) {
+        const account = this.game?.account;
+        if (!targets?.length || targets.some(peer => !peer.sessionId || !peer.playerId)
+            || typeof account?.getPlayerModeration !== "function") return null;
+        const verified = await Promise.all(targets.map(async ({ sessionId, playerId }) => {
+            const decision = await account.getPlayerModeration(playerId).catch(() => null);
+            if (decision?.targetPlayerId !== playerId || typeof decision?.blocked !== "boolean"
+                || typeof decision?.currentPlayerBanned !== "boolean" || typeof decision?.targetPlayerBanned !== "boolean") return null;
+            return { sessionId, playerId, allowed: !decision.blocked && !decision.currentPlayerBanned && !decision.targetPlayerBanned };
+        }));
+        if (verified.some(peer => !peer) || !this.matchesModerationTargets(room, targets)) return null;
+        return new Map(verified.filter(peer => peer.allowed).map(peer => [peer.sessionId, peer.playerId]));
+    }
+
+    isAuthorizedVoicePeer(sessionId) {
+        const playerId = this.authorizedVoicePeers.get(sessionId);
+        return Boolean(playerId && this.voiceRoom === this.game?.network?.room
+            && this.roomState?.players?.some(p => p.sessionId === sessionId && p.playerId === playerId && p.isConnected === true && !p.isBot));
+    }
+
+    showModerationUnavailable() {
+        this.clearCapture();
+        const message = this.voiceText("voice-moderation-unavailable", "Voice is temporarily unavailable. Try again.");
+        this.setStatus(message);
+        this.syncVisibility();
+        this.game?.renderer?.showMessage?.(message, 2200);
     }
 
     isPlayerMuted(sessionId) {
@@ -164,7 +209,7 @@ export class VoiceChatManager {
             }
 
             for (const sessionId of Array.from(this.peersBySessionId.keys())) {
-                if (!activeRemoteEnabled.has(sessionId) || this.isPlayerMuted(sessionId)) {
+                if (!activeRemoteEnabled.has(sessionId) || this.isPlayerMuted(sessionId) || !this.isAuthorizedVoicePeer(sessionId)) {
                     this.closePeer(sessionId, "sync-disabled");
                 }
             }
@@ -317,7 +362,8 @@ export class VoiceChatManager {
         const track = this.localAudioTrack;
         if (!this.isEnabled || this.isSpeaking || !track || track.readyState === "ended"
             || !this.isAvailable() || this.voiceRoom !== this.game?.network?.room
-            || globalThis.document?.visibilityState === "hidden") return false;
+            || globalThis.document?.visibilityState === "hidden"
+            || !Array.from(this.authorizedVoicePeers.keys()).some(id => this.isAuthorizedVoicePeer(id))) return false;
         this.activeTalkInput = input;
         this.isSpeaking = true;
         track.enabled = true;
@@ -359,8 +405,30 @@ export class VoiceChatManager {
         this.voiceRoom = room;
         this.capturePending = true;
         this.addCaptureListeners();
-        this.setStatus(this.voiceText("voice-requesting", "Requesting microphone access"));
+        this.setStatus(this.voiceText("voice-checking-availability", "Checking voice availability…"));
         this.syncVisibility();
+
+        const targets = this.getModerationTargets(room);
+        const authorized = await this.checkModeration(room, targets).catch(() => null);
+        if (epoch !== this.captureEpoch || room !== this.game?.network?.room
+            || globalThis.document?.visibilityState === "hidden") {
+            if (epoch === this.captureEpoch) this.resetRoom();
+            return false;
+        }
+        if (!authorized) {
+            this.showModerationUnavailable();
+            return false;
+        }
+        if (!authorized.size) {
+            this.clearCapture();
+            const message = this.voiceText("voice-unavailable", "Voice unavailable");
+            this.setStatus(message);
+            this.syncVisibility();
+            this.game?.renderer?.showMessage?.(message, 2200);
+            return false;
+        }
+        this.authorizedVoicePeers = authorized;
+        this.setStatus(this.voiceText("voice-requesting", "Requesting microphone access"));
 
         let stream;
         try {
@@ -372,6 +440,11 @@ export class VoiceChatManager {
                 || globalThis.document?.visibilityState === "hidden") {
                 this.releaseTracks(stream);
                 if (epoch === this.captureEpoch) this.resetRoom();
+                return false;
+            }
+            if (!this.matchesModerationTargets(room, targets)) {
+                this.releaseTracks(stream);
+                this.showModerationUnavailable();
                 return false;
             }
             const tracks = stream.getAudioTracks();
@@ -439,6 +512,7 @@ export class VoiceChatManager {
         this.isEnabled = false;
         this.isSpeaking = false;
         this.voiceRoom = null;
+        this.authorizedVoicePeers.clear();
         this.activeTalkInput = null;
         clearTimeout(this.stopTalkTimer);
         this.stopTalkTimer = null;
@@ -450,7 +524,8 @@ export class VoiceChatManager {
 
     connectPeer(remoteSessionId) {
         const targetSessionId = String(remoteSessionId || "").trim();
-        if (!targetSessionId || targetSessionId === this.mySessionId) return null;
+        if (!targetSessionId || targetSessionId === this.mySessionId || this.isPlayerMuted(targetSessionId)
+            || !this.isAuthorizedVoicePeer(targetSessionId)) return null;
 
         let peer = this.peersBySessionId.get(targetSessionId);
         if (peer) return peer;
@@ -550,8 +625,8 @@ export class VoiceChatManager {
             return;
         }
 
-        if (this.isPlayerMuted(fromSessionId)) {
-            debugLog(`[VOICE_DEBUG] ${payload.kind}:receive ${fromSessionId} muted ignored`);
+        if (this.isPlayerMuted(fromSessionId) || !this.isAuthorizedVoicePeer(fromSessionId)) {
+            debugLog(`[VOICE_DEBUG] ${payload.kind}:receive ${fromSessionId} not authorized locally`);
             return;
         }
 

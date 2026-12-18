@@ -38,6 +38,7 @@ function room(id) {
         onMessage: (type, cb) => callbacks.set(type, cb),
         onStateChange: (cb) => callbacks.set("schema", cb),
         onLeave: (cb) => callbacks.set("leave", cb),
+        onDrop: (cb) => callbacks.set("nativeDrop", cb),
         onReconnect: (cb) => callbacks.set("nativeReconnect", cb),
         onError: (cb) => callbacks.set("error", cb),
         send: (type, payload) => sent.push([type, payload]),
@@ -116,6 +117,27 @@ test("reconnect permits sync, but not gameplay, until server sends board and mat
     assert.equal(snapshots, 1);
     assert.ok(manager.sendPlay(0, 1));
     assert.deepEqual(current.sent.map(([type]) => type), ["sync_request", "play"]);
+});
+
+test("a native SDK drop releases voice only for the current room without starting it on reconnect", async () => {
+    let voiceResets = 0;
+    let uiUpdates = 0;
+    const manager = loadManager({
+        voice: { resetRoom(options) { assert.equal(options.preserveMutes, true); voiceResets++; } },
+        syncVoiceUi() { uiUpdates++; }
+    });
+    const first = room("first-table"), second = room("second-table");
+    manager.activateRoom(first);
+    manager.activateRoom(second);
+    first.callbacks.get("nativeDrop")(1006);
+    assert.equal(voiceResets, 0);
+    second.callbacks.get("nativeDrop")(1006);
+    assert.equal(voiceResets, 1);
+    assert.equal(uiUpdates, 1);
+    second.callbacks.get("nativeReconnect")();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(voiceResets, 1);
+    assert.equal(manager.room, second);
 });
 
 test("SDK reconnect waits for the JOIN acknowledgement before requesting a fresh authoritative snapshot", async () => {

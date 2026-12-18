@@ -2924,12 +2924,7 @@ class DominoRoom extends Room {
     async canRelayVoiceBetweenSessions(senderSessionId, targetSessionId) {
         const sender = this.getPlayerIdentityForSession(senderSessionId);
         const target = this.getPlayerIdentityForSession(targetSessionId);
-        if (!sender.playerId || !target.playerId) {
-            return true;
-        }
-        if (!sender.authToken) {
-            return true;
-        }
+        if (!sender.playerId || !target.playerId || !sender.authToken) return false;
 
         const cacheKey = this.getVoiceModerationCacheKey(sender.playerId, target.playerId);
         const now = Date.now();
@@ -2945,20 +2940,19 @@ class DominoRoom extends Room {
                     Authorization: `Bearer ${sender.authToken}`
                 }
             });
-            if (!response.ok) {
-                return true;
-            }
-            const data = await response.json().catch(() => null);
-            const moderation = data?.item || data || {};
-            const blocked = Boolean(moderation?.blocked || moderation?.currentPlayerBanned || moderation?.targetPlayerBanned);
+            if (!response.ok) return false;
+            const moderation = (await response.json())?.item;
+            if (moderation?.targetPlayerId !== target.playerId || typeof moderation?.blocked !== "boolean"
+                || typeof moderation?.currentPlayerBanned !== "boolean" || typeof moderation?.targetPlayerBanned !== "boolean") return false;
+            const blocked = moderation.blocked || moderation.currentPlayerBanned || moderation.targetPlayerBanned;
             this.voiceModerationCache.set(cacheKey, {
                 blocked,
                 expiresAt: now + 10_000
             });
             return !blocked;
-        } catch (error) {
-            console.warn("[ROOM] Voice moderation check failed:", error);
-            return true;
+        } catch {
+            console.warn("[ROOM] Voice moderation unavailable; signal withheld");
+            return false;
         }
     }
 

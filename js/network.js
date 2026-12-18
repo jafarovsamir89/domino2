@@ -654,6 +654,13 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             this.game.onRoomClosed(payload);
         });
 
+        activeRoom.onDrop?.(onlyWhileActive(() => {
+            // A native SDK reconnect retains the Room object. Do not carry
+            // microphone consent or a peer authorization across that outage.
+            this.game.voice?.resetRoom?.({ preserveMutes: true });
+            this.game.syncVoiceUi?.();
+        }));
+
         activeRoom.onReconnect?.(onlyWhileActive(() => {
             this.awaitingReconnectState = true;
             // The SDK fires onReconnect before rotating the token and sending
