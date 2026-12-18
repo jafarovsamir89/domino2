@@ -1,4 +1,4 @@
-const CACHE_NAME = 'domino-baku-v9-audio3';
+const CACHE_NAME = 'domino-baku-v9-stonecraft';
 const SW_VERSION = 'sw-baku-offline-v9-android';
 const ASSETS = [
     '/',
@@ -50,6 +50,10 @@ const ASSETS = [
     '/assets/cosmetics/tile/satin-back.svg',
     '/assets/cosmetics/tile/terrazzo-back.svg',
     '/assets/cosmetics/tile/micarta-back.svg',
+    '/assets/cosmetics/tile/walnut-face.svg',
+    '/assets/cosmetics/tile/satin-face.svg',
+    '/assets/cosmetics/tile/terrazzo-face.svg',
+    '/assets/cosmetics/tile/micarta-face.svg',
     '/assets/cosmetics/table/club-olive.svg',
     '/assets/cosmetics/table/club-slate.svg',
     '/assets/cosmetics/table/club-emerald.svg',

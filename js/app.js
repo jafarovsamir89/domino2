@@ -7516,6 +7516,7 @@ class DominoGame {
         if (!skin) return null;
         const isProfile = context === 'profile';
         const isTile = context === 'tile';
+        const isCraftTile = isTile && Boolean(tileSkinArtFor(skin.key)?.hasMaterialPlate);
         const isDefaultSkin = skin.key === (isTile ? DEFAULT_TILE_SKIN_KEY : DEFAULT_TABLE_SKIN_KEY);
         const balance = this.cosmeticSpendableBalance(isTile ? this.tileSkinShop?.wallet : this.getCosmeticShopWallet());
         const cost = Number(skin.price);
@@ -7542,6 +7543,16 @@ class DominoGame {
             preview.dataset.tileSkinPreview = DEFAULT_TILE_SKIN_KEY;
         }
         preview.append(this.renderer.createTileEl(3, 5, 'horizontal'), this.renderer.createTileEl(6, 2, 'horizontal'));
+        const makeCraftBack = () => {
+            const back = document.createElement('span');
+            back.className = 'craft-back-sample';
+            back.setAttribute('aria-hidden', 'true');
+            return back;
+        };
+        if (isCraftTile) {
+            preview.classList.add('craft-shelf-preview');
+            preview.append(makeCraftBack());
+        }
 
         const body = document.createElement('div');
         body.className = 'table-skin-body';
@@ -7619,7 +7630,8 @@ class DominoGame {
                 if (appliedTable) stage.style.backgroundImage = `url("${appliedTable.assetUrl}")`;
             }
             stage.setAttribute('aria-hidden','true');
-            for (const [l,r] of [[3,5],[5,6],[6,2]]) stage.appendChild(this.renderer.createTileEl(l,r,'horizontal'));
+            const sample = isCraftTile ? [[0, 6], [6, 4], [4, 4]] : [[3, 5], [5, 6], [6, 2]];
+            for (const [left, right] of sample) stage.appendChild(this.renderer.createTileEl(left, right, 'horizontal'));
             const note = document.createElement('p');
             note.className = 'cosmetic-fitting-note';
             const cc = Number.isFinite(cost) && skin.price != null ? this.localizedCoinAmount(cost) : '';
@@ -7649,11 +7661,12 @@ class DominoGame {
                 actions.append(accept);
             }
             modal.append(heading, description, stage);
-            if (isTile && ['tiles_walnut','tiles_satin','tiles_terrazzo','tiles_micarta'].includes(skin.key)) {
+            if (isCraftTile) {
                 const underside = document.createElement('p');
-                underside.className = 'craft-fittings'; underside.dataset.tileSkinPreview=skin.key;
-                const swatch = document.createElement('span'); swatch.className='craft-back-sample'; swatch.setAttribute('aria-hidden','true');
-                underside.append(swatch,document.createTextNode(skin.material || skin.name)); modal.append(underside);
+                underside.className = 'craft-fittings';
+                underside.dataset.tileSkinPreview = skin.key;
+                underside.append(makeCraftBack(), document.createTextNode(this.t('cosmetic-tile-back')));
+                modal.append(underside);
             }
             modal.append(note, actions);
             document.body.append(modal);

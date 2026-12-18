@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 84 84" preserveAspectRatio="none">
+  <defs><pattern id="weft" width="14" height="12" patternUnits="userSpaceOnUse">
+    <path d="M0 1h8m3 0h3M0 5h4m3 0h7M0 9h6m3 0h4" stroke="#909276" stroke-width=".58" opacity=".53"/>
+    <path d="M2 0v2m0 3v3m0 2v2M6 0v5m0 2v5m5-9v5m0 2v2" stroke="#2c382c" stroke-width=".71" opacity=".7"/>
+  </pattern></defs>
+  <rect width="84" height="84" fill="#505943"/>
+  <rect width="84" height="76" fill="url(#weft)"/>
+  <path d="M0 77h84v2H0z" fill="#ad9470"/>
+  <path d="M0 79h84v2H0z" fill="#77684f"/>
+  <path d="M0 81h84v1H0z" fill="#aa9473"/>
+  <path d="M0 82h84v2H0z" fill="#514c3e"/>
+</svg>

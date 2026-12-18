@@ -120,42 +120,65 @@
 #cosmetics-shop-modal .cosmetic-try { justify-self: start; background: transparent; box-shadow:none; padding: 4px 0; color: var(--club-brass,#e1c394); border:0; text-decoration: underline; text-underline-offset:.2em; }
 .cosmetic-archive { color: var(--profile-muted,#bcc8bc); }
 
-/* Craft sets use static engraved backs; every mark stays off the playable face.
-   Canvas/DOM share face, bevel and contact-edge tokens; no extra canvas shapes. */
+/* One local material plate for the shelf, fitting, hand and Konva, with a
+   solid-color fallback. Pips and dividers stay in the real tile renderer. */
 :root[data-domino-tile-skin="tiles_walnut"], [data-tile-skin-preview="tiles_walnut"] {
-    --domino-set-fill:#523622; --domino-set-highlight:#674329; --domino-set-edge:#30251c;
+    --domino-set-fill:#5b3c29; --domino-set-highlight:#5b3c29; --domino-set-edge:#30251c;
     --domino-set-divider:#d7b07a; --domino-set-pip:#fff1c8; --domino-set-heel:#b18a56; --domino-set-seam:#744a2d;
     --domino-set-radius:5px; --domino-set-shadow:#16191270;
+    --domino-set-face-art:url('/assets/cosmetics/tile/walnut-face.svg');
     --domino-set-backing:url('/assets/cosmetics/tile/walnut-back.svg');
 }
 :root[data-domino-tile-skin="tiles_satin"], [data-tile-skin-preview="tiles_satin"] {
-    --domino-set-fill:#bdc1b9; --domino-set-highlight:#e0e1d4; --domino-set-edge:#48514e;
-    --domino-set-divider:#5c6860; --domino-set-pip:#1f3432; --domino-set-heel:#919c95; --domino-set-seam:#64716c;
+    --domino-set-fill:#d5d1c2; --domino-set-highlight:#d5d1c2; --domino-set-edge:#676255;
+    --domino-set-divider:#625e54; --domino-set-pip:#292b24; --domino-set-heel:#aaa597; --domino-set-seam:#757166;
     --domino-set-radius:2px; --domino-set-shadow:#16191270;
+    --domino-set-face-art:url('/assets/cosmetics/tile/satin-face.svg');
     --domino-set-backing:url('/assets/cosmetics/tile/satin-back.svg');
 }
 :root[data-domino-tile-skin="tiles_terrazzo"], [data-tile-skin-preview="tiles_terrazzo"] {
-    --domino-set-fill:#dcc9ac; --domino-set-highlight:#f5ead8; --domino-set-edge:#7a6651;
-    --domino-set-divider:#715946; --domino-set-pip:#342c26; --domino-set-heel:#aaa088; --domino-set-seam:#746e61;
+    --domino-set-fill:#e7d6ba; --domino-set-highlight:#e7d6ba; --domino-set-edge:#7a6651;
+    --domino-set-divider:#715946; --domino-set-pip:#342c26; --domino-set-heel:#b3a185; --domino-set-seam:#83765f;
     --domino-set-radius:6px; --domino-set-shadow:#16191270;
+    --domino-set-face-art:url('/assets/cosmetics/tile/terrazzo-face.svg');
     --domino-set-backing:url('/assets/cosmetics/tile/terrazzo-back.svg');
 }
 :root[data-domino-tile-skin="tiles_micarta"], [data-tile-skin-preview="tiles_micarta"] {
-    --domino-set-fill:#46503b; --domino-set-highlight:#535c43; --domino-set-edge:#2c352b;
+    --domino-set-fill:#505943; --domino-set-highlight:#505943; --domino-set-edge:#2c352b;
     --domino-set-divider:#d6c593; --domino-set-pip:#fff4d7; --domino-set-heel:#ad9470; --domino-set-seam:#514c3e;
     --domino-set-radius:3px; --domino-set-shadow:#16191270;
+    --domino-set-face-art:url('/assets/cosmetics/tile/micarta-face.svg');
     --domino-set-backing:url('/assets/cosmetics/tile/micarta-back.svg');
 }
-:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) #game-screen #player-hand .tile,
-:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) :is(#game-screen, #round-end-screen, #game-over-screen) .tile,
-:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) .domino-set-toss, :is([data-tile-skin-preview="tiles_walnut"],[data-tile-skin-preview="tiles_satin"],[data-tile-skin-preview="tiles_terrazzo"],[data-tile-skin-preview="tiles_micarta"]) .tile {
+:root:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) #game-screen #player-hand .tile,
+:root:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) :is(#game-screen, #round-end-screen, #game-over-screen) .tile,
+:root:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) .domino-set-toss, :is([data-tile-skin-preview="tiles_walnut"],[data-tile-skin-preview="tiles_satin"],[data-tile-skin-preview="tiles_terrazzo"],[data-tile-skin-preview="tiles_micarta"]) .tile {
     border-radius:var(--domino-set-radius);
-    background:linear-gradient(to bottom,var(--domino-set-highlight),var(--domino-set-fill) 87%,var(--domino-set-heel) 88% 93%,var(--domino-set-seam) 94%);
+    background: var(--domino-set-fill) var(--domino-set-face-art) center / 100% 100% no-repeat;
 }
-:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) #game-screen :is(.opp-tile,.boneyard-stack .stack-tile), .craft-back-sample {
-    background:var(--domino-set-fill) var(--domino-set-backing) center / cover no-repeat;
+:root:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) #game-screen :is(.opp-tile,.boneyard-stack .stack-tile), .craft-back-sample {
+    background:var(--domino-set-fill) var(--domino-set-backing) center / 100% 100% no-repeat;
     border:1px solid var(--domino-set-edge); border-radius:var(--domino-set-radius);
 }
-.craft-fittings { display:flex;gap:8px;align-items:center;color:#e4dfcf;line-height:1.35; }
-.craft-back-sample { box-sizing:border-box;display:inline-block;flex:0 0 52px;height:26px; }
+.craft-fittings { display:flex; flex-wrap:wrap; gap:8px; align-items:center; color:#e4dfcf; line-height:1.35; }
+.craft-back-sample { box-sizing:border-box; display:inline-block; flex:0 0 52px; height:26px; }
+
+/* A level 2-front/1-back tray: same scale for all samples, no stacked pips. */
+#cosmetics-shop-modal .table-skin-preview.craft-shelf-preview {
+    gap: 4px;
+    min-height: 64px;
+    padding-inline: 12px;
+}
+#cosmetics-shop-modal .craft-shelf-preview .tile,
+#cosmetics-shop-modal .craft-shelf-preview .craft-back-sample {
+    --tile-w: clamp(34px, 12.6vw, 60px);
+    --tile-h: calc(var(--tile-w) * .5);
+    --pip-size: clamp(3px, .95vw, 4px);
+    flex: 0 1 var(--tile-w);
+    min-width: 0;
+    height: var(--tile-h);
+    transform: none;
+    box-shadow: 0 2px 4px #14181280;
+    z-index: 1;
+}
 @media(max-width:359px) { .cosmetic-fitting-actions button { flex:1 1 100%;justify-content:center; } }

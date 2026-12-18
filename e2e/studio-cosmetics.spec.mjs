@@ -210,22 +210,37 @@ test('try-on is reversible; only explicit confirmation spends coins and equip is
     expect(leaks).toEqual([]);
 });
 
-test('four craft materials: outlined faces, decoded backs and a single confirmed in-game material', async({page},info)=>{
+test('four craft materials: same artwork in tray, fitting, hand, and both boards after a cold start', async({page},info)=>{
     test.skip(!studio,'Local Studio only');
     await page.setViewportSize({width:320,height:720});
     await page.emulateMedia({reducedMotion:'reduce'});
     const leaks=await launch(page);await selectCategory(page,'tile');
     const signatures=[];
     for (const [key,price] of [['tiles_walnut',800],['tiles_satin',900],['tiles_terrazzo',1050],['tiles_micarta',1150]]) {
-        await skin(page,key).locator('.cosmetic-try').click();
-        const dialog=page.locator('#cosmetic-fitting');
-        signatures.push(await dialog.locator('.craft-back-sample').evaluate(async el=>{
-            const css=getComputedStyle(el),img=new Image();
-            img.src=css.backgroundImage.slice(5,-2);await img.decode();
-            return [img.src,css.getPropertyValue('--domino-set-heel').trim(),css.borderRadius,img.naturalWidth];
+        const card = skin(page, key);
+        const tray = card.locator('.craft-shelf-preview');
+        const imageUrl = (el) => getComputedStyle(el).backgroundImage;
+        await expect(tray.locator('.craft-back-sample')).toBeVisible();
+        await card.locator('.cosmetic-try').click();
+        const dialog = page.locator('#cosmetic-fitting');
+        const front = dialog.locator('.cosmetic-fitting-stage .tile');
+        const back = dialog.locator('.craft-back-sample');
+        expect(await back.evaluate(imageUrl)).toBe(await tray.locator('.craft-back-sample').evaluate(imageUrl));
+        expect(await front.first().evaluate(imageUrl)).toBe(await tray.locator('.tile').first().evaluate(imageUrl));
+        signatures.push(await front.first().evaluate(async el => {
+            const get = (element) => getComputedStyle(element).backgroundImage.slice(5, -2);
+            const sources = [get(el), get(el.closest('dialog').querySelector('.craft-back-sample'))];
+            const sizes = await Promise.all(sources.map(async src => {
+                const image = new Image();
+                image.src = src;
+                await image.decode();
+                return image.naturalWidth;
+            }));
+            return { sources, sizes };
         }));
-        expect(signatures.at(-1)[3]).toBe(84);
-        await expect(dialog.locator('.tile')).toHaveCount(3);
+        expect(signatures.at(-1).sizes).toEqual([84, 84]);
+        expect(await front.evaluateAll(tiles => tiles.map(tile => [...tile.querySelectorAll('.tile-half')]
+            .map(half => half.querySelectorAll('.pip:not(.hidden)').length)))).toEqual([[0, 6], [6, 4], [4, 4]]);
         await page.screenshot({path:info.outputPath(key+'-fitting.png')});
         await assertBalance(page,25000);
         if(key==='tiles_micarta') {
@@ -235,12 +250,56 @@ test('four craft materials: outlined faces, decoded backs and a single confirmed
             await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
         }
     }
-    expect(new Set(signatures.map(r=>r[0])).size).toBe(4);
-    expect(new Set(signatures.map(r=>r[1])).size).toBe(4);
-    await page.locator('#cosmetics-shop-modal-close').click();await page.getByTestId('guest-play').click();
-    await expect(page.locator('#player-hand .tile').first()).toBeVisible();
-    expect(await page.locator('#player-hand .tile').first().evaluate(el=>getComputedStyle(el).borderRadius)).toBe('3px');
-    await expect.poll(()=>page.evaluate(()=>game.renderer?._konvaBoardRenderer?.metrics?.tileHeel)).toBe('#ad9470');
+    expect(new Set(signatures.flatMap(r => r.sources)).size).toBe(8);
+    const origin = new URL(process.env.DOMINO_STUDIO_DEMO_URL).origin;
+    for (const konva of [true, false]) {
+        await page.goto(origin + '/index.html?konvaBoard=' + Number(konva));
+        await expect(page.locator('html')).toHaveAttribute('data-domino-tile-skin', 'tiles_micarta');
+        const entry = konva ? page.getByTestId('guest-play') : page.locator('#resume-session-btn');
+        await entry.click();
+        const hand = page.locator('#player-hand .tile').first();
+        await expect(hand).toBeVisible();
+        expect(await hand.evaluate(el => getComputedStyle(el).borderRadius)).toBe('3px');
+        expect(await hand.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('micarta-face.svg');
+        await page.evaluate(async () => {
+            const g = window.game, { Tile } = await import('/js/model.js');
+            ++g._turnCycleId;
+            clearTimeout(g._firstTurnTimeout); clearTimeout(g._aiTurnTimeout);
+            g.clearTurnTimers(); g.clearRoundStage(); g.clearNextDealAdvanceTimeout();
+            Object.assign(g, { currentPlayer: g.humanPlayerIndex, ais: [], gameActive: true,
+                roundOver: false, matchOver: false, turnInProgress: false,
+                lastMoveRevealPending: false, openingRequiredTileId: '', selectedTileIndex: -1,
+                board: new g.board.constructor() });
+            g.board.placeFirst(new Tile(4, 6));
+            g.board.placeTile(new Tile(1, 4), g.board.openEnds.findIndex(e => e.value === 4));
+            g.hands[g.humanPlayerIndex] = [new Tile(1, 6), new Tile(0, 0), new Tile(6, 6)];
+            g.renderState();
+        });
+        if (konva) {
+            // Confirm that the face and heel are actually painted, not only decoded.
+            await expect.poll(() => page.evaluate(() => {
+                const renderer = game.renderer._konvaBoardRenderer;
+                const tile = renderer?.tileGroupsById.values().next().value?.tile;
+                if (!tile || !tile.getAttr('materialPlate')) return null;
+                const canvas = renderer.layer.getCanvas(), context = canvas.getContext()._context;
+                const ratio = canvas.getPixelRatio(), transform = tile.getAbsoluteTransform();
+                const x = tile.width() * .70, y = tile.height();
+                const read = fraction => {
+                    const at = transform.point({ x, y: y * fraction });
+                    return [...context.getImageData(Math.floor(at.x * ratio), Math.floor(at.y * ratio), 1, 1).data];
+                };
+                return { faceOpaque: read(.55)[3] === 255, heelOpaque: read(.93)[3] === 255,
+                    differentMaterialEdge: read(.55).slice(0, 3).join() !== read(.93).slice(0, 3).join() };
+            })).toEqual({ faceOpaque: true, heelOpaque: true, differentMaterialEdge: true });
+        } else {
+            const placed = page.locator('#board-container .board-layout .tile').first();
+            await expect(placed).toBeVisible();
+            expect(await placed.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('micarta-face.svg');
+        }
+        await page.locator('#player-hand .tile.playable').first().click();
+        await page.locator('#arrow-overlay .board-end-marker').first().click();
+        await expect.poll(() => page.evaluate(() => game.board.nodes.length)).toBe(3);
+    }
     expect(leaks).toEqual([]);
 });
 

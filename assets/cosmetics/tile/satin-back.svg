@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="84" height="42" viewBox="0 0 84 42"><rect width="84" height="42" fill="#909e96"/><path d="m0 30 58-30h26L0 41Z" fill="#a5b0a7"/><g stroke="#65776e" stroke-width=".55" opacity=".75"><path d="M-3 7h37m14 0h40M2 10h61m5 0h18M-4 15h29m8 0h51M2 23h47m12 0h27M-4 28h58m4 0h26M2 35h28m8 0h48"/></g><path d="M4 5h76v32H4z" stroke="#5a6a61" fill="none"/><path d="M7 8h70" stroke="#d8e0d8" fill="none"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="42" viewBox="0 0 84 42" preserveAspectRatio="none">
+  <rect width="84" height="42" fill="#b8b2a2"/>
+  <defs><pattern id="brush" width="24" height="6" patternUnits="userSpaceOnUse"><path d="M0 1h16m4 0h4M3 4h8m4 0h9" stroke="#e6dfce" stroke-width=".5"/><path d="M0 3h14m6 0h4" stroke="#8b887c" stroke-width=".45"/></pattern></defs>
+  <rect width="84" height="38" fill="url(#brush)"/>
+  <path d="M7 5h70v30H7zM10 8h64v24H10z" fill="none" stroke="#77766c" stroke-width=".8"/>
+  <path d="M0 39h84v3H0z" fill="#757166"/>
+</svg>

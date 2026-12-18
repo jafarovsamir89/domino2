@@ -2452,6 +2452,10 @@ for (const [lang, tryOn, unowned, archive, total, note, confirm] of [
   ['en','Try on','Preview · not owned','Archive · owned','Price: {price}. Balance: {balance}.','Trying on does not change your set.','Buy for {price}']
 ]) Object.assign(translations[lang], {'cosmetic-try-on':tryOn,'cosmetic-preview-unowned':unowned,'cosmetic-archive-owned':archive,'cosmetic-preview-balance':total,'cosmetic-fitting-note':note,'cosmetic-confirm-price':confirm});
 
+Object.assign(translations.az, {'cosmetic-tile-back':'Arxa üz'});
+Object.assign(translations.ru, {'cosmetic-tile-back':'Оборот'});
+Object.assign(translations.en, {'cosmetic-tile-back':'Reverse side'});
+
 Object.assign(translations.az, {'cosmetic-price-changed':'Qiymət dəyişib. Kataloqu yenidən açıb qiyməti yoxlayın.'});
 Object.assign(translations.ru, {'cosmetic-price-changed':'Цена изменилась. Открой магазин заново и проверь сумму.'});
 Object.assign(translations.en, {'cosmetic-price-changed':'The price changed. Reopen the shop to review it.'});

@@ -17,6 +17,7 @@ const FALLBACK_TILE_DIVIDER = '#b8a07a';
 const FALLBACK_PIP_FILL = '#1a1a1a';
 const FALLBACK_PIP_SHADOW = 'rgba(0, 0, 0, 0.16)';
 const LOW_POWER_USER_AGENT_RE = /Android|iPhone|iPad|iPod/i;
+const TILE_FACE_ART = /^url\(["']?(\/assets\/cosmetics\/tile\/(?:walnut|satin|terrazzo|micarta)-face\.svg)["']?\)$/;
 
 function getKonva() {
     return window.Konva || globalThis.Konva || null;
@@ -36,6 +37,7 @@ function readBoardMetrics() {
         pipSize: Number.parseFloat(read('--pip-size', '6')) || 6,
         tileFill: read('--domino-set-fill', read('--tile-bg', FALLBACK_TILE_FILL)),
         tileHighlight: read('--domino-set-highlight', ''),
+        tileFaceSrc: read('--domino-set-face-art', '').match(TILE_FACE_ART)?.[1] || '',
         tileHeel: read('--domino-set-heel', ''),
         tileSeam: read('--domino-set-seam', ''),
         tileRadius: Number.parseFloat(read('--domino-set-radius','4')) || 4,
@@ -45,6 +47,21 @@ function readBoardMetrics() {
         pipFill: read('--domino-set-pip', read('--pip', FALLBACK_PIP_FILL)),
         pipShadow: read('--domino-set-shadow', read('--tile-shadow', FALLBACK_PIP_SHADOW))
     };
+}
+
+function drawMaterialPlate(context, shape) {
+    const { width, height, cornerRadius, materialPlate } = shape.getAttrs();
+    context.beginPath();
+    getKonva().Util.drawRoundedRectPath(context, width, height, cornerRadius);
+    context.closePath();
+    // The existing fill contributes the contact shadow outside the rounded clip.
+    context.fillShape(shape);
+    context.save();
+    context.clip();
+    context.setAttr('shadowColor', 'transparent');
+    context.drawImage(materialPlate, 0, 0, width, height);
+    context.restore();
+    context.strokeShape(shape);
 }
 
 function isLowPowerMode() {
@@ -193,6 +210,7 @@ export class KonvaBoardRenderer {
         this.flightLayer = null;
         this.flightRoot = null;
         this.metrics = readBoardMetrics();
+        this.tileFaceImages = new Map();
         this.lowPowerMode = isLowPowerMode();
         this._resizeTimer = null;
         this._visibilityRetryTimer = null;
@@ -332,6 +350,31 @@ export class KonvaBoardRenderer {
         return { width, height };
     }
 
+    getTileFaceImage(src) {
+        if (!src) return null;
+        if (!this.tileFaceImages.has(src)) {
+            this.tileFaceImages.set(src, null);
+            const image = new Image();
+            image.addEventListener('load', () => {
+                // Cache one tiny 2x bitmap of the local vector per material.
+                // A direct bitmap blit avoids the expensive pattern transform on software Canvas paths.
+                if (!image.naturalWidth || !image.naturalHeight) return;
+                const plate = document.createElement('canvas');
+                plate.width = image.naturalWidth * 2;
+                plate.height = image.naturalHeight * 2;
+                const context = plate.getContext('2d');
+                if (!context) return;
+                context.drawImage(image, 0, 0, plate.width, plate.height);
+                this.tileFaceImages.set(src, plate);
+                if (this.enabled && this.lastBoard && this.metrics.tileFaceSrc === src) {
+                    this.render(this.lastBoard, this.lastContext);
+                }
+            }, { once: true });
+            image.src = src;
+        }
+        return this.tileFaceImages.get(src);
+    }
+
     buildLayout(board) {
         this.metrics = readBoardMetrics();
         this.lowPowerMode = isLowPowerMode();
@@ -342,12 +385,14 @@ export class KonvaBoardRenderer {
         const boardHeight = (bounds.height || this.metrics.tileH) + pad * 2;
         const viewWidth = Math.max(stageWidth - side * 2, 1);
         const viewHeight = Math.max(stageHeight - vertical * 2, 1);
+        const tileFaceImage = this.getTileFaceImage(this.metrics.tileFaceSrc);
         const scale = Math.min(viewWidth / boardWidth, viewHeight / boardHeight, maxScale);
 
         return {
             stageWidth,
             stageHeight,
-            appearanceKey: JSON.stringify([this.lowPowerMode, ...Object.values(this.metrics)]),
+            appearanceKey: JSON.stringify([this.lowPowerMode, Boolean(tileFaceImage), ...Object.values(this.metrics)]),
+            tileFaceImage,
             bounds,
             originX: bounds.originX,
             originY: bounds.originY,
@@ -681,9 +726,11 @@ export class KonvaBoardRenderer {
                     height,
                     cornerRadius: this.metrics.tileRadius,
                     fill: this.metrics.tileFill,
-                    fillPriority: this.metrics.tileHighlight ? 'linear-gradient' : 'color',
-                    fillLinearGradientStartPoint: this.metrics.tileHeel ? {x:0,y:0} : { x: -width / 2, y: -height / 2 },
-                    fillLinearGradientEndPoint: this.metrics.tileHeel ? {x:0,y:height} : { x: width / 2, y: height / 2 },
+                    fillPriority: !layout.tileFaceImage && this.metrics.tileHighlight ? 'linear-gradient' : 'color',
+                    materialPlate: layout.tileFaceImage,
+                    sceneFunc: layout.tileFaceImage ? drawMaterialPlate : undefined,
+                    fillLinearGradientStartPoint: this.metrics.tileHeel ? { x: 0, y: 0 } : { x: -width / 2, y: -height / 2 },
+                    fillLinearGradientEndPoint: this.metrics.tileHeel ? { x: 0, y: height } : { x: width / 2, y: height / 2 },
                     fillLinearGradientColorStops: this.metrics.tileHeel
                         ? [0,this.metrics.tileHighlight,.87,this.metrics.tileFill,.88,this.metrics.tileHeel,.93,this.metrics.tileHeel,.94,this.metrics.tileSeam,1,this.metrics.tileSeam]
                         : this.metrics.tileHighlight
