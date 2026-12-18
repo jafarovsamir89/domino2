@@ -3,15 +3,14 @@ package az.simplesoft.dominotelefon;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.webkit.WebSettings;
-import android.webkit.WebChromeClient;
 import android.webkit.PermissionRequest;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
-import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
 
-public class MainActivity extends BridgeActivity {
+public class MainActivity extends DominoBaseActivity {
     private static final int REQ_RECORD_AUDIO = 9401;
     private PermissionRequest pendingAudioPermissionRequest;
 
@@ -24,7 +23,8 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
-            getBridge().getWebView().setWebChromeClient(new WebChromeClient() {
+            // Keep Capacitor handling the system file chooser and JavaScript dialogs.
+            getBridge().getWebView().setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
                     if (request == null) {

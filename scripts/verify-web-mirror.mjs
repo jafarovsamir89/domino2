@@ -2,7 +2,7 @@ import { readFile, access } from 'node:fs/promises';
 
 const paths = [
   'index.html', 'sw.js', 'css/board-beta9.css', 'js/board.js', 'shared/domino-board-core.cjs', 'shared/domino-rulesets.cjs', 'css/home-studio.css', 'css/profile.css', 'css/style.css', 'css/baku.css', 'css/studio-font.css', 'css/tile-skins.css', 'css/gift-studio.css', 'js/gift-studio.js', 'js/cosmetics-catalog.js', 'css/sound-reactions.css',
-  'assets/fonts/Inter-cyrillic.woff2', 'assets/fonts/Inter-latin-ext.woff2', 'assets/fonts/Inter-latin.woff2', 'assets/fonts/Inter-OFL.txt', 'css/practice-guide.css', 'js/practice-guide.js', 'js/app.js', 'js/splash.js',
+  'assets/fonts/Inter-cyrillic.woff2', 'assets/fonts/Inter-latin-ext.woff2', 'assets/fonts/Inter-latin.woff2', 'assets/fonts/Inter-OFL.txt', 'css/practice-guide.css', 'js/practice-guide.js', 'js/android-back.js', 'js/app.js', 'js/splash.js',
     ...['olive', 'slate', 'emerald', 'walnut', 'caspian', 'claret'].map(name => `assets/cosmetics/table/club-${name}.svg`),
    'assets/cosmetics/table/table_skin_03.webp', 'assets/cosmetics/table/table_skin_05.webp',
   'assets/sounds/reactions/wow.mp3', 'assets/sounds/reactions/laugh.mp3', 'js/sound-reactions.js',

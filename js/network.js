@@ -225,8 +225,18 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
 
     isSeatReservationExpired(error) {
         const text = String(error?.message || error || '').toLowerCase();
+        // An HTTP gateway timeout can also use 524. Require the matchmaker's wording.
         const code = Number(error?.code || error?.status || 0);
-        return code === 524 || text.includes('seat reservation expired');
+        return text.includes('seat reservation expired')
+            || (code === 524 && /^(reconnection token invalid or expired\.?|failed to reconnect|already consumed)$/.test(text));
+    }
+
+    isResumeFailureTerminal(error, snapshot) {
+        const message = String(error?.message || '').trim().toLowerCase();
+        // HTTP 525 is also used by gateways; only the room's explicit denial is terminal.
+        if (message === 'auth_required') return true;
+        const hasDurableLookup = Boolean(String(snapshot?.roomCode || '').trim() && String(snapshot?.sessionId || '').trim());
+        return !hasDurableLookup && this.isSeatReservationExpired(error);
     }
 
     clearReconnectState() {
@@ -243,8 +253,9 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.clearReconnectState();
     }
 
-    assertReconnectCurrent(epoch, room = null) {
-        if (epoch === this.reconnectEpoch && !this.manualLeaveRequested) return;
+    assertReconnectCurrent(epoch, room = null, snapshot = null) {
+        if (epoch === this.reconnectEpoch && !this.manualLeaveRequested
+            && this.game.canUseOnlineResumeAccount?.(snapshot) !== false) return;
         if (room && room !== this.room) {
             try {
                 void Promise.resolve(room.leave(false)).catch(() => {});
@@ -631,6 +642,9 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     async resumeRoom(reconnectionToken, snapshot = null) {
         const token = String(reconnectionToken || "").trim();
         if (!token) throw new Error("Missing reconnection token");
+        if (this.game.canUseOnlineResumeAccount?.(snapshot) === false) {
+            throw Object.assign(new Error("Resume account unavailable"), { code: "RECONNECT_CANCELLED" });
+        }
         const existing = this.reconnectFlight;
         if (existing?.token === token) return existing.promise;
         if (existing) this.cancelReconnect();
@@ -639,9 +653,11 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.clearReconnectTimer();
         this.reconnectInProgress = true;
         const epoch = this.reconnectEpoch;
+        const accountPlayerId = snapshot?.accountPlayerId || this.game.getOnlineResumeAccountId?.();
+        const trackedSnapshot = accountPlayerId ? { ...snapshot, accountPlayerId } : snapshot;
         const flight = { token, promise: null };
         this.reconnectFlight = flight;
-        flight.promise = this.openReconnectRoom(token, snapshot, epoch);
+        flight.promise = this.openReconnectRoom(token, trackedSnapshot, epoch);
         try {
             return await flight.promise;
         } finally {
@@ -666,7 +682,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             throw new Error("Colyseus not loaded");
         }
 
-        this.assertReconnectCurrent(epoch);
+        this.assertReconnectCurrent(epoch, null, snapshot);
         let room;
         try {
             if (this.client?.http) {
@@ -674,22 +690,17 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             }
             room = await this.client.reconnect(token);
         } catch (reconnectError) {
-            this.assertReconnectCurrent(epoch);
+            this.assertReconnectCurrent(epoch, null, snapshot);
             const expired = this.isSeatReservationExpired(reconnectError);
-            if (expired) {
-                this.setStoredReconnectionToken('');
-                this.clearReconnectState();
-                // The restore request remains in-flight even after resetting retry state.
-                this.reconnectInProgress = true;
-            }
+            // A short-lived seat can expire while the durable room is still restorable.
             const restoredRoom = await this.restoreRoomFromSnapshot(snapshot, expired ? '' : token, epoch).catch((error) => {
-                if (error?.code === "RECONNECT_CANCELLED") throw error;
+                if (error?.code === "RECONNECT_CANCELLED" || this.isResumeFailureTerminal(error, snapshot)) throw error;
                 return null;
             });
             if (restoredRoom) return restoredRoom;
             throw reconnectError;
         }
-        this.assertReconnectCurrent(epoch, room);
+        this.assertReconnectCurrent(epoch, room, snapshot);
         this.activateRoom(room, { isHost: false, isGuest: true, notifyReconnect: true });
         return this.room;
     }
@@ -724,14 +735,14 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
 
         let room = null;
         const resolvedRoomId = await this.resolveRoomId(roomCode).catch(() => null);
-        this.assertReconnectCurrent(epoch);
+        this.assertReconnectCurrent(epoch, null, snapshot);
         if (resolvedRoomId) {
             room = await this.client.joinById(resolvedRoomId, options).catch(() => null);
-            this.assertReconnectCurrent(epoch, room);
+            this.assertReconnectCurrent(epoch, room, snapshot);
         }
         if (!room) {
             room = await this.client.create("domino", options);
-            this.assertReconnectCurrent(epoch, room);
+            this.assertReconnectCurrent(epoch, room, snapshot);
         }
 
         this.activateRoom(room, { isHost: false, isGuest: true, notifyReconnect: true });
@@ -752,6 +763,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
 
     async tryReconnect(token, snapshot = null) {
         if (this.manualLeaveRequested || this.reconnectFlight || this.room) return;
+        snapshot ||= this.game.account?.getStoredGameResumeState?.();
+        if (this.game.canUseOnlineResumeAccount?.(snapshot) === false) return;
         const epoch = this.reconnectEpoch;
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             this.scheduleReconnect(token, snapshot, 1500);
@@ -761,11 +774,13 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.reconnectInProgress = true;
         this.reconnectAttempt += 1;
         try {
-            await this.resumeRoom(token, snapshot || this.game.account?.getStoredGameResumeState?.());
+            await this.resumeRoom(token, snapshot);
         } catch (error) {
-            if (epoch !== this.reconnectEpoch || error?.code === "RECONNECT_CANCELLED") return;
+            if (epoch !== this.reconnectEpoch) return;
             this.reconnectInProgress = false;
-            if (this.isSeatReservationExpired(error)) {
+            if (error?.code === "RECONNECT_CANCELLED") return;
+            if (snapshot && this.game.isCurrentResumeSnapshot?.(snapshot) === false) return;
+            if (this.isResumeFailureTerminal(error, snapshot)) {
                 this.setStoredReconnectionToken('');
                 this.clearReconnectTimer();
                 this.clearReconnectState();
@@ -773,7 +788,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                 this.isHost = false;
                 this.isGuest = false;
                 this.room = null;
-                this.game.onNetworkReconnectFailed?.(error);
+                this.game.onNetworkReconnectFailed?.(error, snapshot);
                 return;
             }
             console.warn("Reconnect failed:", error);
@@ -784,7 +799,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                 this.isHost = false;
                 this.isGuest = false;
                 this.room = null;
-                this.game.onNetworkReconnectFailed?.(error);
+                this.game.onNetworkReconnectFailed?.(error, snapshot);
             }
         }
     }

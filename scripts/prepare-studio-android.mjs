@@ -4,7 +4,7 @@ import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const [dir, version = "30"] = process.argv.slice(2);
+const [dir, version = "31"] = process.argv.slice(2);
 if (!dir || !/^[1-9][0-9]{0,7}$/.test(version) || Number(version) <= 26) {
   throw Error("Usage: node scripts/prepare-studio-android.mjs <new-output-dir> [version-code>26]");
 }
@@ -44,7 +44,7 @@ await mutate("app/build.gradle", text => {
   const oldName = /versionName\s+"[^"]+"/;
   if (!oldApplication.test(text) || !oldVersion.test(text) || !oldName.test(text)) throw Error("Android application defaults changed");
   return text.replace(oldApplication, 'applicationId "az.simplesoft.dominotelefon.studio"')
-    .replace(oldVersion, "versionCode " + version).replace(oldName, 'versionName "1.22.1-studio-test"')
+    .replace(oldVersion, "versionCode " + version).replace(oldName, 'versionName "1.22.2-studio-test"')
     .replace(/^\s*implementation "com\.google\.android\.gms:play-services-auth:[^"]+"\s*$/m, "");
 });
 await mutate("app/src/main/AndroidManifest.xml", text => {
@@ -65,10 +65,8 @@ await mutate("app/src/main/res/values/strings.xml", text => text
   .replace(/(<string name="(?:package_name|custom_url_scheme)">)[^<]+/g, "$1az.simplesoft.dominotelefon.studio"));
 await writeFile(resolve(out, "android/app/src/main/java/az/simplesoft/dominotelefon/MainActivity.java"), `package az.simplesoft.dominotelefon;
 
-import com.getcapacitor.BridgeActivity;
-
 // This class exists only in the staged Studio APK. No OAuth, browser or microphone bridge.
-public class MainActivity extends BridgeActivity {}
+public class MainActivity extends DominoBaseActivity {}
 `);
 await rm(resolve(out, "android/app/src/main/java/az/simplesoft/dominotelefon/DominoGoogleAuthPlugin.java"));
 await mutate("app/capacitor.build.gradle", text => text.replace(/^\s*implementation project\(':capacitor-(?:browser|push-notifications)'\)\s*$/gm, ""));

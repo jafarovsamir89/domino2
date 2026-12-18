@@ -8,7 +8,8 @@ import { CLUB_TABLES, CLUB_TABLE_LEGACY, isEquippableTileSkin, tableArtFor, tile
 import { makeGiftArt, giftPresentation } from './gift-studio.js';
 import { installSoundReactions } from "./sound-reactions.js";
 import { mountPracticeGuide } from './practice-guide.js';
-import { AccountClient } from './account.js';
+import { installAndroidBack } from './android-back.js';
+import { AccountClient } from './account.js?v=baku-9-android';
 import { VoiceChatManager } from './voice.js';
 import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, stopMusic, installAudioControls, destroyAudio, setAudioVoiceActive } from './sounds.js?v=baku-audio-2';
 // NetworkManager is loaded as global script
@@ -723,6 +724,16 @@ class DominoGame {
                 void this.processOfflineOutbox();
             });
         }
+        this._cancelInactiveVoiceRecording = () => {
+            // Invalidate an in-flight permission request, even if visibility returns before it resolves.
+            this._voiceRecordPermissionRequest = null;
+            if (this._isRecordingVoice) void this.stopVoiceRecording(true);
+        };
+        this._onVoiceRecordingVisibility = () => {
+            if (document.hidden) this._cancelInactiveVoiceRecording();
+        };
+        document.addEventListener('visibilitychange', this._onVoiceRecordingVisibility);
+        window.addEventListener('pagehide', this._cancelInactiveVoiceRecording);
         window.addEventListener('beforeunload', () => this.destroy(), { once: true });
     }
 
@@ -735,11 +746,15 @@ class DominoGame {
     }
 
     destroy() {
+        this._cancelInactiveVoiceRecording?.();
+        document.removeEventListener('visibilitychange', this._onVoiceRecordingVisibility);
+        window.removeEventListener('pagehide', this._cancelInactiveVoiceRecording);
         destroyAudio();
         clearInterval(this._watchdogId);
         this._watchdogId = null;
         this.closeSocialRealtime();
         this.clearPendingOnlineAction({ rollback: false });
+        this._handTapCleanup?.();
         if (this._reactionOutsideHandler) {
             document.removeEventListener('pointerdown', this._reactionOutsideHandler, true);
             this._reactionOutsideHandler = null;
@@ -1332,6 +1347,11 @@ class DominoGame {
         if (logoutAccountBtn) logoutAccountBtn.addEventListener('click', async () => {
             await this.sendSocialPresenceUpdate('offline').catch(() => {});
             this.closeSocialRealtime();
+            const saved = this.account?.getStoredGameResumeState?.();
+            if (this.isOnlineResumeSnapshot(saved) || this.network?.getStoredReconnectionToken?.()) {
+                this.network?.cancelReconnect?.();
+                this.clearGameResumeSnapshot();
+            }
             await this.account.logout();
             stopMusic();
             this.accountProfile = null;
@@ -1656,6 +1676,7 @@ class DominoGame {
     clearChatDraft() {
         const input = document.getElementById('account-message-input');
         if (input) input.value = '';
+        document.querySelector('#social-chats-panel .chat-emoji-picker')?.classList.add('is-hidden');
         this.syncSendAndVoiceBtnVisibility();
         if (this._isRecordingVoice) void this.stopVoiceRecording(true);
     }
@@ -6672,10 +6693,10 @@ class DominoGame {
             messageInput.dataset.bound = '1';
             
             messageInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    sendBtn.click();
-                }
+                // Some Android IMEs use Enter to commit the current word, not to send.
+                if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+                e.preventDefault();
+                sendBtn.click();
             });
 
             let lastTypingSentAt = 0;
@@ -12205,7 +12226,7 @@ class DominoGame {
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                     </button>
                     <div class="chat-compose-input-wrapper">
-                        <input type="text" id="account-message-input" class="chat-message-input" maxlength="500" data-i18n="messages-placeholder" placeholder="Write a message">
+                        <input type="text" id="account-message-input" class="chat-message-input" maxlength="500" enterkeyhint="send" data-i18n="messages-placeholder" placeholder="Write a message">
                         <button type="button" class="composer-emoji-btn" aria-label="Emoji">😊</button>
                         <div id="chat-voice-recording-status" class="chat-voice-recording-status is-hidden" style="display: flex; align-items: center; gap: 8px; color: #ff3b30; width: 100%;">
                             <span class="voice-record-dot" style="width: 8px; height: 8px; background: #ff3b30; border-radius: 50%; animation: pulse-voice 0.8s infinite alternate;"></span>
@@ -12402,10 +12423,15 @@ class DominoGame {
                     btn.addEventListener('click', (evt) => {
                         evt.stopPropagation();
                         const input = document.getElementById('account-message-input');
-                        if (input) {
-                            input.value += emoji;
-                            input.dispatchEvent(new Event('input', { bubbles: true }));
-                            input.focus();
+                        if (input && !input.disabled) {
+                            const start = input.selectionStart ?? input.value.length;
+                            const end = input.selectionEnd ?? start;
+                            const nextLength = input.value.length - (end - start) + emoji.length;
+                            if (input.maxLength < 0 || nextLength <= input.maxLength) {
+                                input.setRangeText(emoji, start, end, 'end');
+                                input.dispatchEvent(new Event('input', { bubbles: true }));
+                            }
+                            input.focus({ preventScroll: true });
                         }
                         picker.classList.add('is-hidden');
                     });
@@ -12442,10 +12468,7 @@ class DominoGame {
         debugLog('[Chat Debug] startVoiceRecording requested.');
         const recordingTarget = String(this.accountMessagesState?.activePlayerId || '').trim();
         if (!recordingTarget) return;
-        if (this._isRecordingVoice) {
-            debugLog('[Chat Debug] startVoiceRecording: already recording, aborting.');
-            return;
-        }
+        if (document.hidden || this._mediaRecorder || this._voiceRecordPermissionRequest) return;
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             const errMsg = 'Microphone access is only available on secure connections (HTTPS) or localhost.';
@@ -12457,18 +12480,25 @@ class DominoGame {
             return;
         }
 
+        const permissionRequest = {};
+        this._voiceRecordPermissionRequest = permissionRequest;
         try {
-            debugLog('[Chat Debug] Requesting microphone access...');
-            this._voiceRecordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            debugLog('[Chat Debug] Microphone access granted.');
-            if (this.socialCenterView !== 'conversation' || this.accountMessagesState?.activePlayerId !== recordingTarget) {
-                this.cleanupVoiceRecord();
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (this._voiceRecordPermissionRequest !== permissionRequest || document.hidden
+                || this.socialCenterView !== 'conversation'
+                || this.accountMessagesState?.activePlayerId !== recordingTarget) {
+                for (const track of stream.getTracks()) track.stop();
                 return;
             }
+            this._voiceRecordStream = stream;
         } catch (err) {
-            debugLog('[Chat Debug] Microphone access denied or failed:', err);
-            this.renderer.showMessage(this.t('voice-record-denied') || 'Microphone access denied', 1800);
+            if (this._voiceRecordPermissionRequest === permissionRequest && !document.hidden) {
+                debugLog('[Chat Debug] Microphone access denied or failed:', err);
+                this.renderer.showMessage(this.t('voice-record-denied') || 'Microphone access denied', 1800);
+            }
             return;
+        } finally {
+            if (this._voiceRecordPermissionRequest === permissionRequest) this._voiceRecordPermissionRequest = null;
         }
 
         this._audioChunks = [];
@@ -12489,13 +12519,21 @@ class DominoGame {
             }
         };
 
-        this._mediaRecorder.onstop = async () => {
-            debugLog('[Chat Debug] MediaRecorder stopped. Chunks:', this._audioChunks.length, 'Cancelled:', this._voiceRecordCancelled);
-            if (this._voiceRecordCancelled) {
-                this.cleanupVoiceRecord();
+        const recorder = this._mediaRecorder;
+        for (const track of this._voiceRecordStream.getTracks()) {
+            track.addEventListener('ended', () => {
+                if (this._mediaRecorder === recorder && this._isRecordingVoice) void this.stopVoiceRecording(true);
+            }, { once: true });
+        }
+        recorder.onstop = async () => {
+            if (this._mediaRecorder !== recorder) return;
+            if (this._isRecordingVoice) {
+                // A device/OS interruption can stop MediaRecorder without a Send action.
+                void this.stopVoiceRecording(true);
                 return;
             }
-            const recordedType = this._mediaRecorder?.mimeType || 'audio/webm';
+            const duration = Math.min(60, Math.max(0, Math.round((Date.now() - this._voiceRecordStartTime) / 1000)));
+            const recordedType = recorder.mimeType || 'audio/webm';
             const blob = new Blob(this._audioChunks, { type: recordedType });
             debugLog('[Chat Debug] Voice recording blob created. Size:', blob.size, 'Type:', recordedType);
             this.cleanupVoiceRecord();
@@ -12509,7 +12547,6 @@ class DominoGame {
             reader.readAsDataURL(blob);
             reader.onloadend = async () => {
                 const base64 = reader.result;
-                const duration = Math.min(60, Math.max(0, Math.round((Date.now() - this._voiceRecordStartTime) / 1000)));
                 const targetId = recordingTarget;
                 if (this.socialCenterView !== 'conversation' || this.accountMessagesState?.activePlayerId !== targetId) return;
                 debugLog('[Chat Debug] Voice recording base64 ready. Length:', base64?.length, 'Duration:', duration, 'Recipient:', targetId);
@@ -12610,7 +12647,6 @@ class DominoGame {
         };
 
         this._voiceRecordStartTime = Date.now();
-        this._voiceRecordCancelled = false;
         this._isRecordingVoice = true;
         
         try {
@@ -12664,7 +12700,6 @@ class DominoGame {
             debugLog('[Chat Debug] stopVoiceRecording: Not currently recording, aborting.');
             return;
         }
-        this._voiceRecordCancelled = cancelled;
         this._isRecordingVoice = false;
 
         if (this._voiceTimerInterval) {
@@ -12672,14 +12707,19 @@ class DominoGame {
             this._voiceTimerInterval = null;
         }
 
-        if (this._mediaRecorder && this._mediaRecorder.state !== 'inactive') {
-            try {
-                this._mediaRecorder.stop();
-                debugLog('[Chat Debug] MediaRecorder.stop() called.');
-            } catch (err) {
-                debugLog('[Chat Debug] Error calling MediaRecorder.stop():', err);
-            }
+        const recorder = this._mediaRecorder;
+        if (recorder && cancelled) {
+            // Never encode/send partial audio and release the mic synchronously when interrupted.
+            recorder.ondataavailable = null;
+            recorder.onstop = null;
         }
+        try {
+            if (recorder && recorder.state !== 'inactive') recorder.stop();
+        } catch (err) {
+            debugLog('[Chat Debug] Error calling MediaRecorder.stop():', err);
+            this.cleanupVoiceRecord();
+        }
+        if (cancelled) this.cleanupVoiceRecord();
 
         // UI Reset
         const composeArea = document.querySelector('#social-chats-panel .chat-compose-area');
@@ -12692,7 +12732,7 @@ class DominoGame {
         if (voiceBtn) voiceBtn.classList.remove('is-recording');
         if (inputField) {
             inputField.classList.remove('is-hidden');
-            inputField.focus();
+            if (!cancelled && !document.hidden) inputField.focus();
         }
         if (emojiBtn) emojiBtn.classList.remove('is-hidden');
         if (statusOverlay) statusOverlay.classList.add('is-hidden');
@@ -13795,6 +13835,10 @@ class DominoGame {
             matchRound: this.matchRound,
             deal: this.deal,
             selectedTileIndex: this.selectedTileIndex,
+            openingRequiredTileId: this.openingRequiredTileId,
+            openingRequiredTileIndex: this.openingRequiredTileIndex,
+            openingRequiredPlayerIndex: this.openingRequiredPlayerIndex,
+            playerMissingSuits: this.playerMissingSuits.map((suits) => Array.from(suits)),
             gameActive: this.gameActive,
             roundOver: this.roundOver,
             matchOver: this.matchOver,
@@ -13829,6 +13873,7 @@ class DominoGame {
                 this.clearGameResumeSnapshot();
                 return null;
             }
+            if (snapshot.kind === 'online') snapshot.accountPlayerId = this.getOnlineResumeAccountId();
             this.account?.setStoredGameResumeState?.(snapshot);
             this.refreshResumeBanner(snapshot);
             return snapshot;
@@ -13870,6 +13915,29 @@ class DominoGame {
         return true;
     }
 
+    isOnlineResumeSnapshot(snapshot) {
+        return snapshot?.kind === 'online' || Boolean(String(snapshot?.reconnectionToken || '').trim()
+            || String(snapshot?.roomId || '').trim());
+    }
+
+    getOnlineResumeAccountId() {
+        const profile = this.account?.getPlatformProfile?.() || this.accountProfile;
+        return String(profile?.playerId || profile?.id || '').trim();
+    }
+
+    canUseOnlineResumeAccount(snapshot) {
+        const owner = String(snapshot?.accountPlayerId || '').trim();
+        const current = this.account?.getStoredGameResumeState?.();
+        return Boolean(this.account?.getRoomAuthToken?.()) && (!owner || this.getOnlineResumeAccountId() === owner)
+            && (!snapshot?.sessionId || (current?.sessionId === snapshot.sessionId && current.roomId === snapshot.roomId));
+    }
+
+    isCurrentResumeSnapshot(snapshot) {
+        const current = this.account?.getStoredGameResumeState?.();
+        return Boolean(current && current.sessionId === snapshot?.sessionId && current.roomId === snapshot.roomId
+            && current.reconnectionToken === snapshot.reconnectionToken && current.accountPlayerId === snapshot.accountPlayerId);
+    }
+
     async validateStoredResumeSnapshot() {
         const snapshot = this.account?.getStoredGameResumeState?.();
         if (!snapshot) {
@@ -13882,8 +13950,7 @@ class DominoGame {
             this.clearGameResumeSnapshot();
             return null;
         }
-        const isOnlineSnapshot = snapshot.kind === 'online'
-            || Boolean(String(snapshot.reconnectionToken || '').trim() || String(snapshot.roomId || '').trim());
+        const isOnlineSnapshot = this.isOnlineResumeSnapshot(snapshot);
         const createdAtTs = Date.parse(String(snapshot.createdAt || ""));
         const snapshotAgeMs = Number.isFinite(createdAtTs) ? Date.now() - createdAtTs : Infinity;
         const maxSoloSnapshotAgeMs = 12 * 60 * 60 * 1000;
@@ -13902,55 +13969,63 @@ class DominoGame {
             return snapshot;
         }
 
-        try {
-            const session = await this.account?.getGameSession?.(sessionId);
-            if (!session) {
-                this.clearGameResumeSnapshot();
-                return null;
-            }
+        const owner = String(snapshot.accountPlayerId || '').trim();
+        const currentAccountId = this.getOnlineResumeAccountId();
+        if (owner && currentAccountId && owner !== currentAccountId) {
+            this.clearGameResumeSnapshot();
+            return null;
+        }
 
-            const sessionRoomId = String(session.roomId || '').trim();
-            const sessionRoomCode = String(session.roomCode || '').trim().toUpperCase();
+        try {
+            // Presence expires before the durable room does. Its silence is not a game result.
+            const session = navigator.onLine === false ? null : await this.account?.getGameSession?.(sessionId);
+            if (!this.isCurrentResumeSnapshot(snapshot)) return null;
+
+            const sessionRoomId = String(session?.roomId || '').trim();
+            const sessionRoomCode = String(session?.roomCode || '').trim().toUpperCase();
             const snapshotRoomId = String(snapshot.roomId || '').trim();
             const snapshotRoomCode = String(snapshot.roomCode || '').trim().toUpperCase();
-            if (!sessionRoomId) {
+            if ((snapshotRoomId && sessionRoomId && sessionRoomId !== snapshotRoomId)
+                || (snapshotRoomCode && sessionRoomCode && snapshotRoomCode !== sessionRoomCode)) {
                 this.clearGameResumeSnapshot();
                 return null;
             }
-            if (snapshotRoomId && sessionRoomId !== snapshotRoomId) {
-                this.clearGameResumeSnapshot();
-                return null;
-            }
-            if (snapshotRoomCode && sessionRoomCode && snapshotRoomCode !== sessionRoomCode) {
-                this.clearGameResumeSnapshot();
-                return null;
-            }
-
-            this.refreshResumeBanner(snapshot);
-            return snapshot;
         } catch (error) {
             console.warn('[Resume] Snapshot validation failed, keeping local state', error);
-            this.refreshResumeBanner(snapshot);
-            return snapshot;
+            if (!this.isCurrentResumeSnapshot(snapshot)) return null;
         }
+        this.refreshResumeBanner(snapshot);
+        return snapshot;
     }
 
     async resumeSavedSession() {
-        const snapshot = this.account?.getStoredGameResumeState?.();
-        if (!snapshot) return false;
+        if (this.resumeSavedSessionInProgress || !this.account?.getStoredGameResumeState?.()) return false;
+        this.resumeSavedSessionInProgress = true;
+        try {
+            return await this.tryResumeSavedSession();
+        } finally {
+            this.resumeSavedSessionInProgress = false;
+        }
+    }
+
+    async tryResumeSavedSession() {
         this.resumeLastAttemptAt = Date.now();
         this.resumeLastError = '';
 
-        const isValid = await this.validateStoredResumeSnapshot();
-        if (!isValid) {
+        const snapshot = await this.validateStoredResumeSnapshot();
+        if (!snapshot) {
+            if (this.account?.getStoredGameResumeState?.()) return false; // A newer snapshot superseded the probe.
             this.resumeLastError = 'session-not-found';
             this.renderer.showMessage(this.t('session-not-found'), 1800);
             return false;
         }
-        const isOnlineSnapshot = snapshot.kind === 'online'
-            || Boolean(String(snapshot.reconnectionToken || '').trim() || String(snapshot.roomId || '').trim());
 
-        if (isOnlineSnapshot) {
+        if (this.isOnlineResumeSnapshot(snapshot)) {
+            if (navigator.onLine === false || !this.canUseOnlineResumeAccount(snapshot)) {
+                this.resumeLastError = 'reconnect-unavailable';
+                this.renderer.showMessage(this.t('domino-reconnect-failed'), 2200);
+                return false;
+            }
             const token = String(snapshot.reconnectionToken || this.network?.getStoredReconnectionToken?.() || '').trim();
             if (!token) {
                 this.clearGameResumeSnapshot();
@@ -13978,9 +14053,10 @@ class DominoGame {
                 this.resumeLastError = '';
                 return true;
             } catch (error) {
+                if (error?.code === 'RECONNECT_CANCELLED' || !this.isCurrentResumeSnapshot(snapshot)) return false;
                 console.warn('[Resume] Online session restore failed', error);
-                this.clearGameResumeSnapshot();
-                this.refreshResumeBanner(null);
+                if (this.network.isResumeFailureTerminal?.(error, snapshot)) this.clearGameResumeSnapshot();
+                else this.refreshResumeBanner(snapshot);
                 this.resumeLastError = String(error?.message || error || 'resume-failed');
                 this.renderer.showMessage(this.t('domino-reconnect-failed'), 2200);
                 return false;
@@ -14049,21 +14125,35 @@ class DominoGame {
                 this.ais.push(new AIPlayer(i, this.difficulty));
             }
             this.myHand = this.hands[this.humanPlayerIndex] || null;
+            this.openingRequiredTileId = String(snapshot.openingRequiredTileId || '');
+            this.openingRequiredTileIndex = Number(snapshot.openingRequiredTileIndex ?? -1);
+            this.openingRequiredPlayerIndex = Number(snapshot.openingRequiredPlayerIndex ?? -1);
+            this.playerMissingSuits = Array.from({ length: this.playerCount }, (_, index) => {
+                const suits = snapshot.playerMissingSuits?.[index];
+                return new Set(Array.isArray(suits) ? suits : []);
+            });
             document.getElementById('start-screen')?.classList.remove('active');
             document.getElementById('game-screen')?.classList.add('active');
             this.syncGameScreenUiState();
             startGameMusic();
             this.syncSoloOptions();
-            this.renderState();
-            if (this.gameActive && this.turnDeadlineAt > 0) {
-                this.startTurnTimer(this.turnDeadlineAt);
+            if (this.offlinePractice && !this.matchOver && this.roundOver) {
+                // The old result modal and its JS timer are gone after Android recreates the WebView.
+                void this.startRound();
+            } else if (this.offlinePractice && !this.matchOver && !this.gameActive) {
+                this.startDeal();
             } else {
-                this.clearTurnTimers();
+                this.renderState();
+                if (this.gameActive && this.turnDeadlineAt > 0) {
+                    this.startTurnTimer(this.turnDeadlineAt);
+                } else {
+                    this.clearTurnTimers();
+                }
+                if (this.gameActive && this.currentPlayer !== this.humanPlayerIndex) {
+                    this.queueAITurnIfNeeded(BOT_THINK_DELAY_MS);
+                }
             }
-            if (this.gameActive && this.currentPlayer !== this.humanPlayerIndex) {
-                this.queueAITurnIfNeeded(BOT_THINK_DELAY_MS);
-            }
-            this.refreshResumeBanner(snapshot);
+            this.refreshResumeBanner();
             this.syncStartModeUI();
             this.resumeLastSuccess = Date.now();
             this.resumeLastError = '';
@@ -16299,10 +16389,13 @@ class DominoGame {
         }, 1500);
     }
 
-    onNetworkReconnectFailed(error) {
+    onNetworkReconnectFailed(error, expectedSnapshot = null) {
+        if (expectedSnapshot && !this.isCurrentResumeSnapshot(expectedSnapshot)) return;
         console.warn('[Network] Reconnect failed permanently', error);
         this.resumeLastError = String(error?.message || error || 'reconnect-failed');
-        void this.validateStoredResumeSnapshot();
+        const snapshot = this.account?.getStoredGameResumeState?.();
+        if (this.network?.isResumeFailureTerminal?.(error, snapshot)) this.clearGameResumeSnapshot();
+        else void this.validateStoredResumeSnapshot();
         this.renderer.showMessage(this.t('session-restore-failed'), 2200);
     }
 
@@ -16384,30 +16477,64 @@ class DominoGame {
         setupReviewMode('round-end-screen');
         setupReviewMode('game-over-screen');
 
-        this.bindTap(this.renderer.handEl, e => {
-            const el = e.target.closest('.tile.playable');
-            if (el) this.onHandTileClick(parseInt(el.dataset.handIndex));
-        });
+        this.bindHandTap(this.renderer.handEl);
         this.setupReactionUI();
         this.soundReactions = installSoundReactions(this);
         this.soundReactions?.refresh();
         this.setupGiftUI();
         this.setupVoiceUI();
     }
-    bindTap(el, handler) {
+    bindHandTap(handEl) {
+        const tileAt = target => target?.closest?.('.tile.playable[data-hand-index]');
+        const activate = tile => this.onHandTileClick(Number(tile.dataset.handIndex));
         if (!window.PointerEvent) {
-            el.addEventListener('click', handler);
+            handEl.addEventListener('click', event => {
+                const tile = tileAt(event.target);
+                if (tile) activate(tile);
+            });
             return;
         }
-        let startX=0, startY=0, moved=false;
-        el.addEventListener('pointerdown', e => {
-            startX=e.clientX; startY=e.clientY; moved=false;
+        let press = null;
+        const cancel = () => { press = null; };
+        const cancelOtherPointer = event => {
+            if (press && press.id !== event.pointerId) cancel();
+        };
+        const cancelActivePointer = event => {
+            if (press?.id === event.pointerId) cancel();
+        };
+        const movedTooFar = event => Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10;
+
+        // A second finger can land anywhere on the screen during a gesture, not just in the tray.
+        document.addEventListener('pointerdown', cancelOtherPointer, { capture: true, passive: true });
+        window.addEventListener('blur', cancel);
+        this._handTapCleanup = () => {
+            document.removeEventListener('pointerdown', cancelOtherPointer, true);
+            window.removeEventListener('blur', cancel);
+            cancel();
+        };
+        handEl.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || event.button !== 0) return;
+            const tile = tileAt(event.target);
+            if (tile) press = { id: event.pointerId, tile, x: event.clientX, y: event.clientY };
         }, { passive: true });
-        el.addEventListener('pointermove', e => {
-            if (Math.abs(e.clientX-startX) > 10 || Math.abs(e.clientY-startY) > 10) moved=true;
+        handEl.addEventListener('pointermove', event => {
+            if (press?.id === event.pointerId && movedTooFar(event)) cancel();
         }, { passive: true });
-        el.addEventListener('pointerup', e => {
-            if (!moved) handler(e);
+        handEl.addEventListener('pointercancel', cancelActivePointer);
+        handEl.addEventListener('lostpointercapture', cancelActivePointer);
+        handEl.addEventListener('pointerleave', cancelActivePointer);
+        handEl.addEventListener('contextmenu', cancel);
+        handEl.addEventListener('pointerup', event => {
+            if (press?.id !== event.pointerId) return;
+            const { tile } = press;
+            const isTap = event.button === 0 && !movedTooFar(event);
+            cancel();
+            // Touch implicitly captures the pointer, so pointerup.target may be the old stone
+            // even after a scroll, overlay or re-render. Only release on the same live stone.
+            if (isTap && handEl.contains(tile)
+                && tileAt(document.elementFromPoint(event.clientX, event.clientY)) === tile) {
+                activate(tile);
+            }
         });
     }
     sanitizeName(name, fallback = 'Player') {
@@ -17933,13 +18060,13 @@ class DominoGame {
                     if (turnCycleId !== this._turnCycleId) return;
                     
                     this.clearRoundStage();
-                    this.startTurnTimer();
                     this.turnInProgress = false;
-                    
+
                     if (fp === this.humanPlayerIndex) {
                         this.openingRequiredPlayerIndex = fp;
                         this.openingRequiredTileIndex = fi;
                         this.openingRequiredTileId = tile.id;
+                        this.startTurnTimer();
                         this.renderState();
                         
                         this.setRoundStage({
@@ -17950,6 +18077,7 @@ class DominoGame {
                             blocksInput: false
                         });
                     } else {
+                        this.startTurnTimer();
                         this.renderState();
                         this.setRoundStage({
                             phase: 'opening-ai',
@@ -20844,6 +20972,7 @@ class DominoGame {
 let game = null;
 game = new DominoGame();
 window.game = game;
+installAndroidBack(game);
 window.dispatchEvent(new Event('domino-play-ready'));
 window.__dominoSocialRealtimeStatus = () => window.game?.getSocialRealtimeStatus?.() || null;
 window.__dominoClearAppCacheAndReload = async () => {

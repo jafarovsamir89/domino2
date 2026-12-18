@@ -562,12 +562,11 @@ export class AccountClient {
     async getGameSession(sessionId) {
         const key = String(sessionId || "").trim();
         if (!key) return null;
-        try {
-            const data = await this.request(`/realtime/sessions/${encodeURIComponent(key)}`);
-            return data?.item || null;
-        } catch {
-            return null;
+        const data = await this.request(`/realtime/sessions/${encodeURIComponent(key)}`, { cache: "no-store" });
+        if (!data || !Object.hasOwn(data, "item") || (data.item !== null && typeof data.item !== "object")) {
+            throw new Error("Invalid game session response");
         }
+        return data.item;
     }
 
     async getOpenRooms(filters = {}) {

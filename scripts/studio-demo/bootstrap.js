@@ -20,7 +20,21 @@
     const store = {
         get(key) { try { return localStorage.getItem(key); } catch { return null; } },
         set(key, value) { try { localStorage.setItem(key, value); return true; } catch { return false; } },
-        clear() { try { for (const key of fixtureKeys) localStorage.removeItem(key); } catch {} }
+        clear({ preserveGuestMatch = false } = {}) {
+            let guestMatch = false;
+            if (preserveGuestMatch) {
+                try {
+                    const snapshot = JSON.parse(store.get('dominoGameResumeState'));
+                    guestMatch = snapshot?.kind === 'solo' && snapshot.offlinePractice === true
+                        && !snapshot.reconnectionToken && !snapshot.roomId;
+                } catch { /* Drop invalid or unknown session data. */ }
+            }
+            try {
+                for (const key of fixtureKeys) {
+                    if (key !== 'dominoGameResumeState' || !guestMatch) localStorage.removeItem(key);
+                }
+            } catch {}
+        }
     };
 
     // This personal tester build starts in Russian. A tester's language choice is kept.
@@ -32,7 +46,9 @@
         if (data?.apiBase && new URL(data.apiBase, location.origin).href.replace(/\/$/, '') === api.href &&
             typeof data.sessionToken === 'string' && data.sessionToken) fixture = data;
     } catch { /* stay anonymous with local endpoints */ }
-    if (!fixture || store.get(sessionMarker) !== 'yes' || store.get(sessionKey) !== fixture.sessionToken) store.clear();
+    if (!fixture || store.get(sessionMarker) !== 'yes' || store.get(sessionKey) !== fixture.sessionToken) {
+        store.clear({ preserveGuestMatch: true });
+    }
 
     // Fixture wraps fetch first. This guard forwards only fixture API requests to that wrapper.
     // Hard CSP and Android's lack of Internet permission remain independent defenses.

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v9-launch';
-const SW_VERSION = 'sw-baku-offline-v9-launch';
+const CACHE_NAME = 'domino-baku-v9-android';
+const SW_VERSION = 'sw-baku-offline-v9-android';
 const ASSETS = [
     '/',
     '/index.html',
@@ -18,14 +18,15 @@ const ASSETS = [
     '/css/board-beta9.css?v=9',
     '/css/sound-reactions.css',
     '/js/splash.js?v=baku-9-launch',
-    '/js/app.js?v=baku-9',
+    '/js/app.js?v=baku-9-android',
     '/js/practice-guide.js',
+    '/js/android-back.js',
     '/js/sound-reactions.js',
     '/js/gift-studio.js',
     '/js/cosmetics-catalog.js',
     '/js/endpoints.js',
-    '/js/network.js?v=baku-9',
-    '/js/account.js',
+    '/js/network.js?v=baku-9-android',
+    '/js/account.js?v=baku-9-android',
     '/js/model.js',
     '/js/board.js',
     '/js/ai.js',
