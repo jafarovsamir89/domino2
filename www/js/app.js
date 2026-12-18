@@ -13782,10 +13782,10 @@ class DominoGame {
         const shouldShow = this.gameActive && !this.roundOver && !this.matchOver && (this.turnDeadlineAt > 0 || this.network.isMultiplayer);
         slot.classList.toggle('is-hidden', !shouldShow);
         if (!shouldShow) {
-            ring.style.setProperty('--turn-angle', '0deg');
-            avatar.removeAttribute('data-avatar-src');
-            avatar.textContent = '?';
-            if (caption) caption.textContent = '';
+            if (ring.style.getPropertyValue('--turn-angle') !== '0deg') ring.style.setProperty('--turn-angle', '0deg');
+            if (avatar.hasAttribute('data-avatar-src')) avatar.removeAttribute('data-avatar-src');
+            if (avatar.textContent !== '?') avatar.textContent = '?';
+            if (caption?.textContent) caption.textContent = '';
             return;
         }
 
@@ -13802,24 +13802,25 @@ class DominoGame {
                 avatar.appendChild(img);
             }
         } else {
-            avatar.removeAttribute('data-avatar-src');
-            avatar.textContent = this.getTurnAvatarText(currentName);
+            if (avatar.hasAttribute('data-avatar-src')) avatar.removeAttribute('data-avatar-src');
+            const initials = this.getTurnAvatarText(currentName);
+            // A tick only advances the ring. Do not replace the same text
+            // node or invalidate its layout five times a second.
+            if (avatar.textContent !== initials) avatar.textContent = initials;
         }
         const remaining = Math.max(0, this.turnDeadlineAt - this.getSyncedNow());
         const duration = Math.max(1, Number(this.turnDurationMs || this.turnTimeoutMs || TURN_TIMEOUT_MS));
         const progress = Math.min(1, Math.max(0, 1 - (remaining / duration)));
         const angle = Math.max(0, Math.min(360, progress * 360));
-        ring.style.setProperty('--turn-angle', `${angle}deg`);
+        const angleText = `${angle}deg`;
+        if (ring.style.getPropertyValue('--turn-angle') !== angleText) ring.style.setProperty('--turn-angle', angleText);
         ring.classList.toggle('is-urgent', remaining <= 10000);
         const postMoveActive = this.postMoveWindowActive && this.postMoveWindowEndsAt > Date.now();
         slot.classList.toggle('is-postmove', postMoveActive);
         if (caption) {
-            if (postMoveActive) {
-                const seconds = Math.max(1, Math.ceil((this.postMoveWindowEndsAt - Date.now()) / 1000));
-                caption.textContent = this.format('turn-postmove-capture', { seconds });
-            } else {
-                caption.textContent = '';
-            }
+            const seconds = postMoveActive ? Math.max(1, Math.ceil((this.postMoveWindowEndsAt - Date.now()) / 1000)) : 0;
+            const nextCaption = seconds ? this.format('turn-postmove-capture', { seconds }) : '';
+            if (caption.textContent !== nextCaption) caption.textContent = nextCaption;
         }
     }
 
