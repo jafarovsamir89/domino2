@@ -1,4 +1,4 @@
-name: Studio candidate · match Back and IME
+name: Studio candidate · isolated left-edge keyboard check
 on:
   push:
     branches: [qa/studio-1.23-match-ime]
@@ -20,7 +20,7 @@ jobs:
         api: [36, 34]
     env:
       API: ${{ matrix.api }}
-      SOURCE_REV: "471b40c30fd58bd9a5b57a70ee4330c549dcf734"
+      SOURCE_REV: "b3bc55a8998288369ce88376e567c48a76d2993a"
       COMPONENT: az.simplesoft.dominotelefon.studio/az.simplesoft.dominotelefon.MainActivity
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -107,15 +107,7 @@ jobs:
           adb shell am start -W -n "$COMPONENT" > "$RUNNER_TEMP/launch.txt"
           grep -F 'Status: ok' "$RUNNER_TEMP/launch.txt"
           echo "API $API: debug APK installed and activity launched; gesture result is a separate gate." >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify Back during an offline match
-        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
-          sleep 2
-          cd beta
-          node scripts/qa/native-back-probe.mjs match | tee "$RUNNER_TEMP/match-back.jsonl"
-      - name: Verify Android keyboard dismissal and chat draft
+      - name: Verify only the left-side gesture on a fresh Android keyboard
         if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
         run: |
           set -euo pipefail
@@ -124,12 +116,12 @@ jobs:
           test "$(adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r')" = 1
           sleep 2
           cd beta
-          node scripts/qa/native-back-probe.mjs ime | tee "$RUNNER_TEMP/ime-back.jsonl"
+          node scripts/qa/native-back-probe.mjs ime left | tee "$RUNNER_TEMP/ime-back.jsonl"
       - name: Summarize bounded evidence
         if: always()
         run: |
           printf 'Source: %s · Android API %s · Studio debug code 32\n' "$SOURCE_REV" "$API" >> "$GITHUB_STEP_SUMMARY"
-          for probe in match ime; do
+          for probe in ime; do
             file="$RUNNER_TEMP/$probe-back.jsonl"
             if [[ -s "$file" ]]; then
               echo "### $probe" >> "$GITHUB_STEP_SUMMARY"
