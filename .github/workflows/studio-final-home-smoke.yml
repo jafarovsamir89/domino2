@@ -1,4 +1,4 @@
-name: Studio candidate · final APK home smoke
+name: Studio candidate · native pause and force-stop smoke
 # Only the dedicated reviewed QA ref can start this; candidate and product pushes cannot.
 on:
   push:
@@ -21,6 +21,7 @@ jobs:
       SOURCE_TREE: "a8d20dc19fa1ed8c9547f55c8aeec1a1b5229ebf"
       STUDIO_NAME: "1.23.0-studio-test"
       STUDIO_CODE: "32"
+      STUDIO_NATIVE_PAUSE_DRAFT: "1"
       API: "36"
       ANDROID_SERIAL: emulator-5554
       STUDIO_PACKAGE: az.simplesoft.dominotelefon.studio
@@ -52,7 +53,7 @@ jobs:
           git -C "$RUNNER_TEMP/qa-meta" fetch --no-tags --depth 1 "$PUBLIC_REPO" "$GITHUB_SHA"
           test "$(git -C "$RUNNER_TEMP/qa-meta" rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/qa-probe"
-          for file in native-back-evidence.mjs studio-final-home-probe.mjs; do
+          for file in native-back-evidence.mjs studio-final-home-probe.mjs studio-practice-pause-draft.mjs; do
             git -C "$RUNNER_TEMP/qa-meta" show "$GITHUB_SHA:scripts/qa/$file" > "$RUNNER_TEMP/qa-probe/$file"
             node --check "$RUNNER_TEMP/qa-probe/$file"
           done

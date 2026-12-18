@@ -29,7 +29,7 @@ async function waitFor(read,ms=18000) {
 }
 
 // Reopen the exact Studio CDP target after the expected demo login reload.
-async function evaluate(expression) {
+async function withStudioCdp(operation) {
     const pid=shell('pidof',packageId);
     requireProof(/^\d+$/.test(pid),'INCONCLUSIVE_WEBVIEW_PID');
     const port=adb('forward','tcp:0','localabstract:webview_devtools_remote_'+pid);
@@ -49,25 +49,55 @@ async function evaluate(expression) {
             ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});
             ws.addEventListener('error',()=>{clearTimeout(timer);reject(Error('CDP open failed'));},{once:true});
         });
-        return await new Promise((resolve,reject)=>{
-            const timer=setTimeout(()=>reject(Error('CDP evaluation timeout')),2400);
-            ws.addEventListener('close',()=>{clearTimeout(timer);reject(Error('CDP closed'));},{once:true});
-            ws.addEventListener('message',event=>{
+        let seq=0;
+        const send=(method,params)=>new Promise((resolve,reject)=>{
+            const id=++seq;
+            const finish=(next,value)=>{
+                clearTimeout(timer);
+                ws.removeEventListener('close',closed);
+                ws.removeEventListener('message',onMessage);
+                next(value);
+            };
+            const closed=()=>finish(reject,Error('CDP closed'));
+            const onMessage=event=>{
                 let msg;
                 try { msg=JSON.parse(event.data); }
-                catch { clearTimeout(timer);reject(Error('Invalid local CDP response'));return; }
-                if (msg.id!==1) return;
-                clearTimeout(timer);
-                if (msg.error || msg.result?.exceptionDetails) reject(Error('CDP evaluation unavailable'));
-                else resolve(msg.result?.result?.value);
-            });
-            ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression,returnByValue:true}}));
+                catch { finish(reject,Error('Invalid local CDP response'));return; }
+                if (msg.id!==id) return;
+                if (msg.error || msg.result?.exceptionDetails) finish(reject,Error('CDP command unavailable'));
+                else finish(resolve,msg.result);
+            };
+            const timer=setTimeout(()=>finish(reject,Error('CDP command timeout')),2400);
+            ws.addEventListener('close',closed);
+            ws.addEventListener('message',onMessage);
+            try { ws.send(JSON.stringify({id,method,params})); }
+            catch { finish(reject,Error('CDP send unavailable')); }
         });
+        return await operation(send);
     } finally {
         try {ws?.close();} catch {}
         try {adb('forward','--remove','tcp:'+port);} catch {}
     }
 }
+
+const evaluateOn=async(send,expression)=>(await send('Runtime.evaluate',{expression,returnByValue:true}))?.result?.value;
+const evaluate=expression=>withStudioCdp(send=>evaluateOn(send,expression));
+
+// Only the optional pause draft asks for a real WebView touch sequence. Read
+// the hit point and send both events through the same exact-origin connection.
+const touchAt=expression=>withStudioCdp(async send=>{
+    const point=await evaluateOn(send,expression);
+    if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y) || point.x<0 || point.y<0) return false;
+    try {
+        await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});
+        await delay(70);
+        await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    } catch(error) {
+        try { await send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]}); } catch {}
+        throw error;
+    }
+    return true;
+});
 
 function observe(expectation) {
     const visible = selector => {
@@ -162,17 +192,26 @@ try {
         'FAILED_SIGNED_IN_CONTROLS');
     emit('PASS');
 
-    stage='profile-settings';
-    requireProof(await evaluate(fn(click,'#account-btn')),'FAILED_PROFILE_ACTION');
-    requireProof(await waitFor(async()=> (await read()).profile,6000),'INCONCLUSIVE_PROFILE_OPEN');
-    requireProof(await evaluate(fn(click,'#account-modal.active [data-profile-tab="settings"]')),'FAILED_SETTINGS_ACTION');
-    const settings=await waitFor(async()=>{
-        const row=await read();
-        return row.profile && row.profileSettings ? row : null;
-    },6000);
-    requireProof(settings && await waitFor(focus,5000),'INCONCLUSIVE_PROFILE_SETTINGS');
-    requireProof(settings.profileVersion && settings.documentTime===signed.documentTime,'FAILED_PROFILE_VERSION_OR_DOCUMENT');
-    emit('PASS');
+    if (process.env.STUDIO_NATIVE_PAUSE_DRAFT==='1') {
+        stage='pause-draft';
+        const {runPracticePauseDraft}=await import('./studio-practice-pause-draft.mjs');
+        const passed=await runPracticePauseDraft({evaluate,touchAt,waitFor,focus,shell,source,tree,api,
+            emit:(phase,result,details)=>{stage=phase;emit(result,details);}});
+        stage='overall';
+        requireProof(passed,'INCONCLUSIVE_PAUSE_DRAFT_NOT_PASSED');
+    } else {
+        stage='profile-settings';
+        requireProof(await evaluate(fn(click,'#account-btn')),'FAILED_PROFILE_ACTION');
+        requireProof(await waitFor(async()=> (await read()).profile,6000),'INCONCLUSIVE_PROFILE_OPEN');
+        requireProof(await evaluate(fn(click,'#account-modal.active [data-profile-tab="settings"]')),'FAILED_SETTINGS_ACTION');
+        const settings=await waitFor(async()=>{
+            const row=await read();
+            return row.profile && row.profileSettings ? row : null;
+        },6000);
+        requireProof(settings && await waitFor(focus,5000),'INCONCLUSIVE_PROFILE_SETTINGS');
+        requireProof(settings.profileVersion && settings.documentTime===signed.documentTime,'FAILED_PROFILE_VERSION_OR_DOCUMENT');
+        emit('PASS');
+    }
     stage='overall';emit('PASS',{method:'CDP_DOM_ACTIONS_ON_NATIVE_EMULATOR'});
 } catch(error) {
     emit(error instanceof GateStop ? error.message : 'INCONCLUSIVE_PROBE_OPERATION');
