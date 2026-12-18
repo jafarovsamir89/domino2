@@ -19,8 +19,12 @@ const inventory=async who=>(await request(who,'/social/gifts/inventory')).items.
 const send='/social/gifts/send', history='/social/gifts/history';
 const original=await funds(0);
 const p={recipientPlayerId:b,giftKey:gift.key,contextType:'shop',operationId:randomUUID(),expectedCoinCost:gift.coinCost};
+assert.deepEqual(await request(0,'/social/gifts/send-status/'+p.operationId),{status:'unknown'});
 const receipts=await Promise.all(Array.from({length:5},()=>request(0,send,p)));
 receipts.forEach(r=>assert.deepEqual(r,receipts[0]));
+assert.deepEqual(await request(0,'/social/gifts/send-status/'+p.operationId),{status:'committed',giftId:receipts[0].gift.id});
+assert.deepEqual(await request(1,'/social/gifts/send-status/'+p.operationId),{status:'unknown'});
+await request(0,send,{...p,expectedSenderPlayerId:b},403);
 await request(0,send,{...p,contextType:'chat'},409);
 await request(0,send,{...p,operationId:randomUUID(),expectedCoinCost:gift.coinCost+1},409);
 assert.equal(await funds(0),original-gift.coinCost);
@@ -35,3 +39,22 @@ assert.equal(await inventory(1),0);assert.equal(await inventory(0),1);
 assert.equal(await funds(1),beforeStockSend);
 assert.equal((await request(1,history)).sent.length,1);
 console.log('PASS: 5 simultaneous keyed coin sends / 1 charge, 1 item, 1 inbox row; conflict and stale price rejected; 2 inventory replays / 1 transfer and no charge.');
+
+const shop='/economy/cosmetics';
+const freshTables=(await request(0,shop+'/table-skins')).tableSkins;
+assert.ok(!freshTables.some(s=>['table_skin_06','table_skin_08','table_skin_09'].includes(s.key)));
+const beforeCosmetic=await funds(0);
+await request(0,shop+'/table-skins/purchase',{key:'table_skin_08'},400);
+await request(0,shop+'/tile-skins/purchase',{key:'tiles_onyx',expectedCoinCost:1},409);
+assert.equal(await funds(0),beforeCosmetic);
+console.log('PASS: fresh shop excludes 3 archives; no new archived purchase; stale cosmetic price cannot debit.');
+
+const craft = (await request(1,shop+'/tile-skins')).tileSkins.filter(s=>['tiles_walnut','tiles_satin','tiles_terrazzo','tiles_micarta'].includes(s.key));
+assert.deepEqual(craft.map(s=>[s.key,s.price,s.owned,s.isActive]), [
+  ['tiles_walnut',800,false,true],['tiles_satin',900,false,true],['tiles_terrazzo',1050,false,true],['tiles_micarta',1150,false,true]
+]);
+const craftBefore=await funds(1);
+const order=await request(1,shop+'/tile-skins/purchase',{key:'tiles_walnut',expectedCoinCost:800});
+assert.equal(order.totalCost,800);assert.equal(await funds(1),craftBefore-800);
+assert.equal((await request(1,shop+'/tile-skins/equip',{key:'tiles_walnut'})).equippedKey,'tiles_walnut');
+console.log('PASS: four physical materials priced by the migrated API; exact 800 virtual coins for walnut, independently equipped.');

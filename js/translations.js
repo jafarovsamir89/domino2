@@ -401,7 +401,10 @@ export const translations = {
         "open-rooms-close": "Bağla",
         "open-rooms-search-placeholder": "Otaq kodu və ya oyunçu adı ilə axtar",
         "leaderboard-title": "Reytinq",
-        "leaderboard-desc": "Oyuncular reytinqə görə sıralanır.",
+        "leaderboard-desc": "Bu rejimdə ən azı 10 oyun keçirənlər reytinqə görə sıralanır.",
+        "leaderboard-week-desc": "Son 7 gündə reytinq artımına görə.",
+        "leaderboard-friends-desc": "Sən və dostların, bu rejimdə reytinqə görə.",
+        "leaderboard-retry": "Yenidən cəhd et",
         "leaderboard-empty": "Hələ reytinq yoxdur",
         "leaderboard-load-failed": "Reytinq yüklənmədi",
         "leaderboard-rating": "Reyting",
@@ -1044,7 +1047,10 @@ export const translations = {
         "open-rooms-close": "Close",
         "open-rooms-search-placeholder": "Search by room code or player name",
         "leaderboard-title": "Rating",
-        "leaderboard-desc": "Players are sorted by rating.",
+        "leaderboard-desc": "By rating after at least 10 matches in this mode.",
+        "leaderboard-week-desc": "By rating gain over the last 7 days.",
+        "leaderboard-friends-desc": "You and your friends, by rating in this mode.",
+        "leaderboard-retry": "Try again",
         "leaderboard-empty": "No ratings yet",
         "leaderboard-load-failed": "Could not load leaderboard",
         "leaderboard-rating": "Rating",
@@ -1767,7 +1773,10 @@ export const translations = {
         "open-rooms-close": "Закрыть",
         "open-rooms-search-placeholder": "Поиск по коду комнаты или имени игрока",
         "leaderboard-title": "Рейтинг",
-        "leaderboard-desc": "Игроки сортируются по рейтингу.",
+        "leaderboard-desc": "По рейтингу после 10 сыгранных партий в этом режиме.",
+        "leaderboard-week-desc": "По изменению рейтинга за последние 7 дней.",
+        "leaderboard-friends-desc": "Ты и твои друзья, по рейтингу в этом режиме.",
+        "leaderboard-retry": "Повторить",
         "leaderboard-empty": "Рейтинг пока пуст",
         "leaderboard-load-failed": "Не удалось загрузить рейтинг",
         "leaderboard-rating": "Рейтинг",
@@ -2336,3 +2345,13 @@ for (const [lang, pending, resume] of [
 Object.assign(translations.az, { 'profile-name-format':'1–24 simvol: hərflər, rəqəmlər, boşluq, nöqtə, alt xətt və ya defis.' });
 Object.assign(translations.ru, { 'profile-name-format':'От 1 до 24 символов: буквы, цифры, пробел, точка, дефис или подчёркивание.' });
 Object.assign(translations.en, { 'profile-name-format':'Use 1–24 letters, numbers, spaces, dots, hyphens or underscores.' });
+
+for (const [lang, tryOn, unowned, archive, total, note, confirm] of [
+  ['az','Önizlə','Önizləmə · alınmayıb','Arxiv · sizindir','Qiymət: {price}. Balans: {balance}.','Önizləmə tətbiq olunan dəsti dəyişmir.','{price} qarşılığında al'],
+  ['ru','Примерить','Примерка · ещё не куплено','Архив · уже ваше','Цена: {price}. Баланс: {balance}.','Примерка не меняет ваш комплект.','Купить за {price}'],
+  ['en','Try on','Preview · not owned','Archive · owned','Price: {price}. Balance: {balance}.','Trying on does not change your set.','Buy for {price}']
+]) Object.assign(translations[lang], {'cosmetic-try-on':tryOn,'cosmetic-preview-unowned':unowned,'cosmetic-archive-owned':archive,'cosmetic-preview-balance':total,'cosmetic-fitting-note':note,'cosmetic-confirm-price':confirm});
+
+Object.assign(translations.az, {'cosmetic-price-changed':'Qiymət dəyişib. Kataloqu yenidən açıb qiyməti yoxlayın.'});
+Object.assign(translations.ru, {'cosmetic-price-changed':'Цена изменилась. Открой магазин заново и проверь сумму.'});
+Object.assign(translations.en, {'cosmetic-price-changed':'The price changed. Reopen the shop to review it.'});

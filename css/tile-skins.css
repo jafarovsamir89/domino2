@@ -105,3 +105,56 @@
         linear-gradient(145deg, var(--domino-set-highlight), var(--domino-set-fill));
     border-color: var(--domino-set-edge);
 }
+
+/* A fitting table is a local sample: never mutate the equipped skin for a preview. */
+#cosmetic-fitting { box-sizing: border-box; margin: auto; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 20px); overflow: auto; padding: clamp(14px,4vw,24px); border: 1px solid #667263; border-radius: 14px; color: #f2ead8; background: #222c26; }
+#cosmetic-fitting::backdrop { background: #111915c9; }
+#cosmetic-fitting h2 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+#cosmetic-fitting p { margin: 9px 0; line-height: 1.45; overflow-wrap: anywhere; }
+#cosmetic-fitting .cosmetic-fitting-note { color: #d1d5c8; }
+.cosmetic-fitting-stage { display: flex; justify-content: center; align-items: center; padding: 12px 3px; border: 1px solid #697468; border-radius: 8px; gap: 1px; margin-block: 16px; min-height: 112px; background: #424d40 center / cover; }
+.cosmetic-fitting-stage .tile { --tile-w: clamp(44px,18vw,70px); --tile-h: calc(var(--tile-w) * .5); --pip-size: clamp(3px,1.2vw,5px); flex: 0 0 auto; pointer-events: none; }
+.cosmetic-fitting-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.cosmetic-fitting-actions button, #cosmetics-shop-modal .cosmetic-try { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+#cosmetic-fitting :focus-visible, #cosmetics-shop-modal .cosmetic-try:focus-visible { outline: 2px solid #e8cc91; outline-offset: 2px; }
+#cosmetics-shop-modal .cosmetic-try { justify-self: start; background: transparent; box-shadow:none; padding: 4px 0; color: var(--club-brass,#e1c394); border:0; text-decoration: underline; text-underline-offset:.2em; }
+.cosmetic-archive { color: var(--profile-muted,#bcc8bc); }
+
+/* Craft sets use static engraved backs; every mark stays off the playable face.
+   Canvas/DOM share face, bevel and contact-edge tokens; no extra canvas shapes. */
+:root[data-domino-tile-skin="tiles_walnut"], [data-tile-skin-preview="tiles_walnut"] {
+    --domino-set-fill:#523622; --domino-set-highlight:#674329; --domino-set-edge:#30251c;
+    --domino-set-divider:#d7b07a; --domino-set-pip:#fff1c8; --domino-set-heel:#b18a56; --domino-set-seam:#744a2d;
+    --domino-set-radius:5px; --domino-set-shadow:#16191270;
+    --domino-set-backing:url('/assets/cosmetics/tile/walnut-back.svg');
+}
+:root[data-domino-tile-skin="tiles_satin"], [data-tile-skin-preview="tiles_satin"] {
+    --domino-set-fill:#bdc1b9; --domino-set-highlight:#e0e1d4; --domino-set-edge:#48514e;
+    --domino-set-divider:#5c6860; --domino-set-pip:#1f3432; --domino-set-heel:#919c95; --domino-set-seam:#64716c;
+    --domino-set-radius:2px; --domino-set-shadow:#16191270;
+    --domino-set-backing:url('/assets/cosmetics/tile/satin-back.svg');
+}
+:root[data-domino-tile-skin="tiles_terrazzo"], [data-tile-skin-preview="tiles_terrazzo"] {
+    --domino-set-fill:#dcc9ac; --domino-set-highlight:#f5ead8; --domino-set-edge:#7a6651;
+    --domino-set-divider:#715946; --domino-set-pip:#342c26; --domino-set-heel:#aaa088; --domino-set-seam:#746e61;
+    --domino-set-radius:6px; --domino-set-shadow:#16191270;
+    --domino-set-backing:url('/assets/cosmetics/tile/terrazzo-back.svg');
+}
+:root[data-domino-tile-skin="tiles_micarta"], [data-tile-skin-preview="tiles_micarta"] {
+    --domino-set-fill:#46503b; --domino-set-highlight:#535c43; --domino-set-edge:#2c352b;
+    --domino-set-divider:#d6c593; --domino-set-pip:#fff4d7; --domino-set-heel:#ad9470; --domino-set-seam:#514c3e;
+    --domino-set-radius:3px; --domino-set-shadow:#16191270;
+    --domino-set-backing:url('/assets/cosmetics/tile/micarta-back.svg');
+}
+:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) :is(#game-screen, #round-end-screen, #game-over-screen) .tile,
+:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) .domino-set-toss, :is([data-tile-skin-preview="tiles_walnut"],[data-tile-skin-preview="tiles_satin"],[data-tile-skin-preview="tiles_terrazzo"],[data-tile-skin-preview="tiles_micarta"]) .tile {
+    border-radius:var(--domino-set-radius);
+    background:linear-gradient(to bottom,var(--domino-set-highlight),var(--domino-set-fill) 87%,var(--domino-set-heel) 88% 93%,var(--domino-set-seam) 94%);
+}
+:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) #game-screen :is(.opp-tile,.boneyard-stack .stack-tile), .craft-back-sample {
+    background:var(--domino-set-backing) center / cover no-repeat,var(--domino-set-fill);
+    border:1px solid var(--domino-set-edge); border-radius:var(--domino-set-radius);
+}
+.craft-fittings { display:flex;gap:8px;align-items:center;color:#e4dfcf;line-height:1.35; }
+.craft-back-sample { box-sizing:border-box;display:inline-block;flex:0 0 52px;height:26px; }
+@media(max-width:359px) { .cosmetic-fitting-actions button { flex:1 1 100%;justify-content:center; } }

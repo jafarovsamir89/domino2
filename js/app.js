@@ -618,6 +618,7 @@ class DominoGame {
             board: ''
         };
         this.pendingScorePopupAfterBoardAnimation = [];
+        this._placementPresentationRevision = 0;
         this._boardAnimationPromise = Promise.resolve();
         this._boardAnimationActive = null;
         this.lastFinishInfo = null;
@@ -6945,6 +6946,7 @@ class DominoGame {
 
     cosmeticActionError(err, fallback) {
         const error = String(err?.message || '');
+        if (/price changed/i.test(error)) return 'cosmetic-price-changed';
         if (/insufficient (balance|coins)|not enough coins|insufficient_balance/i.test(error)) return 'cosmetic-not-enough';
         if (/gift not found|table skin not found|catalog product unavailable|product is unavailable|not have this gift/i.test(error)) return 'cosmetic-unavailable';
         return fallback;
@@ -7060,7 +7062,7 @@ class DominoGame {
         this.tileSkinActionStatus = '';
         try {
             const result = await this.account.platformRequest('/economy/cosmetics/tile-skins/' + action, {
-                method: 'POST', ...(reset ? {} : { body: { key: skin.key } })
+                method: 'POST', ...(reset ? {} : { body: { key: skin.key, ...(buy ? { expectedCoinCost: Number(skin.price) } : {}) } })
             });
             if (this.getCosmeticAccountId() !== owner) return;
             if (!result || result.ok === false || !Object.hasOwn(result, 'equippedKey') ||
@@ -7429,7 +7431,7 @@ class DominoGame {
             : skin.owned
                 ? this.t('coin-shop-skin-use')
                 : this.t('coin-shop-skin-buy');
-        action.addEventListener('click', async () => {
+        const commitAction = async () => {
             if (action.disabled || this.tableSkinBusy || this.tileSkinBusy || (isTile ? this.tileSkinLoading : this.tableSkinLoading)) return;
             if (isTile) {
                 await this.updateTileSkin(skin);
@@ -7444,7 +7446,7 @@ class DominoGame {
                     await this.equipTableSkin(skin.key);
                 } else {
                     if (isProfile) return;
-                    await this.buyTableSkin(skin.key);
+                    await this.buyTableSkin(skin.key, cost);
                 }
             } finally {
                 this.tableSkinBusy = false;
@@ -7454,12 +7456,85 @@ class DominoGame {
                 }
                 this.applyActiveTableSkin();
             }
-        });
+        };
+        const openFitting = (opener) => {
+            const modal = document.createElement('dialog');
+            modal.id = 'cosmetic-fitting';
+            modal.setAttribute('aria-labelledby','fitting-title');
+            const heading = document.createElement('h2');
+            heading.id = 'fitting-title';
+            heading.textContent = skin.name;
+            const description = document.createElement('p');
+            const archived = !isTile && ARCHIVED_TABLE_SKINS.has(skin.key) && (skin.owned || skin.equipped);
+            description.textContent = this.t(archived ? 'cosmetic-archive-owned' : skin.equipped ? 'coin-shop-skin-equipped'
+                : skin.owned ? 'coin-shop-skin-owned' : 'cosmetic-preview-unowned');
+            const stage = document.createElement('div');
+            stage.className = 'cosmetic-fitting-stage';
+            stage.dataset.tileSkinPreview = isTile ? skin.key : (this.tileSkinShop?.equippedKey || DEFAULT_TILE_SKIN_KEY);
+            if (!isTile) stage.style.backgroundImage = preview.style.backgroundImage;
+            else {
+                const appliedTable = tableArtFor(this.tableSkinShop?.equippedKey || DEFAULT_TABLE_SKIN_KEY);
+                if (appliedTable) stage.style.backgroundImage = `url("${appliedTable.assetUrl}")`;
+            }
+            stage.setAttribute('aria-hidden','true');
+            for (const [l,r] of [[3,5],[5,6],[6,2]]) stage.appendChild(this.renderer.createTileEl(l,r,'horizontal'));
+            const note = document.createElement('p');
+            note.className = 'cosmetic-fitting-note';
+            const cc = Number.isFinite(cost) && skin.price != null ? this.localizedCoinAmount(cost) : '';
+            note.textContent = !skin.owned && !skin.equipped && cc && balance != null
+                ? this.format('cosmetic-preview-balance', { price: cc, balance: this.localizedCoinAmount(balance) })
+                : this.t('cosmetic-fitting-note');
+            const close = document.createElement('button');
+            close.type='button';close.className='btn btn-menu';close.textContent=this.t('modal-close');close.autofocus = true;
+            close.addEventListener('click',()=>modal.close());
+            const actions = document.createElement('div');
+            actions.className = 'cosmetic-fitting-actions';
+            actions.append(close);
+            if (!skin.equipped) {
+                const accept = document.createElement('button');
+                accept.type='button'; accept.className='btn btn-primary'; accept.id='cosmetic-fitting-confirm';
+                accept.disabled = action.disabled;
+                accept.textContent = skin.owned ? this.t('coin-shop-skin-use') : this.format('cosmetic-confirm-price',{price:cc});
+                accept.addEventListener('click',async ()=>{
+                    if (accept.disabled || !opener.isConnected || !this.hasAuthenticatedAccount()) { modal.close(); return; }
+                    accept.disabled = true;
+                    modal.close();
+                    await commitAction();
+                    // Normal redraw can replace the opener: restore to the same product, not document.body.
+                    const again = document.querySelector('#cosmetics-shop-table-skins-grid [data-skin-key="'+CSS.escape(skin.key)+'"] .cosmetic-try');
+                    if (again && document.getElementById('cosmetics-shop-modal')?.classList.contains('active')) again.focus({preventScroll:true});
+                });
+                actions.append(accept);
+            }
+            modal.append(heading, description, stage);
+            if (isTile && ['tiles_walnut','tiles_satin','tiles_terrazzo','tiles_micarta'].includes(skin.key)) {
+                const underside = document.createElement('p');
+                underside.className = 'craft-fittings'; underside.dataset.tileSkinPreview=skin.key;
+                const swatch = document.createElement('span'); swatch.className='craft-back-sample'; swatch.setAttribute('aria-hidden','true');
+                underside.append(swatch,document.createTextNode(skin.material || skin.name)); modal.append(underside);
+            }
+            modal.append(note, actions);
+            document.body.append(modal);
+            modal.addEventListener('close',()=>{modal.remove(); if (opener.isConnected) opener.focus({preventScroll:true});}, {once:true});
+            modal.showModal();
+        };
+        const tryOn = document.createElement('button');
+        tryOn.type='button'; tryOn.className='btn btn-menu cosmetic-try';
+        tryOn.textContent=this.t('cosmetic-try-on');
+        tryOn.setAttribute('aria-label', tryOn.textContent + ': ' + skin.name);
+        tryOn.setAttribute('aria-haspopup','dialog');
+        tryOn.addEventListener('click',()=>openFitting(tryOn));
+        action.addEventListener('click',()=>{ if (action.disabled) return; if (!skin.owned && !skin.equipped) openFitting(action); else void commitAction(); });
+        if (!isTile && isProfile && ARCHIVED_TABLE_SKINS.has(skin.key)) {
+            const badge=document.createElement('small');
+            badge.className='cosmetic-archive';badge.textContent=this.t('cosmetic-archive-owned'); topRow.appendChild(badge);
+        }
 
         action.setAttribute('aria-label', [action.textContent, title.textContent, price.textContent].filter(Boolean).join(', '));
         if (price.textContent) footer.appendChild(price);
         footer.appendChild(action);
         body.appendChild(topRow);
+        if (!isProfile) body.appendChild(tryOn);
         body.appendChild(footer);
         card.appendChild(preview);
         card.appendChild(body);
@@ -7967,7 +8042,9 @@ class DominoGame {
         }
     }
 
-    async buyTableSkin(key) {
+    async buyTableSkin(key, expectedCoinCost) {
+        const owner = this.getCosmeticAccountId();
+        if (!owner) return;
         if (this.tableSkinBusy) return;
         const skinKey = String(key || '').trim();
         if (!skinKey) return;
@@ -7977,7 +8054,8 @@ class DominoGame {
         if (this.tableSkinShopError || skin?.owned || skin?.isActive !== true || skin.price == null || !Number.isFinite(cost) || balance == null || balance < cost) return;
         this.tableSkinBusy = true;
         try {
-            const result = await this.account.purchaseTableSkin(skinKey);
+            const result = await this.account.purchaseTableSkin(skinKey, expectedCoinCost ?? cost);
+            if (this.getCosmeticAccountId() !== owner) return;
             if (!result || result.ok === false || (!result.wallet && !result.alreadyOwned)) throw new Error(result?.reason || 'Purchase not confirmed');
             if (this.tableSkinShop) {
                 this.tableSkinShop = { ...this.tableSkinShop, ...(result.wallet ? { wallet: result.wallet } : {}),
@@ -9030,6 +9108,8 @@ class DominoGame {
         this._leaderboardRequest = request;
         const activeScope = scope === 'weekly' || scope === 'friends' ? scope : 'overall';
         const activeMode = gameMode === 'classic101' ? 'classic101' : 'telefon';
+        const desc = document.getElementById('leaderboard-modal-desc');
+        if (desc) desc.textContent = this.t(activeScope === 'weekly' ? 'leaderboard-week-desc' : activeScope === 'friends' ? 'leaderboard-friends-desc' : 'leaderboard-desc');
         this.leaderboardScope = activeScope;
         this.leaderboardGameMode = activeMode;
         this.syncLeaderboardModeUI(this.leaderboardGameMode);
@@ -9048,7 +9128,6 @@ class DominoGame {
             }
             const rows = await this.account.getLeaderboard(20, activeScope, activeMode);
             if (this._leaderboardRequest !== request) return;
-            this.accountOnline = true;
             if (!rows.length) {
                 this.setSummaryMessage(list, this.t('leaderboard-empty'));
                 return;
@@ -9108,8 +9187,13 @@ class DominoGame {
             });
         } catch {
             if (this._leaderboardRequest !== request) return;
-            this.accountOnline = false;
             this.setSummaryMessage(list, this.t('leaderboard-load-failed'));
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn btn-menu leaderboard-retry';
+            retry.textContent = this.t('leaderboard-retry');
+            retry.onclick = () => this.loadLeaderboard(activeScope, activeMode);
+            list.appendChild(retry);
         }
     }
 
@@ -9540,7 +9624,12 @@ class DominoGame {
         if (isExpired) return false;
         if (this.isRoomInvitationPending(invite)) return true;
         if (status === 'accepted' && !this.isValidRoomCode(invite?.roomCode)) return true;
-        return false;
+        // An accepted legacy invitation is not equivalent to a connected player.
+        // Keep the recipient's entry action until expiry, including after cancellation.
+        return status === 'accepted' && !this.isPlayInviteRecord(invite)
+            && invite?.invitee?.id === this.getCurrentAccountPlayerId()
+            && this.isValidRoomCode(invite?.roomCode)
+            && this.network?.room?.roomId !== invite?.roomId;
     }
 
     isValidRoomCode(code) {
@@ -9741,9 +9830,7 @@ class DominoGame {
                     const joinBtn = document.createElement('button');
                     joinBtn.className = 'btn btn-action btn-strong';
                     joinBtn.disabled = joining || !this.isValidRoomCode(invite?.roomCode || invite?.roomId || '');
-                    joinBtn.textContent = joining
-                        ? (this.t('online-room-status-connecting'))
-                        : (this.t('online-choice-connect'));
+                    joinBtn.textContent = this.t(joining ? 'online-room-status-connecting' : 'online-choice-connect');
                     joinBtn.addEventListener('click', async () => {
                         if (!inviteId || joinBtn.disabled) return;
                         await this.joinPlayInviteRoom(invite, { manual: true });
@@ -9810,17 +9897,19 @@ class DominoGame {
         if (kind === 'incoming') {
             const acceptBtn = document.createElement('button');
             acceptBtn.className = 'btn btn-action btn-strong accept-invite-btn';
-            const isAcceptedWaiting = String(invite?.status || '').trim() === 'accepted' && !String(invite?.roomCode || '').trim();
+            const retry = status === 'accepted' && this.isValidRoomCode(invite?.roomCode);
             acceptBtn.textContent = isAcceptedWaiting
                 ? this.t('invite-waiting-room')
-                : this.t('invites-accept');
-            acceptBtn.disabled = isAcceptedWaiting || !pending;
-                acceptBtn.addEventListener('click', async () => {
-                if (isAcceptedWaiting || !pending) return;
+                : this.t(retry ? 'online-choice-connect' : 'invites-accept');
+            acceptBtn.disabled = !pending && !retry;
+            acceptBtn.addEventListener('click', async () => {
+                if (acceptBtn.disabled) return;
                 acceptBtn.disabled = true;
                 const originalText = acceptBtn.textContent;
                 acceptBtn.textContent = '...';
                 try {
+                    // The server's idempotent acceptance endpoint also revalidates
+                    // expiry and the wallet on retry; it does not reserve a seat.
                     const accepted = await this.acceptRoomInviteWithFallback(invite.id);
                     if (String(accepted?.reason || '').trim() === 'insufficient_coins') {
                         this.showInsufficientCoinsModal(
@@ -9833,7 +9922,8 @@ class DominoGame {
                     } else {
                         const joinRoomCode = String(accepted?.join?.roomCode || '').trim();
                         if (this.isValidRoomCode(joinRoomCode)) {
-                            await this.joinOnlineRoom(accepted?.join || accepted?.item || invite);
+                            const joined = await this.joinOnlineRoom(accepted?.join || accepted?.item || invite);
+                            if (!joined) await this.loadSocialInvitesPage();
                         } else {
                             const row = accepted?.item || invite;
                             this.gameInviteState = {
@@ -9890,11 +9980,9 @@ class DominoGame {
                     declineBtn.textContent = originalText;
                 }
             });
-            action.appendChild(acceptBtn);
-            action.appendChild(declineBtn);
+            if (pending || retry) action.appendChild(acceptBtn);
+            if (pending) action.appendChild(declineBtn);
         } else {
-            const statusOnly = !pending && String(invite?.status || '').trim() !== 'accepted';
-            const isAcceptedWaiting = String(invite?.status || '').trim() === 'accepted' && !String(invite?.roomCode || '').trim();
             if (pending) {
                 const cancelBtn = document.createElement('button');
                 cancelBtn.className = 'btn btn-menu cancel-invite-btn';
@@ -9926,24 +10014,6 @@ class DominoGame {
                     }
                 });
                 action.appendChild(cancelBtn);
-            } else if (isAcceptedWaiting) {
-                const waitingBtn = document.createElement('button');
-                waitingBtn.className = 'btn btn-menu';
-                waitingBtn.disabled = true;
-                waitingBtn.textContent = this.t('invite-waiting-room');
-                action.appendChild(waitingBtn);
-            } else if (statusOnly) {
-                const statusBtn = document.createElement('button');
-                statusBtn.className = 'btn btn-menu';
-                statusBtn.disabled = true;
-                statusBtn.textContent = this.getRoomInvitationStatusLabel(invite);
-                action.appendChild(statusBtn);
-            } else {
-                const statusBtn = document.createElement('button');
-                statusBtn.className = 'btn btn-menu';
-                statusBtn.disabled = true;
-                statusBtn.textContent = this.getRoomInvitationStatusLabel(invite);
-                action.appendChild(statusBtn);
             }
         }
 
@@ -13819,6 +13889,11 @@ class DominoGame {
             roundWins: this.roundWins,
             teamScores: this.teamScores,
             teamRoundWins: this.teamRoundWins,
+            // A Qoşa can be checkpointed between the atomic score commit and
+            // the short visual hand-off. Reload must not grant a second turn.
+            ...(this._resumeComboHandoff?.board === this.board && !isOnline && this.gameActive
+                && this.currentPlayer === this._resumeComboHandoff.actor
+                ? { pendingComboHandoff: { actor: this.currentPlayer, tileIds: this._resumeComboHandoff.tileIds } } : {}),
             currentPlayer: this.currentPlayer,
             matchRound: this.matchRound,
             deal: this.deal,
@@ -14056,6 +14131,8 @@ class DominoGame {
 
     restoreSoloSnapshot(snapshot) {
         try {
+            this._turnCycleId += 1; // discard presentation callbacks from the replaced deal
+            this._resumeComboHandoff = null;
             this.network.leaveRoom?.();
             this.offlinePractice = snapshot.offlinePractice === true;
             this.currentMatchSessionId = snapshot.sessionId || this.createResumeId('solo');
@@ -14097,6 +14174,7 @@ class DominoGame {
             this.dlossThreshold = Number(snapshot.dlossThreshold ?? this.dlossThreshold);
             this.instantWinEnabled = snapshot.instantWinEnabled !== false;
             this.board = snapshot.board ? reconstructBoard(snapshot.board) : (() => { const b = new Board(); b.startAxis = getBoardStartAxis(); return b; })();
+            this.renderer.settleBoardSnapshot(this.board);
             this.configureBoardForCurrentMode(this.board);
             this.hands = Array.isArray(snapshot.hands)
                 ? snapshot.hands.map((hand) => (Array.isArray(hand) ? hand.map((tile) => new Tile(tile.a, tile.b)) : []))
@@ -14125,11 +14203,23 @@ class DominoGame {
             this.syncGameScreenUiState();
             startGameMusic();
             this.syncSoloOptions();
+            const handoff = snapshot.pendingComboHandoff;
+            const ids = handoff?.tileIds;
+            const canFinishHandoff = this.gameActive && !this.roundOver && !this.matchOver
+                && this.mode !== 'classic101' && handoff?.actor === this.currentPlayer
+                && Array.isArray(ids) && ids.length >= 2 && ids.length <= 4
+                && this.board.nodes.length >= ids.length && new Set(ids).size === ids.length
+                && this.board.nodes.slice(-ids.length).every((n,i) => n.tile.isDouble && n.tile.id === ids[i]);
             if (this.offlinePractice && !this.matchOver && this.roundOver) {
                 // The old result modal and its JS timer are gone after Android recreates the WebView.
                 void this.startRound();
             } else if (this.offlinePractice && !this.matchOver && !this.gameActive) {
                 this.startDeal();
+            } else if (canFinishHandoff) {
+                this._resumeComboHandoff = { board: this.board, actor: this.currentPlayer, tileIds: ids.slice() };
+                this.turnInProgress = false;
+                this.renderState();
+                this.scheduleTurnAdvance(this.shouldOpenGoshaChainWindow(this.currentPlayer) ? this.postMoveAdvanceMs : 0, this._turnCycleId);
             } else {
                 this.renderState();
                 if (this.gameActive && this.turnDeadlineAt > 0) {
@@ -16342,6 +16432,7 @@ class DominoGame {
         this._pendingOptimisticPlayActionId = String(actionId || '').trim();
         const cue = this._optimisticPlacementCue = { atRest: false, accepted: false, used: false };
         const contact = () => {
+            if (cue !== this._optimisticPlacementCue) return;
             cue.atRest = true;
             if (cue.accepted && !cue.used && !document.hidden) { cue.used = true; this.playSound('place'); }
         };
@@ -16382,6 +16473,11 @@ class DominoGame {
         this.lastOptimisticRollbackOnDisconnectAt = Date.now();
         this.lastOptimisticRollbackReason = payload.reconnecting ? 'reconnecting' : 'disconnect';
 
+        this._placementPresentationRevision++;
+        this.pendingScorePopupAfterBoardAnimation.length = 0;
+        this._optimisticPlacementCue = null;
+        this.renderer.cancelActiveTileTravel();
+        this.renderer._pendingBoardTileTravel = null;
         this.clearPendingOnlineAction({ rollback: true });
         this.turnInProgress = false;
         this.postMoveWindowActive = false;
@@ -17598,7 +17694,13 @@ class DominoGame {
         this.giftSendPending = true;
         this.renderGiftPicker();
         try {
-            const result = await this.account.sendGift(intent.payload);
+            // Inspect the sender's receipt before retrying; a delivered gift
+            // remains delivered even when the item's current stock is zero.
+            const lookup = await this.account.platformRequest('/social/gifts/send-status/' + encodeURIComponent(intent.payload.operationId));
+            if (this.getCurrentAccountPlayerId() !== sender || !this.hasAuthenticatedAccount()) return;
+            const result = lookup?.status === 'committed' && lookup.giftId
+                ? { ok: true, gift: { id: lookup.giftId } }
+                : lookup?.status === 'unknown' ? await this.account.sendGift({ ...intent.payload, expectedSenderPlayerId: sender }) : null;
             if (result?.ok !== true || !result.gift?.id) throw new Error('Missing receipt');
             this.forgetGiftIntent(sender, intent.payload.operationId);
             if (sender !== this.getCurrentAccountPlayerId()) return;
@@ -17662,7 +17764,7 @@ class DominoGame {
             return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
         })();
         if (!operationId) { status('gift-send-failed'); return null; }
-        const payload = { operationId, recipientPlayerId: recipientId, giftKey: key, contextType, contextId, note: gift.name, fromInventory,
+        const payload = { operationId, expectedSenderPlayerId: senderId, recipientPlayerId: recipientId, giftKey: key, contextType, contextId, note: gift.name, fromInventory,
             expectedCoinCost: fromInventory ? 0 : Number(gift.coinCost) };
         try { localStorage.setItem(this.giftIntentKey(senderId), JSON.stringify({ payload, recipient: recipient.displayName })); }
         catch { status('gift-send-failed'); return null; }
@@ -19194,8 +19296,10 @@ class DominoGame {
             return;
         }
         if (this._boardAnimationActive) {
+            const revision = this._placementPresentationRevision;
             this.enqueueScorePopupAfterBoardAnimation(value);
             this.getBoardAnimationPromise().finally(() => {
+                if (revision !== this._placementPresentationRevision) return;
                 this.flushPendingScorePopupAfterBoardAnimation();
             });
             return;
@@ -19215,8 +19319,6 @@ class DominoGame {
                 fmLog('track.resolved', { tileId });
                 if (this._boardAnimationPromise === tracked) {
                     this._boardAnimationPromise = Promise.resolve();
-                }
-                if (!tileId || String(this._boardAnimationActive?.tileId || '') === tileId) {
                     this._boardAnimationActive = null;
                 }
             });
@@ -19571,6 +19673,12 @@ class DominoGame {
         this.onlineRoundBankAmount = Math.max(0, Number(payload?.bankAmount || 0));
         this.turnVersion = Number(payload?.turnVersion || this.turnVersion || 1);
         this.board = reconstructBoard(payload?.board || {});
+        this._placementPresentationRevision++;
+        this.pendingScorePopupAfterBoardAnimation.length = 0;
+        this._optimisticPlacementCue = null;
+        this.renderer.settleBoardSnapshot(this.board);
+        this._placementSnapshot = { room: this.network.room, matchRound: this.matchRound, deal: this.deal,
+            turnVersion: Number(payload.turnVersion) || 0, tileIds: new Set(this.board.nodes.map(n => n.tile.id)) };
         this.configureBoardForCurrentMode(this.board);
         this.myHand = Array.isArray(payload?.selfHand) ? payload.selfHand.map((t) => new Tile(t.a, t.b)) : [];
         const mySid = this.network?.room?.sessionId || '';
@@ -19690,8 +19798,14 @@ class DominoGame {
         // The same confirmed delta can be delivered twice across retries. Never
         // apply the board, contacts, score popups, or player stats twice.
         const placement = boardChanged && (action === 'play' || action === 'gosha');
-        const tileIds = placement ? (action === 'gosha' ? payload.boardDelta.placements?.map(p =>
-            p?.tile ? new Tile(p.tile.a, p.tile.b).id : '') || [] : [payloadTileId]) : [];
+        const comboEntries = Array.isArray(payload?.boardDelta?.placements) ? payload.boardDelta.placements : [];
+        const tileIds = !placement ? [] : action === 'gosha'
+            ? comboEntries.map(p => p?.tile ? new Tile(p.tile.a, p.tile.b).id : '')
+            : [payloadTileId];
+        const snap = this._placementSnapshot;
+        if (placement && snap && snap.room === this.network.room && Number(payload.turnVersion) > 0
+            && payload.turnVersion <= snap.turnVersion && Number(payload.matchRound) === snap.matchRound
+            && Number(payload.deal) === snap.deal && tileIds.length && tileIds.every(id => snap.tileIds.has(id))) return;
         const placementKey = placement && Number(payload.turnVersion) > 0 && tileIds.length && tileIds.every(Boolean)
             ? [payload.matchRound, payload.deal, payload.turnVersion, action, ...tileIds].join(':') : '';
         if (this._placementRoom !== this.network.room || !this._placementReceipts) {
@@ -19815,8 +19929,10 @@ class DominoGame {
         const shouldDelayScorePopup = scoreDelta > 0 && (action === 'play' || action === 'gosha') && (isBoardAnimationAction || isOwnOptimisticPlay);
 
         if (shouldDelayScorePopup && String(payload?.scoreSource || '').trim() !== 'hand_bonus') {
+            const revision = this._placementPresentationRevision;
             this.enqueueScorePopupAfterBoardAnimation(scoreDelta, { sound: action !== 'gosha' });
             animationPromise.finally(() => {
+                if (revision !== this._placementPresentationRevision) return;
                 this.flushPendingScorePopupAfterBoardAnimation();
                 this.scheduleRealtimeRender({
                     boardChanged: false,
@@ -20433,6 +20549,8 @@ class DominoGame {
         this.broadcastMsg(this.format('msg-gosha', { player: this.playerNames[pi] }),2000);
         if(roundEnd?.dealEnd && !roundEnd?.fish){ this.delayLastMoveSettlement(()=>this.endDeal(pi,false), LAST_MOVE_REVEAL_DELAY_MS, this.inferFinalInfoFromLocalMove(pi, true, false, false, placements.length)); return true;}
         if(roundEnd?.dealEnd && roundEnd?.fish){ this.delayLastMoveSettlement(()=>this.endDeal(Number.isInteger(Number(roundEnd?.winnerIndex)) ? Number(roundEnd.winnerIndex) : this.findFishWinner(),true), LAST_MOVE_REVEAL_DELAY_MS, this.inferFinalInfoFromLocalMove(pi, true, true, false, placements.length)); return true;}
+        this._resumeComboHandoff = { board, actor: pi, tileIds: board.nodes.slice(-placements.length).map(n => n.tile.id) };
+        this.persistGameResumeSnapshot();
         void flight.then(() => {
             if (cycle !== this._turnCycleId || !this.gameActive) return;
             this.turnInProgress = false;

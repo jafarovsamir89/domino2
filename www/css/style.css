@@ -2321,6 +2321,16 @@ html[data-domino-start-mode="classic101"] #start-screen .start-hero-face-back {
     cursor: pointer;
 }
 
+/* One hit target for the complete row; keep a native focusable button. */
+.leaderboard-card { position: relative; }
+.leaderboard-name-btn:enabled::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+.leaderboard-card:focus-within { outline: 2px solid currentColor; outline-offset: -2px; }
+.leaderboard-retry, .leaderboard-name-btn { min-height: 44px; }
 .leaderboard-name-btn {
     color: var(--text);
     font-size: 0.98rem;

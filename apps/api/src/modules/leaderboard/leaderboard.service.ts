@@ -265,7 +265,8 @@ export class LeaderboardService {
         if ((b.weeklyMatchesPlayed ?? 0) !== (a.weeklyMatchesPlayed ?? 0)) {
           return (b.weeklyMatchesPlayed ?? 0) - (a.weeklyMatchesPlayed ?? 0);
         }
-        return a.displayName.localeCompare(b.displayName);
+        // Equal display names are legal. Never break a tie by database delivery order.
+        return a.displayName.localeCompare(b.displayName) || (a.id < b.id ? -1 : Number(a.id > b.id));
       })
       .slice(0, this.normalizeLimit(limit))
       .map((row, index) => ({
@@ -337,7 +338,8 @@ export class LeaderboardService {
         if (b.matchesPlayed !== a.matchesPlayed) return b.matchesPlayed - a.matchesPlayed;
         if (b.wins !== a.wins) return b.wins - a.wins;
         if (a.losses !== b.losses) return a.losses - b.losses;
-        return a.displayName.localeCompare(b.displayName);
+        // Equal display names are legal. Never break a tie by database delivery order.
+        return a.displayName.localeCompare(b.displayName) || (a.id < b.id ? -1 : Number(a.id > b.id));
       })
       .slice(0, this.normalizeLimit(limit))
       .map((row, index) => ({

@@ -73,7 +73,7 @@
     const versionLabel = versionName && versionCode ? ' · ' + versionName + ' (' + versionCode + ')' : '';
     const copy = {
         ru: {
-            badge: 'Тестовый режим', login: 'Войти как тестер', title: 'Тестовый профиль',
+            badge: 'Тестовый режим', rankSample: 'Пример рейтинга · тестовые игроки', login: 'Войти как тестер', title: 'Тестовый профиль',
             body: 'Открой меню и магазин с тестовыми монетами. Можно также играть с ботом без входа.',
             notice: 'Реальный онлайн, Google / Apple, реклама и платежи недоступны в тестовой сборке.',
             roomNote: 'Здесь можно посмотреть настройки комнаты. Реальный матч в Studio не запустится.',
@@ -82,7 +82,7 @@
             no: 'Отмена', yes: 'Сбросить', unavailable: 'Тестовый профиль сейчас недоступен. Игра с ботом по-прежнему доступна.'
         },
         az: {
-            badge: 'Sınaq rejimi', login: 'Sınaqçı kimi daxil ol', title: 'Sınaq profili',
+            badge: 'Sınaq rejimi', rankSample: 'Reytinq nümunəsi · sınaq oyunçuları', login: 'Sınaqçı kimi daxil ol', title: 'Sınaq profili',
             body: 'Menyu və mağazanı sınaq coinləri ilə yoxla. Daxil olmadan botla da oynamaq olar.',
             notice: 'Sınaq versiyasında canlı onlayn oyun, Google / Apple, reklam və ödənişlər əlçatan deyil.',
             roomNote: 'Burada otaq ayarlarına baxmaq olar. Studio-da canlı oyun başlamır.',
@@ -91,7 +91,7 @@
             no: 'Ləğv et', yes: 'Sıfırla', unavailable: 'Sınaq profili əlçatan deyil. Botla oynamaq mümkündür.'
         },
         en: {
-            badge: 'Test mode', login: 'Enter as a tester', title: 'Test profile',
+            badge: 'Test mode', rankSample: 'Sample standings · test players', login: 'Enter as a tester', title: 'Test profile',
             body: 'Explore the menu and shop with test coins. You can still play against a bot without signing in.',
             notice: 'Live online play, Google / Apple, ads and payments are disabled in this test build.',
             roomNote: "You can explore room settings here. A live match won't start in Studio.",
@@ -130,6 +130,8 @@
     function mount() {
         if (document.getElementById('studio-demo-status')) return;
         document.documentElement.classList.add('studio-demo-build');
+        const rankDescription = document.getElementById('leaderboard-modal-desc');
+        rankDescription?.before(labeled('p', 'rankSample', 'studio-rank-sample', 'studio-room-note'));
         const settings = document.getElementById('account-studio-settings');
         const details = labeled('section', '', 'studio-demo-status');
         const summary = labeled('h3', 'badge');

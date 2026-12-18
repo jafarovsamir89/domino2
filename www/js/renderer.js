@@ -645,6 +645,10 @@ export class Renderer {
             try {
                 const renderer = this.ensureKonvaBoardRenderer();
                 if (renderer) {
+                    if (this._settledSnapshotIds) {
+                        this._settledSnapshotIds.forEach(id => renderer.animatedTileIds.add(id));
+                        this._settledSnapshotIds = null;
+                    }
                     renderer.render(board, {
                         pendingTravel: this._pendingBoardTileTravel,
                         pendingBatch: this._batchTileTravels,
@@ -660,6 +664,7 @@ export class Renderer {
                 this.disableKonvaBoardForSession(error);
             }
         }
+        this._settledSnapshotIds = null;
         this.renderBoardDom(board);
     }
 
@@ -799,6 +804,14 @@ export class Renderer {
         );
     }
 
+    settleBoardSnapshot(board) {
+        // A saved/reconnected board is a photograph of state, not a new move.
+        this.cancelActiveTileTravel();
+        this._pendingBoardTileTravel = null;
+        this._settledSnapshotIds = new Set(board.nodes.map(node => node.tile.id));
+        this._animatedBoardTileIds = new Set(this._settledSnapshotIds);
+    }
+
     // Stage every destination before the one authoritative board render. The
     // paired trajectories never perform moves or adjust points themselves.
     stageTileBatch(entries) {
@@ -896,7 +909,7 @@ export class Renderer {
         document.body.appendChild(clone);
         targetEl.style.visibility = 'hidden';
         return new Promise((resolve) => {
-            const run = { tween: null, finish: null, tileId };
+            const run = { tween: null, finish: null, tileId, silent: false };
             const abortMotion = () => { run.tween?.kill(); run.finish(); };
             const onVisibility = () => { if (document.hidden) abortMotion(); };
             run.finish = () => {
@@ -907,7 +920,7 @@ export class Renderer {
                 window.removeEventListener('scroll', abortMotion, true);
                 document.removeEventListener('visibilitychange', onVisibility);
                 this.revealBoardTile(tileId);
-                if (this.getBoardTileElement(tileId)) contact();
+                if (!run.silent && this.getBoardTileElement(tileId)) contact();
                 clone.remove();
                 resolve();
             };
@@ -928,9 +941,10 @@ export class Renderer {
     }
 
     cancelActiveTileTravel() {
-        this._konvaBoardRenderer?.cancelTileFlights?.();
+        this._konvaBoardRenderer?.cancelTileFlights?.(true, false);
         this._batchTileTravels.clear();
         for (const run of [...this._activeDomTravels.values()]) {
+            run.silent = true;
             run.tween?.kill();
             run.finish();
         }
@@ -1271,7 +1285,9 @@ export class Renderer {
                 it.appendChild(teamTag);
             }
             const playerId = String(p?.playerId || '').trim();
-            const canOpenProfile = Boolean(playerId && !p?.isBot);
+            // The candidate team total represents two people, not the first member's profile.
+            // Each individual remains reachable through their own seat.
+            const canOpenProfile = Boolean(playerId && !p?.isBot && !(this.clubTable && this.app.isTeamMode));
             const name = document.createElement(canOpenProfile ? 'button' : 'span');
             name.className = canOpenProfile ? 'score-name score-name-button' : 'score-name';
             name.textContent = safeName;

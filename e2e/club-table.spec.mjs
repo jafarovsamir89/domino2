@@ -120,3 +120,23 @@ test('Studio APK exposes reference design in Pause without closing the live prac
     expect(await page.evaluate(()=>window.game.gameActive)).toBe(true);
     await page.reload(); await expect(page.locator('.club-seats')).toHaveCount(0);
 });
+
+test('Club team totals are not profiles; a named seat owns its profile and FFA keeps its individual targets',async({page})=>{
+    await page.setViewportSize({width:320,height:712}); await open(page,'club','ru');
+    await fixTable(page,{length:7});
+    await page.evaluate(()=>{
+        const g=window.game, r=g.renderer;
+        const players=g.playerNames.map((name,i)=>({playerId:'fixture-seat-'+i,name,index:i,score:i,roundWins:0}));
+        r.renderScores([{...players[0],name:'Ayla / Nərmin'}, {...players[1],name:'Emin / Murad'}],0);
+        r.renderOpponentHands(g.hands,0,players,2);
+        g.openPlayerProfileModal=payload=>{window.__openedClubSeat=payload.playerId;};
+    });
+    await expect(page.locator('#scores-bar button')).toHaveCount(0);
+    const named=page.getByRole('button',{name:'Nərmin',exact:true}); await named.focus(); await named.press('Enter');
+    expect(await page.evaluate(()=>window.__openedClubSeat)).toBe('fixture-seat-2');
+    await page.evaluate(()=>{
+        const g=window.game;g.isTeamMode=false;
+        g.renderer.renderScores(g.playerNames.map((name,index)=>({name,index,playerId:'fixture-seat-'+index,score:index,roundWins:0})),2);
+    });
+    await expect(page.locator('#scores-bar button')).toHaveCount(4);
+});

@@ -27,7 +27,11 @@ export const CLUB_TILE_SETS = Object.freeze([
     tileSet('tiles_celadon', 'Seladon', 'Celadon', 'Селадон', ['Açıq yaşıl keramika', 'Pale green ceramic', 'Светло-зелёная керамика']),
     tileSet('tiles_garnet', 'Nar', 'Garnet', 'Гранат', ['Tünd qırmızı mina', 'Garnet enamel', 'Гранатовая эмаль']),
     tileSet('tiles_amethyst', 'Ametist', 'Amethyst', 'Аметист', ['Tünd bənövşəyi', 'Dark violet', 'Тёмно-фиолетовый']),
-    tileSet('tiles_amber', 'Kəhrəba', 'Amber', 'Янтарь', ['Bal rəngli qatran', 'Honey resin', 'Медовая смола'])
+    tileSet('tiles_amber', 'Kəhrəba', 'Amber', 'Янтарь', ['Bal rəngli qatran', 'Honey resin', 'Медовая смола']),
+    tileSet("tiles_walnut", "Qoz mozaikası", "End-grain Walnut", "Торцевой орех", ["Qoz ağacı, qaymaq rəngli kakma", "End-grain walnut, ivory inlays", "Срез ореха, светлая инкрустация"]),
+    tileSet("tiles_satin", "Satin polad", "Satin Steel", "Матовая сталь", ["Fırçalanmış polad və tünd mina", "Brushed steel with enamel insets", "Шлифованная сталь и тёмная эмаль"]),
+    tileSet("tiles_terrazzo", "Mozaika daşı", "Pressed Terrazzo", "Терраццо", ["Preslənmiş daş, hamar fil sümüyü səth", "Pressed aggregate and polished ivory face", "Прессованный камень, гладкая светлая грань"]),
+    tileSet("tiles_micarta", "Kətan qatları", "Linen Micarta", "Льняная микарта", ["Zeytun rəngli laylı kətan", "Olive linen laminate", "Оливковый слоистый лён"])
 ]);
 const tilesByKey = new Map(CLUB_TILE_SETS.map((skin) => [skin.key, skin]));
 export const tileSkinArtFor = (key) => tilesByKey.get(key);

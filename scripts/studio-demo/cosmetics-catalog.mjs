@@ -3,7 +3,7 @@ import { CLUB_TABLES, CLUB_TABLE_LEGACY, CLUB_TILE_SETS } from '../../js/cosmeti
 
 const priced = (key, name, price, assetUrl = null) =>
     ({ key, name, price, assetUrl, isActive: true });
-const tilePrices = [0, 450, 600, 750, 850, 950, 1100, 1250];
+const tilePrices = [0, 450, 600, 750, 850, 950, 1100, 1250, 800, 900, 1050, 1150];
 const tablePrices = [0, 1500, 1500, 1500, 1500, 1500];
 const legacyNames = ['Ivory Marble', 'Obsidian Glass', 'Golden Oasis'];
 const studioCatalog = {

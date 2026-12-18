@@ -84,19 +84,20 @@ test('mobile cosmetics distinguishes available, owned, equipped and unaffordable
     await expect(page.locator('#cosmetics-shop-balance-value')).toContainText('300');
     await expect(card(page, '02').locator('.table-skin-price')).toContainText('75');
     await expect(card(page, '03')).toContainText('Недостаточно монет');
-    await expect(card(page, '03').locator('button')).toBeDisabled();
+    await expect(card(page, '03').locator('.table-skin-action')).toBeDisabled();
     await expect(card(page, '04')).toHaveCount(0); // inactive catalog offerings are hidden
-    await expect(card(page, 'default').locator('button')).toBeDisabled();
+    await expect(card(page, 'default').locator('.table-skin-action')).toBeDisabled();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.screenshot({ path: info.outputPath('cosmetics-mobile.png') });
-    await card(page, '02').locator('button').click();
+    await card(page, '02').locator('.table-skin-action').click();
+    await page.locator('#cosmetic-fitting-confirm').click();
     await expect(status).toContainText('куплен');
-    await expect(card(page, '02').locator('button')).toBeEnabled();
+    await expect(card(page, '02').locator('.table-skin-action')).toBeEnabled();
     await expect(page.locator('#cosmetics-shop-balance-value')).toContainText('225');
-    await card(page, '02').locator('button').click();
-    await expect(card(page, '02').locator('button')).toBeDisabled();
-    await card(page, 'default').locator('button').click();
-    await expect(card(page, 'default').locator('button')).toBeDisabled();
+    await card(page, '02').locator('.table-skin-action').click();
+    await expect(card(page, '02').locator('.table-skin-action')).toBeDisabled();
+    await card(page, 'default').locator('.table-skin-action').click();
+    await expect(card(page, 'default').locator('.table-skin-action')).toBeDisabled();
     expect(state.mutations).toEqual([['purchase', 'table_skin_02'], ['equip', 'table_skin_02'], ['equip-default']]);
 });
 
@@ -107,14 +108,14 @@ test('desktop cosmetics shows real empty and failure, not fallback purchases', a
     state.empty = true;
     await page.locator('#start-cosmetics-shop-btn').click();
     await expect(page.locator('#cosmetics-shop-status')).toContainText('Hazırda seçim yoxdur');
-    await expect(page.locator('#cosmetics-shop-table-skins-grid [data-skin-key="table_skin_default"] button')).toBeDisabled();
-    await expect(page.locator('#cosmetics-shop-table-skins-grid button:enabled')).toHaveCount(0);
+    await expect(page.locator('#cosmetics-shop-table-skins-grid [data-skin-key="table_skin_default"] .table-skin-action')).toBeDisabled();
+    await expect(page.locator('#cosmetics-shop-table-skins-grid .table-skin-action:enabled')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('cosmetics-desktop-empty.png') });
     await page.locator('#cosmetics-shop-modal-close').click();
     state.fail = true;
     await page.locator('#start-cosmetics-shop-btn').click();
     await expect(page.locator('#cosmetics-shop-status')).toContainText('Görünüş siyahısı yüklənmədi');
-    await expect(page.locator('#cosmetics-shop-table-skins-grid button:enabled')).toHaveCount(0);
+    await expect(page.locator('#cosmetics-shop-table-skins-grid .table-skin-action:enabled')).toHaveCount(0);
     expect(state.mutations).toEqual([]);
 });
 

@@ -133,6 +133,11 @@ export class SocialController {
     return this.socialService.getGiftHistory(req.headers);
   }
 
+  @Get("gifts/send-status/:operationId")
+  getGiftSendStatus(@Req() req: Request, @Param("operationId") operationId: string) {
+    return this.socialService.getGiftSendStatus(req.headers, operationId);
+  }
+
   @Post("gifts/send")
   async sendGift(
     @Req() req: Request,

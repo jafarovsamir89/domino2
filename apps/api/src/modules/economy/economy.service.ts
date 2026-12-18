@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import type { IncomingHttpHeaders } from "node:http";
 
 import { Prisma, type CoinLedgerType } from "@prisma/client";
@@ -132,7 +132,11 @@ const DEFAULT_TILE_SKINS = [
   { key: "tiles_celadon", name: "Celadon", description: "Pale green ceramic with dark pips." },
   { key: "tiles_garnet", name: "Garnet", description: "Garnet enamel with light pips." },
   { key: "tiles_amethyst", name: "Amethyst", description: "Dark violet with light pips." },
-  { key: "tiles_amber", name: "Amber", description: "Honey resin with dark pips." }
+  { key: "tiles_amber", name: "Amber", description: "Honey resin with dark pips." },
+  { key: "tiles_walnut", name: "End-grain Walnut", description: "End-grain walnut, ivory inlays." },
+  { key: "tiles_satin", name: "Satin Steel", description: "Brushed steel with enamel insets." },
+  { key: "tiles_terrazzo", name: "Pressed Terrazzo", description: "Pressed aggregate and polished ivory face." },
+  { key: "tiles_micarta", name: "Linen Micarta", description: "Olive linen laminate." }
 ] as const;
 const DEFAULT_TILE_SKIN_KEY = DEFAULT_TILE_SKINS[0].key;
 const PAID_TILE_SKINS = DEFAULT_TILE_SKINS.slice(1);
@@ -188,6 +192,7 @@ const DEFAULT_TABLE_SKINS = [
   }
 ] as const;
 const DEFAULT_TABLE_SKIN_KEY = "table_skin_default";
+const ARCHIVED_TABLE_SKIN_KEYS = new Set<string>(["table_skin_06", "table_skin_08", "table_skin_09"]);
 const TABLE_SKIN_ASSET_EXTENSIONS: Record<string, string> = {
   table_skin_01: "webp",
   table_skin_02: "webp",
@@ -1697,7 +1702,7 @@ export class EconomyService {
     });
   }
 
-  async purchaseCosmetic(headers: IncomingHttpHeaders, productKey: string, quantity = 1) {
+  async purchaseCosmetic(headers: IncomingHttpHeaders, productKey: string, quantity = 1, expectedCoinCost?: number) {
     const profile = await this.authService.getCurrentProfile(headers);
     if (!profile?.player) {
       throw new UnauthorizedException("Login required");
@@ -1752,7 +1757,9 @@ export class EconomyService {
         }
       }
 
+      if (ARCHIVED_TABLE_SKIN_KEYS.has(product.key)) throw new BadRequestException("Skin is no longer sold");
       const totalCost = price.amountMinor * nextQuantity;
+      if (expectedCoinCost != null && expectedCoinCost !== totalCost) throw new ConflictException("Cosmetic price changed. Review the current price");
       const updatedWallet = await this.debitWallet(
         tx,
         profile.player.id,
@@ -2981,7 +2988,8 @@ export class EconomyService {
         equipped: !player?.tableSkinKey,
         isActive: true
       },
-      ...DEFAULT_TABLE_SKINS.map((skin) => {
+      ...DEFAULT_TABLE_SKINS.filter((skin) => !ARCHIVED_TABLE_SKIN_KEYS.has(skin.key) || ownedKeys.has(skin.key) || player?.tableSkinKey === skin.key).map((skin) => {
+      const archived = ARCHIVED_TABLE_SKIN_KEYS.has(skin.key);
       const product = productMap.get(skin.key);
       const price = product?.prices?.find((entry) => String(entry.currency || "").toUpperCase() === "COIN");
       return {
@@ -2989,10 +2997,11 @@ export class EconomyService {
         name: skin.name,
         description: skin.description,
         assetUrl: getTableSkinAssetUrl(skin.key),
-        price: price ? Number(price.amountMinor) : null,
+        legacy: archived,
+        price: !archived && price ? Number(price.amountMinor) : null,
         owned: ownedKeys.has(skin.key),
         equipped: player?.tableSkinKey === skin.key,
-        isActive: Boolean(product?.isActive && price)
+        isActive: !archived && Boolean(product?.isActive && price)
       };
       })
     ];
@@ -3129,12 +3138,12 @@ export class EconomyService {
     };
   }
 
-  async purchaseTileSkin(headers: IncomingHttpHeaders, key: string) {
+  async purchaseTileSkin(headers: IncomingHttpHeaders, key: string, expectedCoinCost?: number) {
     const skinKey = toCleanString(key);
     if (!PAID_TILE_SKINS.some((skin) => skin.key === skinKey)) {
       throw new BadRequestException("Tile skin not found");
     }
-    const result = await this.purchaseCosmetic(headers, skinKey, 1);
+    const result = await this.purchaseCosmetic(headers, skinKey, 1, expectedCoinCost);
     const profile = await this.authService.getCurrentProfile(headers);
     return { ...result, equippedKey: profile?.player?.tileSkinKey || null };
   }
@@ -3163,13 +3172,13 @@ export class EconomyService {
     return { equippedKey: player.tileSkinKey, owned: true };
   }
 
-  async purchaseTableSkin(headers: IncomingHttpHeaders, key: string) {
+  async purchaseTableSkin(headers: IncomingHttpHeaders, key: string, expectedCoinCost?: number) {
     const skinKey = toCleanString(key);
     if (!DEFAULT_TABLE_SKINS.some((skin) => skin.key === skinKey)) {
       throw new BadRequestException("Table skin not found");
     }
 
-    const result = await this.purchaseCosmetic(headers, skinKey, 1);
+    const result = await this.purchaseCosmetic(headers, skinKey, 1, expectedCoinCost);
     const profile = await this.authService.getCurrentProfile(headers);
     return {
       ...result,

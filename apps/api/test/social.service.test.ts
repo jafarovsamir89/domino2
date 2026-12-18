@@ -2578,3 +2578,26 @@ test("sendDirectMessageForPlayer masks profanity and rate limits floods", async 
     /Too many messages/i
   );
 });
+
+test("retry completes the originally assigned play invitation once, without duplicating notifications", async () => {
+  const now = new Date();
+  const inviter = makePlayer("a","A"), invitee = makePlayer("b","B");
+  let row: any = {id:"i", roomId:"r", roomCode:"ABCD", payloadJson:null, kind:"play", status:"failed_to_join",
+    inviterPlayerId:"a",inviteePlayerId:"b",inviter,invitee,createdAt:now,updatedAt:now,respondedAt:now,expiresAt:null};
+  let writes=0, notices=0;
+  const service: any = new SocialService({playInvite:{
+    findUnique:async () => row,
+    updateMany:async ({where,data}:any) => {
+      if (!where.status.in.includes(row.status)) return { count:0 };
+      writes++; row={...row,...data};return { count:1 };
+    }
+  }} as any, {} as any);
+  service.emitSseEvent = () => { notices++; };
+  const mark = (target:string) => service.markPlayInviteJoinedForPlayer(invitee,"i",{roomId:target,roomCode:"ABCD"});
+  await assert.rejects(mark("other"), /not bound to that table/);
+  assert.equal(writes,0);
+  const results = await Promise.all([mark("r"), mark("r")]);
+  assert.deepEqual(results.map(r => r.item.status), ["joined","joined"]);
+  assert.equal((await mark("r")).item.status,"joined");
+  assert.equal(writes,1);assert.equal(notices,2); // once to each participant
+});

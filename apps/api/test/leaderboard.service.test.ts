@@ -154,9 +154,13 @@ test("LeaderboardService weekly leaderboard filters by match gameMode", async ()
   } as any;
 
   const service = new LeaderboardService(prismaMock, {} as any);
+  const before = Date.now();
   const items = await service.getLeaderboard({} as any, "weekly", "classic101", 10);
-
+  const after = Date.now();
   assert.ok(matchQuery);
+  const since = matchQuery.where.createdAt.gte.getTime();
+  const rollingWeek = 7 * 24 * 60 * 60 * 1000;
+  assert.ok(since >= before - rollingWeek && since <= after - rollingWeek);
   assert.equal(matchQuery.where.gameMode, "classic101");
   assert.ok(modeStatsQuery);
   assert.equal(modeStatsQuery.where.gameMode, "classic101");
@@ -224,4 +228,22 @@ test("LeaderboardService friends leaderboard uses mode stats and fills missing r
   assert.equal(items[1].id, "p2");
   assert.equal(items[1].rating, 1000);
   assert.equal(items[1].isSelf, false);
+});
+
+test("identical names and scores keep the same boundary rank for friends and weekly", async () => {
+  for (const ids of [["p2","p1"],["p1","p2"]]) {
+    const prisma = {
+      match: {findMany: async () => [{result:"draw", participants:ids.map(playerId => ({
+        playerId, displayNameSnapshot:"Bakı", isBot:false, result:"draw", ratingDelta:0
+      }))}]},
+      playerModeStats: {findMany: async () => []},
+      friendConnection: {findMany: async () => [{requesterPlayerId:"p1", addresseePlayerId:"p2"}]},
+      player: {findMany: async () => ids.map(id => ({id, displayName:"Bakı", modeStats:[]}))}
+    };
+    const service = new LeaderboardService(prisma as any, {getCurrentProfile: async () => ({player:{id:"p1"}})} as any);
+    for (const scope of ["friends","weekly"]) {
+      const rows = await service.getLeaderboard({},scope,"telefon",1);
+      assert.deepEqual(rows.map(row => [row.id,row.rank]), [["p1",1]]);
+    }
+  }
 });

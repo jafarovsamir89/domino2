@@ -36,6 +36,9 @@ function readBoardMetrics() {
         pipSize: Number.parseFloat(read('--pip-size', '6')) || 6,
         tileFill: read('--domino-set-fill', read('--tile-bg', FALLBACK_TILE_FILL)),
         tileHighlight: read('--domino-set-highlight', ''),
+        tileHeel: read('--domino-set-heel', ''),
+        tileSeam: read('--domino-set-seam', ''),
+        tileRadius: Number.parseFloat(read('--domino-set-radius','4')) || 4,
         tileStroke: read('--domino-set-edge', read('--tile-border', FALLBACK_TILE_STROKE)),
         tileShadow: read('--domino-set-shadow', read('--tile-shadow', FALLBACK_TILE_SHADOW)),
         tileDivider: read('--domino-set-divider', read('--tile-border', FALLBACK_TILE_DIVIDER)),
@@ -676,12 +679,14 @@ export class KonvaBoardRenderer {
                     y: -height / 2,
                     width,
                     height,
-                    cornerRadius: 4,
+                    cornerRadius: this.metrics.tileRadius,
                     fill: this.metrics.tileFill,
                     fillPriority: this.metrics.tileHighlight ? 'linear-gradient' : 'color',
-                    fillLinearGradientStartPoint: { x: -width / 2, y: -height / 2 },
-                    fillLinearGradientEndPoint: { x: width / 2, y: height / 2 },
-                    fillLinearGradientColorStops: this.metrics.tileHighlight
+                    fillLinearGradientStartPoint: this.metrics.tileHeel ? {x:0,y:0} : { x: -width / 2, y: -height / 2 },
+                    fillLinearGradientEndPoint: this.metrics.tileHeel ? {x:0,y:height} : { x: width / 2, y: height / 2 },
+                    fillLinearGradientColorStops: this.metrics.tileHeel
+                        ? [0,this.metrics.tileHighlight,.87,this.metrics.tileFill,.88,this.metrics.tileHeel,.93,this.metrics.tileHeel,.94,this.metrics.tileSeam,1,this.metrics.tileSeam]
+                        : this.metrics.tileHighlight
                         ? [0, this.metrics.tileHighlight, 0.78, this.metrics.tileFill]
                         : [],
                     stroke: isEstablishedCross ? '#ad8956' : this.metrics.tileStroke,
@@ -933,8 +938,8 @@ export class KonvaBoardRenderer {
         };
     }
 
-    cancelTileFlights(settle = true) {
-        for (const flight of this.activeTileAnimations.values()) flight.finish(settle);
+    cancelTileFlights(settle = true, cue = true) {
+        for (const flight of this.activeTileAnimations.values()) flight.finish(settle, cue);
     }
 
     async animateTileTravel(tileId, sourceRect = null, _sourceNode = null, { contact, delayMs = 0, combo = false } = {}) {
@@ -1027,7 +1032,7 @@ export class KonvaBoardRenderer {
         let animation, resolve, done = false;
         const promise = new Promise((complete) => { resolve = complete; });
         const onVisibility = () => { if (document.hidden) finish(); };
-        const finish = (settle = true) => {
+        const finish = (settle = true, cue = true) => {
             if (done) return;
             done = true;
             document.removeEventListener('visibilitychange', onVisibility);
@@ -1046,7 +1051,7 @@ export class KonvaBoardRenderer {
                     entry.group.rotation(0);
                     this.revealTile(key);
                     layer?.batchDraw();
-                    contact?.();
+                    if (cue) contact?.();
                 }
             } finally {
                 resolve();

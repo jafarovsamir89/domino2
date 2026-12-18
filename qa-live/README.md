@@ -24,3 +24,13 @@ To check game results against database records before the isolated database stop
     bash qa-live/run-real-stack.sh "$PWD" bash -c 'set -o pipefail; f=$(mktemp); node qa-live/online-sdk.mjs classic101 telefon | tee "$f" && node scripts/online-beta5-match-receipt.mjs "$f"; rc=$?; rm -f "$f"; exit "$rc"'
 
 For the synthetic 200-coin forfeit check, add `DOMINO_FIXTURE_STAKE=stake_200 DOMINO_FIXTURE_FORFEIT=1` before the same command and run only the `classic101` mode. These scenarios never use real purchases.
+
+### Cross-mode room entries and social reports
+
+    bash qa-live/run-real-stack.sh "$PWD" node qa-live/explicit-room-routes.mjs
+
+This browser suite creates synthetic local accounts. It submits a text-chat report, checks that the API stored category `chat`, accepts and cancels a no-table invitation in Russian, then opens a 101 link from Telefon and a closed Telefon table from 101 via Mail. It verifies cancel/retry, permanent home preference, game-server table ID, own connected seat, and the invitation's final server status. The older room-invitation endpoint is tested separately. All browser traffic is restricted to the local origins.
+
+    DOMINO_FOUR_PLAYER_BROWSER=1 bash qa-live/run-real-stack.sh "$PWD" npx playwright test -c qa-beta5-playwright-loopback.config.mjs e2e/four-player-loopback.spec.mjs --workers=1
+
+For each four-seat mode, one mobile browser hosts and three SDK peers join. The fourth intentionally drops its transport, confirms the server saw the disconnect, reconnects, and verifies the same private hand, board and turn before all four resume ordinary play. This is not a physical device, production load test or real voice/media check.

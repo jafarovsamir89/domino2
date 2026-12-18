@@ -149,4 +149,28 @@ try {
     await wait(async()=>(await api('A','/social/play-invites')).incoming.some(i=>i.id===inv.id&&i.status==='joined'),'joined in API');
     console.log('PASS private Telefon mail on 101 → cancel/retry → correct table; persistent invite joined');
     await reader.context().close();await privateTable.p.context().close();
+
+    // Legacy clients send RoomInvitation (not PlayInvite). Accepting the original
+    // record must survive a declined mode change without accepting another invite.
+    const legacy = await host('B','classic101',true);
+    const peer = await open('A','telefon');
+    const row = (await api('B','/social/rooms/'+encodeURIComponent(legacy.roomId)+'/invite',{
+        inviteePlayerId:await player('A'),roomCode:legacy.code,roomMode:'ffa',
+        stakeKey:'stake_200',stakeAmount:200,humanSeats:2,totalPlayers:2,isTeamMode:false,
+    })).item;
+    assert(row?.id);
+    await click(peer,'#open-social-btn');await click(peer,'#social-tab-mail-btn');
+    const legacyMail=peer.locator('#social-invites-incoming-list .invite-card').filter({hasText:legacy.code}).first();
+    await legacyMail.locator('.accept-invite-btn').click();
+    dialog=await checkDialog(peer,legacy.code,'101');
+    await dialog.locator('[value=cancel]').click();
+    await wait(async()=>/Подключиться/.test(await legacyMail.innerText()),'legacy retry control');
+    assert.equal(await legacyMail.locator('.decline-invite-btn').count(),0);
+    assert.equal((await inspect(peer)).socket,null);
+    await legacyMail.locator('.accept-invite-btn').click();
+    dialog=await checkDialog(peer,legacy.code,'101');await dialog.locator('[value=join]').click();
+    await assertSeated(peer,legacy,'classic101','telefon');
+    assert((await api('A','/social/invitations')).incoming.some(i=>i.id===row.id&&i.status==='accepted'));
+    console.log('PASS legacy room mail → cancel → retry through the original accepted invitation');
+    await peer.context().close();await legacy.p.context().close();
 } finally { await browser.close(); }

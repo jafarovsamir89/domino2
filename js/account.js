@@ -1035,10 +1035,10 @@ export class AccountClient {
         return this.platformRequest("/economy/cosmetics/table-skins");
     }
 
-    async purchaseTableSkin(key) {
+    async purchaseTableSkin(key, expectedCoinCost) {
         return this.platformRequest("/economy/cosmetics/table-skins/purchase", {
             method: "POST",
-            body: { key }
+            body: { key, expectedCoinCost }
         });
     }
 
@@ -1073,7 +1073,9 @@ export class AccountClient {
             if (scope) params.set("scope", String(scope));
             if (mode) params.set("mode", String(mode));
             const data = await this.platformRequest(`/leaderboard?${params.toString()}`);
-            const items = Array.isArray(data?.items) ? data.items : [];
+            // A missing or invalid payload is a read failure, not an empty ranking.
+            if (!Array.isArray(data?.items)) throw new Error("Invalid leaderboard response");
+            const items = data.items;
             return items.map((row, index) => ({
                 rank: Number(row.rank ?? index + 1),
                 id: String(row.id || ""),

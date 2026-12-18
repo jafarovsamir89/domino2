@@ -99,17 +99,41 @@
     }
 
     function profile(s) {
-        const stats = { rating: 1248, points: 38, wins: 6, losses: 3, draws: 1, matchesPlayed: 10, titleCode: 'rookie' };
+        const stats = { rating: 1248, points: 38, wins: 5, losses: 3, draws: 1, matchesPlayed: 9, titleCode: 'rookie' };
         return {
             demo: true, token: TOKEN, sessionToken: TOKEN,
             user: { id: DEMO_ID, name: s.name, email: 'studio@example.invalid', role: 'player', isGuest: false },
             player: { ...SELF, displayName: s.name, avatarUrl: isLocalAvatar(s.avatarUrl) ? s.avatarUrl : null, tableSkinKey: s.tableSkinKey, tileSkinKey: s.tileSkinKey, language: 'az', createdAt: NOW, updatedAt: NOW },
-            stats, ratings: { telefon: stats, classic101: { ...stats, rating: 1136 } }, wallet: wallet(s),
+            stats, ratings: { telefon: stats, classic101: { ...stats, rating: 1136, matchesPlayed: 10, wins: 6 } }, wallet: wallet(s),
             recentMatches: [
                 { id: 'studio-match-1', gameMode: 'telefon', result: 'win', ratingDelta: 14 },
                 { id: 'studio-match-2', gameMode: 'classic101', result: 'loss', ratingDelta: -8 }
             ]
         };
+    }
+
+    // Two synthetic players exercise the 10-match overall threshold, a rolling
+    // seven-day delta, a quiet 101 week and a friend with no 101 matches.
+    function sampleStandings(s, query) {
+        const mode = query.get('mode') === 'classic101' ? 'classic101' : 'telefon';
+        const scope = query.get('scope');
+        const own = { ...profile(s).ratings[mode], id: DEMO_ID, displayName: s.name, isSelf: true };
+        const friend = { id: FRIEND_ID, displayName: FRIEND.displayName, ...(mode === 'classic101'
+            ? { rating: 1000, matchesPlayed: 0, wins: 0, losses: 0 }
+            : { rating: 1304, matchesPlayed: 16, wins: 10, losses: 6 }) };
+        let rows;
+        if (scope === 'weekly') {
+            rows = mode === 'classic101' ? [] : [
+                { ...own, weeklyMatchesPlayed: 2, weeklyWins: 1, weeklyLosses: 1, weeklyRatingDelta: 6 },
+                { ...friend, weeklyMatchesPlayed: 1, weeklyWins: 0, weeklyLosses: 1, weeklyRatingDelta: -8 }
+            ];
+        } else {
+            rows = [own, friend].filter(row => scope === 'friends' || row.matchesPlayed >= 10)
+                .sort((a, b) => b.rating - a.rating);
+        }
+        const limit = Number(query.get('limit') || 10);
+        return { demo: true, items: rows.slice(0, Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 10)
+            .map((row, i) => ({ ...row, rank: i + 1 })) };
     }
 
     function inventory(s) {
@@ -150,6 +174,7 @@
             persist(s);
             return success({ equippedKey: skin.key, owned: true });
         }
+        if (!owned && data.expectedCoinCost != null && data.expectedCoinCost !== skin.price) return failure(409, 'Cosmetic price changed');
         if (!owned && skin.legacy) return failure(400, 'Skin is no longer sold');
         if (!owned && s.balance < skin.price) return failure(400, 'Insufficient balance');
         if (!owned) {
@@ -175,6 +200,7 @@
             persist(s);
             return success({ ok: true, wallet: wallet(s), total }, 201);
         }
+        if (data.expectedSenderPlayerId && data.expectedSenderPlayerId !== DEMO_ID) return failure(403, 'Gift sender changed');
         const op = data.operationId;
         const signature = JSON.stringify([data.recipientPlayerId, data.giftKey, data.contextType || 'shop', data.contextId || null, data.note || null, data.fromInventory === true, data.expectedCoinCost ?? null]);
         if (op !== undefined) {
@@ -210,6 +236,11 @@
         if (cosmeticResponse) return cosmeticResponse;
         const s = load();
         if (method === 'GET') {
+            if (path.startsWith('/social/gifts/send-status/')) {
+                const op = path.split('/').pop();
+                const saved = Object.hasOwn(s.giftReceipts || {}, op) ? s.giftReceipts[op]?.result?.gift?.id : null;
+                return success(saved ? {status:'committed',giftId:saved} : {status:'unknown'});
+            }
             switch (path) {
                 case '/platform/game-token': case '/me': return success(profile(s));
                 case '/health': case '/platform/status': return success({ ok: true, status: 'studio-local', demo: true });
@@ -247,10 +278,12 @@
                 case '/social/inbox': return success(inbox(s, query));
                 case '/social/invitations': case '/social/play-invites': return success(EMPTY_INVITES);
                 case '/realtime/summary': return success({ onlineCount: 0, players: [], items: [], sessions: [], online: 0, inGame: 0, demo: true });
-                case '/leaderboard': return success({ items: [
-                    { id: FRIEND_ID, displayName: FRIEND.displayName, rank: 1, rating: query.get('mode') === 'classic101' ? 1183 : 1304, matchesPlayed: 16, wins: 10, losses: 6 },
-                    { id: DEMO_ID, displayName: s.name, rank: 2, rating: query.get('mode') === 'classic101' ? 1136 : 1248, matchesPlayed: 10, wins: 6, losses: 3, draws: 1, isSelf: true }
-                ] });
+                case '/social/players/' + DEMO_ID + '/profile': {
+                    const me = profile(s);
+                    return success({ item: { ...me.player, stats: me.stats, friendshipStatus: 'self',
+                        blockStatus: 'self', canMessage: false } });
+                }
+                case '/leaderboard': return success(sampleStandings(s, query));
                 default: break;
             }
         }
@@ -347,6 +380,8 @@
         install,
         reset() {
             if (!installOrigin) throw new Error('Studio fixture is not installed');
+            // Reset should forget outstanding sends too; sign-out alone should not.
+            window.localStorage.removeItem('domino.gift.intent.v1.' + encodeURIComponent(DEMO_ID));
             return profile(persist(fresh()));
         },
         get profile() { return installOrigin ? profile(load()) : null; },

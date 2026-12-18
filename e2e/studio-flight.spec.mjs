@@ -111,6 +111,57 @@ test("replaying a confirmed network Qoşa yields two trajectories, one sound and
     expect(r.events.filter(e=>e.type==="sound").map(e=>e.key)).toEqual(["gosha"]);
 });
 
+for (const konva of [true, false]) {
+    test(`full snapshot supersedes in-flight and buffered Qoşa without replay (Konva=${konva})`, async ({ page }) => {
+        await openPractice(page,{konva});
+        const result = await page.evaluate(async ()=>{
+            const g = window.game, trace = window.__flight;
+            g.network.isMultiplayer = true; g.network.room = { sessionId:"a" };
+            const payload = { action:"gosha", actorIndex:1, currentPlayerIndex:0, matchRound:1, deal:1, turnVersion:8,
+                gameActive:true, scoreDelta:10, scoreSource:"table", playerStats:[],
+                boardDelta:{kind:"gosha",placements:g.board.openEnds.map(e=>({tile:{a:e.value,b:e.value},nodeId:e.nodeId,side:e.side}))} };
+            g.onNetworkGameDelta(payload);
+            const state={playerOrder:["a","b"],players:[{sessionId:"a",name:"A",score:0,handCount:2},
+                {sessionId:"b",name:"B",score:10,handCount:1}],playerCount:2,matchRound:1,deal:1,turnVersion:8,
+                gameMode:"telefon",gameActive:true,isTeamMode:false,board:g.board.toJSON(),selfHand:[{a:1,b:6},{a:0,b:0}],
+                turnInfo:{validMoves:[],goshaCombo:null}};
+            // A replacement socket has no receipts. The full snapshot itself
+            // must fence a buffered delta already present in that snapshot.
+            g.network.room={sessionId:"a-new"};
+            g.onNetworkFullState(state);g.onNetworkGameDelta(payload);
+            await new Promise(ok=>setTimeout(ok,350));
+            const r=g.renderer;
+            return {tiles:g.board.nodes.map(n=>n.tile.id),scores:g.scores.slice(),sound:trace.events.filter(e=>e.type==="sound"),
+                pop:trace.events.filter(e=>e.type==="score").length,pending:r._batchTileTravels.size,
+                active: r._konvaBoardRenderer?.activeTileAnimations.size ?? r._activeDomTravels.size,
+                visible:g.board.nodes.every(({tile})=>r.shouldUseKonvaBoard()?r._konvaBoardRenderer.tileGroupsById.get(tile.id).group.visible()
+                    : getComputedStyle(r.getBoardTileElement(tile.id)).visibility!=="hidden")};
+        });
+        expect(result).toEqual({tiles:["2-3","2-2","3-3"],scores:[0,10],sound:[],pop:0,pending:0,active:0,visible:true});
+    });
+}
+
+test("cold resume during local Qoşa handoff does not grant a second turn or duplicate score", async ({ page })=>{
+    await openPractice(page);
+    const snapshot=await page.evaluate(()=>{
+        const g=window.game;
+        // Act on the very same button, then capture on this stack before RAF;
+        // the on-device equivalent is WebView recreation during the toss.
+        document.querySelector("#gosha-btn").click();
+        return g.account.getStoredGameResumeState();
+    });
+    expect(snapshot.pendingComboHandoff.tileIds).toEqual(["2-2","3-3"]);
+    await page.reload();
+    const state=await page.evaluate(async snapshot=>{
+        const g=window.game;
+        const cues=[];g.playSound=(name)=>cues.push(name);
+        const ok=g.restoreSoloSnapshot(snapshot);
+        return {ok,actor:g.currentPlayer,nodes:g.board.nodes.length,score:g.scores[snapshot.humanPlayerIndex],
+            duplicatedCues:cues.filter(n=>["place","gosha","score"].includes(n)),pending:g.buildGameResumeSnapshot().pendingComboHandoff ?? null};
+    },snapshot);
+    expect(state).toEqual({ok:true,actor:1-snapshot.humanPlayerIndex,nodes:3,score:10,duplicatedCues:[],pending:null});
+});
+
 for (const outcome of ["reject", "confirm-before-contact", "confirm-after-contact"]) {
     test(`optimistic play: ${outcome} gates the single contact cue`, async ({ page }) => {
         await openPractice(page);
@@ -153,6 +204,10 @@ for (const outcome of ["reject", "confirm-before-contact", "confirm-after-contac
     });
 }
 
+test.describe("late chain benchmark", () => {
+if (process.env.DOMINO_MOTION_ANDROID_PROFILE === "1") {
+    test.use({userAgent:"Mozilla/5.0 (Linux; Android 13; QA) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",hasTouch:true,isMobile:true,deviceScaleFactor:2.5});
+}
 test("23→24 stone throw: exact contact, static layer stays idle, report frame intervals", async ({ page, browser }, testInfo) => {
     await openPractice(page);
     const runs = [];
@@ -204,7 +259,7 @@ test("23→24 stone throw: exact contact, static layer stays idle, report frame 
     }
     const intervals = runs.slice(1).flatMap(r=>r.intervals).sort((a,b)=>a-b);
     expect(intervals.length).toBeGreaterThan(5);
-    const summary = { chromium: browser.version(), viewport: "390x867", fixture:"23→24", measuredThrows:6,
+    const summary = { chromium: browser.version(), mobileEmulated: process.env.DOMINO_MOTION_ANDROID_PROFILE === "1", viewport: "390x867", fixture:"23→24", measuredThrows:6,
         rafIntervals:intervals.length, p50Ms:intervals[Math.floor(intervals.length*.5)],
         p95Ms:intervals[Math.ceil(intervals.length*.95)-1], intervalsOver25Ms:intervals.filter(n=>n>25).length,
         estimatedMissed60HzOpportunities:intervals.reduce((a,n)=>a+Math.max(0,Math.round(n/(1000/60))-1),0),
@@ -212,4 +267,5 @@ test("23→24 stone throw: exact contact, static layer stays idle, report frame 
         contactErrorPx:runs.slice(1).map(r=>r.distances), dateUTC:new Date().toISOString() };
     console.log("Studio flight benchmark:", JSON.stringify(summary));
     await testInfo.attach("flight-metrics.json", { body: JSON.stringify(summary,null,2), contentType:"application/json" });
+});
 });

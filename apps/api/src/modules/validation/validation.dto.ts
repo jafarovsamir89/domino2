@@ -143,6 +143,11 @@ export class SocialSendGiftDto {
   operationId?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  expectedSenderPlayerId?: string;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   expectedCoinCost?: number;
@@ -309,6 +314,11 @@ export class PlayInviteDto {
 }
 
 export class PurchaseTableSkinDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedCoinCost?: number;
+
   @IsString()
   @MaxLength(64)
   key!: string;

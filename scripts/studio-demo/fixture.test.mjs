@@ -12,7 +12,8 @@ function boot(origin = 'https://studio-domino.localhost', storage = new Map()) {
         location: new URL(origin),
         localStorage: {
             getItem: key => storage.get(key) ?? null,
-            setItem: (key, val) => storage.set(key, val)
+            setItem: (key, val) => storage.set(key, val),
+            removeItem: key => storage.delete(key)
         },
         fetch: async (...args) => {
             outsideCalls.push(args);
@@ -69,7 +70,8 @@ test('charges virtual coins once, keeps tile and table equip separate, persists 
     assert.deepEqual(t0.tileSkins.map(x => [x.key, x.price, x.owned, x.equipped]), [
         ['tiles_default', 0, true, true], ['tiles_onyx', 450, false, false], ['tiles_ocean', 600, false, false],
         ['tiles_travertine', 750, false, false], ['tiles_celadon', 850, false, false], ['tiles_garnet', 950, false, false],
-        ['tiles_amethyst', 1100, false, false], ['tiles_amber', 1250, false, false]
+        ['tiles_amethyst', 1100, false, false], ['tiles_amber', 1250, false, false],
+        ['tiles_walnut', 800, false, false], ['tiles_satin', 900, false, false], ['tiles_terrazzo', 1050, false, false], ['tiles_micarta', 1150, false, false]
     ]);
     const shelf = (await req(tables)).tableSkins;
     assert.equal(shelf.length, 6);
@@ -186,7 +188,10 @@ test('gift receipt survives lost response, restart and later purchases; mismatch
     const op = 'd583443b-45c9-4e48-824e-9e910b75c410';
     const path = '/social/gifts/send';
     const payload = { operationId: op, giftKey: 'gift_001', recipientPlayerId: 'studio-friend-leyla', contextType: 'shop', expectedCoinCost: 1000 };
+    assert.equal((await req('/social/gifts/send-status/'+op)).status,'unknown');
     const first = await req(path, 'POST', payload, 201);
+    assert.deepEqual(await req('/social/gifts/send-status/'+op),{status:'committed',giftId:first.gift.id});
+    await req(path, 'POST',{...payload,expectedSenderPlayerId:'different-owner'},403);
     const cold = boot(undefined, storage);
     const {apiBase, sessionToken} = cold.fixture.install({origin:cold.w.location.origin});
     const retry = await cold.w.fetch(apiBase + path, {method:'POST', headers: {Authorization: 'Bearer '+sessionToken, 'Content-Type':'application/json'}, body:JSON.stringify(payload)});
@@ -202,4 +207,35 @@ test('gift receipt survives lost response, restart and later purchases; mismatch
     assert.equal((await req('/social/gifts/inventory')).items.find(i=>i.catalog.key==='gift_001').quantity, 1);
     assert.equal((await req('/social/gifts/history')).sent.length, 2);
     assert.equal((await req('/me')).wallet.balance, 24000);
+    const marker='domino.gift.intent.v1.studio-player';
+    storage.set(marker,'pending');cold.fixture.reset();
+    assert.equal(storage.has(marker),false);
+    assert.equal((await req('/social/gifts/send-status/'+op)).status,'unknown');
+});
+
+test('offline standings follow mode thresholds, friends and weekly gains, not three copies of a top list', async () => {
+    const { req } = setup();
+    const rows = async (mode, scope) => (await req('/leaderboard?mode=' + mode + '&scope=' + scope)).items;
+    const overall = await rows('telefon', 'overall');
+    assert.deepEqual(overall.map(r => r.displayName), ['Leyla Demo']);
+    const friends = await rows('telefon', 'friends');
+    assert.deepEqual(friends.map(r => r.rank), [1, 2]);
+    assert.equal(friends[1].matchesPlayed, 9);
+    assert.equal(friends[1].isSelf, true);
+    const weekly = await rows('telefon', 'weekly');
+    assert.equal(weekly[0].isSelf, true);
+    assert.deepEqual(weekly.map(r => [r.weeklyMatchesPlayed, r.weeklyRatingDelta]), [[2,6],[1,-8]]);
+    assert.deepEqual(await rows('classic101', 'weekly'), []);
+    assert.deepEqual((await rows('classic101','overall')).map(r => r.rating), [1136]);
+    assert.deepEqual((await rows('classic101','friends')).map(r => r.rating), [1136,1000]);
+    assert.equal((await req('/social/players/studio-player/profile')).item.friendshipStatus, 'self');
+});
+
+test('stale cosmetic price cannot debit, already-owned replay remains free', async()=>{
+    const {req}=setup(), path='/economy/cosmetics/tile-skins/purchase';
+    await req(path,'POST',{key:'tiles_onyx',expectedCoinCost:1},409);
+    assert.equal((await req('/me')).wallet.balance,25000);
+    await req(path,'POST',{key:'tiles_onyx',expectedCoinCost:450},201);
+    const result=await req(path,'POST',{key:'tiles_onyx',expectedCoinCost:1},201);
+    assert.equal(result.alreadyOwned,true);assert.equal(result.wallet.balance,24550);
 });

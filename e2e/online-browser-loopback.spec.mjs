@@ -124,6 +124,7 @@ test("two authenticated browsers join a private 1v1 and share a verified move", 
       const emerald = host.locator('#cosmetics-shop-modal [data-skin-key="table_skin_03"]');
       await expect(emerald.locator(".table-skin-preview")).toHaveCSS("background-image", /table_skin_03/);
       await emerald.locator(".table-skin-action").click();
+      await host.locator("#cosmetic-fitting-confirm").click();
       await expect(emerald).toHaveClass(/is-owned/);
       await emerald.locator(".table-skin-action").click();
       await expect(emerald).toHaveClass(/is-selected/);
@@ -136,6 +137,7 @@ test("two authenticated browsers join a private 1v1 and share a verified move", 
       const gradient = el => el.locator(".tile").first().evaluate(tile => getComputedStyle(tile).backgroundImage);
       expect(await gradient(onyx)).not.toEqual(await gradient(ocean));
       await onyx.locator(".table-skin-action").click();
+      await host.locator("#cosmetic-fitting-confirm").click();
       await expect(onyx).toHaveClass(/is-owned/);
       await expect(host.locator("html")).not.toHaveAttribute("data-domino-tile-skin", "tiles_onyx");
       await onyx.locator(".table-skin-action").click();

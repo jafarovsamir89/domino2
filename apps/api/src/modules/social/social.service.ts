@@ -2616,32 +2616,41 @@ export class SocialService {
       throw new ForbiddenException("Invitation not found");
     }
     const currentStatus = String(row.status || "").trim().toLowerCase();
-    if (!["accepted", "room_created", "joined"].includes(currentStatus)) {
+    if (!["accepted", "room_created", "failed_to_join", "joined"].includes(currentStatus)) {
       throw new BadRequestException("Invitation already responded");
     }
-    const roomId = String(body?.roomId || row.roomId || "").trim() || null;
-    const roomCode = String(body?.roomCode || row.roomCode || "").trim().toUpperCase() || null;
-    if (!roomId && !roomCode) {
-      throw new BadRequestException("roomId or roomCode is required");
+    const table = this.extractPlayInviteRoomContext(row);
+    const roomId = table.roomId, roomCode = table.roomCode;
+    const reportedId = String(body?.roomId || "").trim();
+    const reportedCode = String(body?.roomCode || "").trim().toUpperCase();
+    // A join receipt may acknowledge the assigned table only; the attach route
+    // is responsible for binding previously unassigned reservations.
+    if ((!roomId && !roomCode) || (reportedId && roomId && reportedId !== roomId)
+        || (reportedCode && roomCode && reportedCode !== roomCode)) {
+      throw new BadRequestException("Invitation is not bound to that table");
     }
 
-    const joined = currentStatus === "joined"
-      ? row
-      : await this.prisma.playInvite.update({
-          where: { id },
-          data: {
-            roomId,
-            roomCode,
-            status: "joined"
-          },
-          include: {
-            inviter: { select: this.playerSelect() },
-            invitee: { select: this.playerSelect() }
-          }
-        });
-
-    const invite = this.summarizePlayInvite(joined as any);
-    if (options.emitEvents !== false) {
+    let joined = row;
+    let changed = false;
+    if (currentStatus !== "joined") {
+      const mutation = await this.prisma.playInvite.updateMany({
+        where: { id, roomId: row.roomId, roomCode: row.roomCode,
+          status: { in: ["accepted", "room_created", "failed_to_join"] } },
+        data: { roomId, roomCode, status: "joined" }
+      });
+      changed = mutation.count === 1;
+      const latest = await this.prisma.playInvite.findUnique({
+        where: { id }, include: {
+          inviter: { select: this.playerSelect() }, invitee: { select: this.playerSelect() }
+        }
+      });
+      if (!latest || latest.status !== "joined" || latest.roomId !== roomId || latest.roomCode !== roomCode) {
+        throw new BadRequestException("Invitation changed before the table was confirmed");
+      }
+      joined = latest;
+    }
+    const invite = this.summarizePlayInvite(joined);
+    if (options.emitEvents !== false && changed) {
       this.emitSseEvent(joined.inviterPlayerId, "play_invite_update", {
         type: "play_invite_joined",
         invite,
@@ -2810,10 +2819,19 @@ export class SocialService {
     };
   }
 
+  async getGiftSendStatus(headers: IncomingHttpHeaders, operationId: string) {
+    const player = await this.getCurrentPlayer(headers);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId)) throw new BadRequestException("Invalid gift operation");
+    const [row] = await this.prisma.$queryRaw<Array<{giftId: string}>>`SELECT "result"->'gift'->>'id' AS "giftId" FROM "GiftSendReceipt"
+      WHERE "senderPlayerId" = ${player.id} AND "operationId" = ${operationId}`;
+    return row?.giftId ? { status: "committed", giftId: row.giftId } : { status: "unknown" };
+  }
+
   async sendGift(
     headers: IncomingHttpHeaders,
     body: {
       operationId?: string;
+      expectedSenderPlayerId?: string;
       expectedCoinCost?: number;
       recipientPlayerId?: string;
       giftKey?: string;
@@ -2824,6 +2842,7 @@ export class SocialService {
     }
   ) {
     const currentPlayer = await this.getCurrentPlayer(headers);
+    if (body.expectedSenderPlayerId && body.expectedSenderPlayerId !== currentPlayer.id) throw new ForbiddenException("Gift sender changed");
     const recipientPlayerId = String(body?.recipientPlayerId || "").trim();
     const giftKey = String(body?.giftKey || "").trim();
     const contextType = String(body?.contextType || "match").trim() || "match";
@@ -2972,8 +2991,15 @@ export class SocialService {
         inventory: this.summarizeGiftInventory(inventory as unknown as GiftInventoryRow),
         inbox: this.summarizeInboxMessage(inbox as unknown as InboxMessageRow)
       };
-      if (operationId) await tx.$executeRaw`UPDATE "GiftSendReceipt" SET "result" = CAST(${JSON.stringify(result)} AS jsonb)
+      // The receipt is a transaction record, not a second profile-photo store.
+      // Keep dates/results identical on replay, but never persist avatar data URLs.
+      if (operationId) {
+        for (const person of [result.gift.sender, result.gift.recipient]) {
+          if (person) person.avatarUrl = null;
+        }
+        await tx.$executeRaw`UPDATE "GiftSendReceipt" SET "result" = CAST(${JSON.stringify(result)} AS jsonb)
         WHERE "senderPlayerId" = ${currentPlayer.id} AND "operationId" = ${operationId}`;
+      }
       return result;
     });
   }

@@ -2,11 +2,11 @@ import { expect, test } from "@playwright/test";
 
 const studio = process.env.DOMINO_STUDIO_DEMO_QA === "1";
 const tableKeys = ["table_skin_default", "table_skin_02", "table_skin_03", "table_skin_05", "table_skin_04", "table_skin_07"];
-const tileKeys = ["tiles_default", "tiles_onyx", "tiles_ocean", "tiles_travertine", "tiles_celadon", "tiles_garnet", "tiles_amethyst", "tiles_amber"];
+const tileKeys = ["tiles_default", "tiles_onyx", "tiles_ocean", "tiles_travertine", "tiles_celadon", "tiles_garnet", "tiles_amethyst", "tiles_amber", "tiles_walnut", "tiles_satin", "tiles_terrazzo", "tiles_micarta"];
 
 const shelf = (page) => page.locator("#cosmetics-shop-table-skins-grid");
 const skin = (page, key) => shelf(page).locator(`article[data-skin-key="${key}"]`);
-const action = (page, key) => skin(page, key).getByRole("button");
+const action = (page, key) => skin(page, key).locator(".table-skin-action");
 const caption = (page, key) => skin(page, key).locator(".table-skin-title");
 const assertBalance = (page, value) => expect.poll(async () => Number(
     (await page.locator("#cosmetics-shop-balance-value").textContent()).replace(/\D/g, "")
@@ -82,6 +82,7 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
     let balance = 25000;
     for (const key of tableKeys.slice(1)) {
         await action(page, key).click();
+        await page.locator("#cosmetic-fitting-confirm").click();
         await expect(skin(page, key)).toHaveClass(/is-owned/);
         await assertBalance(page, balance -= 1500);
         await action(page, key).click();
@@ -93,7 +94,7 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
     await action(page, "table_skin_05").click();
     await expect(skin(page, "table_skin_05")).toHaveClass(/is-selected/);
     await selectCategory(page, "tile");
-    await expect(shelf(page).getByRole("article")).toHaveCount(8);
+    await expect(shelf(page).getByRole("article")).toHaveCount(tileKeys.length);
     expect(await shelf(page).locator("article").evaluateAll(cards => cards.map(c => c.dataset.skinKey))).toEqual(tileKeys);
     const palettes = await shelf(page).locator(".tile-set-preview").evaluateAll(views => views.map(v => {
         const view = v.getBoundingClientRect(), colors = getComputedStyle(v);
@@ -108,16 +109,17 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
             })
         };
     }));
-    expect(new Set(palettes.map(p => p.faces[0])).size).toBe(8);
+    expect(new Set(palettes.map(p => p.faces[0])).size).toBe(tileKeys.length);
     for (const p of palettes) {
         expect(p.fullyVisible).toBe(true);
         expect(p.pipCounts).toEqual([8, 8]); // Both samples must show all 8 dots.
         expect(Math.min(...p.faces.map(face => contrast(p.pip, face)))).toBeGreaterThan(4.5);
     }
     await page.screenshot({ path: info.outputPath("07-domino-sets-320.png") });
-    const paid = [450, 600, 750, 850, 950, 1100, 1250];
+    const paid = [450, 600, 750, 850, 950, 1100, 1250, 800, 900, 1050, 1150];
     for (const [i, key] of tileKeys.slice(1).entries()) {
         await action(page, key).click();
+        await page.locator("#cosmetic-fitting-confirm").click();
         await expect(skin(page, key)).toHaveClass(/is-owned/);
         await assertBalance(page, balance -= paid[i]);
         await action(page, key).click();
@@ -167,6 +169,7 @@ test("Studio upgrade wallet: fresh shelf plus legacy ownership and persisted equ
     await selectCategory(page, "tile");
     await expect(skin(page, "tiles_onyx")).toHaveClass(/is-selected/);
     await action(page, "tiles_celadon").click();
+    await page.locator("#cosmetic-fitting-confirm").click();
     await expect(skin(page, "tiles_celadon")).toHaveClass(/is-owned/);
     await assertBalance(page, 22200);
     await action(page, "tiles_celadon").click();
@@ -179,4 +182,64 @@ test("Studio upgrade wallet: fresh shelf plus legacy ownership and persisted equ
     await expect(skin(page, "tiles_celadon")).toHaveClass(/is-selected/);
     await assertBalance(page, 22200);
     expect(unexpected).toEqual([]);
+});
+
+test('try-on is reversible; only explicit confirmation spends coins and equip is separate', async({page}, info)=>{
+    test.skip(!studio, 'Local Studio only');
+    await page.setViewportSize({width:320,height:640});
+    const leaks=await launch(page);
+    await selectCategory(page,'tile');
+    const onyx=skin(page,'tiles_onyx');
+    await onyx.locator('.cosmetic-try').click();
+    const dialog=page.locator('#cosmetic-fitting');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.cosmetic-fitting-stage .tile')).toHaveCount(3);
+    await expect(dialog).toContainText('450');
+    await page.screenshot({path:info.outputPath('fitting-table-320.png')});
+    await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
+    await expect(onyx.locator('.cosmetic-try')).toBeFocused();
+    await assertBalance(page,25000);
+    await expect(page.locator('html')).not.toHaveAttribute('data-domino-tile-skin', 'tiles_onyx');
+    await action(page,'tiles_onyx').click(); await assertBalance(page,25000);
+    await page.locator('#cosmetic-fitting-confirm').click();
+    await assertBalance(page,24550);
+    await expect(onyx).toHaveClass(/is-owned/);
+    await expect(page.locator('html')).not.toHaveAttribute('data-domino-tile-skin','tiles_onyx');
+    await action(page,'tiles_onyx').click();
+    await expect(page.locator('html')).toHaveAttribute('data-domino-tile-skin','tiles_onyx');
+    expect(leaks).toEqual([]);
+});
+
+test('four craft materials: outlined faces, decoded backs and a single confirmed in-game material', async({page},info)=>{
+    test.skip(!studio,'Local Studio only');
+    await page.setViewportSize({width:320,height:720});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const leaks=await launch(page);await selectCategory(page,'tile');
+    const signatures=[];
+    for (const [key,price] of [['tiles_walnut',800],['tiles_satin',900],['tiles_terrazzo',1050],['tiles_micarta',1150]]) {
+        await skin(page,key).locator('.cosmetic-try').click();
+        const dialog=page.locator('#cosmetic-fitting');
+        signatures.push(await dialog.locator('.craft-back-sample').evaluate(async el=>{
+            const css=getComputedStyle(el),img=new Image();
+            img.src=css.backgroundImage.slice(5,-2);await img.decode();
+            return [img.src,css.getPropertyValue('--domino-set-heel').trim(),css.borderRadius,img.naturalWidth];
+        }));
+        expect(signatures.at(-1)[3]).toBe(84);
+        await expect(dialog.locator('.tile')).toHaveCount(3);
+        await page.screenshot({path:info.outputPath(key+'-fitting.png')});
+        await assertBalance(page,25000);
+        if(key==='tiles_micarta') {
+            await dialog.locator('#cosmetic-fitting-confirm').click();await assertBalance(page,25000-price);
+            await action(page,key).click(); await expect(page.locator('html')).toHaveAttribute('data-domino-tile-skin',key);
+        } else {
+            await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
+        }
+    }
+    expect(new Set(signatures.map(r=>r[0])).size).toBe(4);
+    expect(new Set(signatures.map(r=>r[1])).size).toBe(4);
+    await page.locator('#cosmetics-shop-modal-close').click();await page.getByTestId('guest-play').click();
+    await expect(page.locator('#player-hand .tile').first()).toBeVisible();
+    expect(await page.locator('#player-hand .tile').first().evaluate(el=>getComputedStyle(el).borderRadius)).toBe('3px');
+    await expect.poll(()=>page.evaluate(()=>game.renderer?._konvaBoardRenderer?.metrics?.tileHeel)).toBe('#ad9470');
+    expect(leaks).toEqual([]);
 });

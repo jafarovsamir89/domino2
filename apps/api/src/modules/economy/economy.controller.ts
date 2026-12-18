@@ -33,7 +33,7 @@ export class EconomyController {
 
   @Post("economy/cosmetics/tile-skins/purchase")
   async purchaseTileSkin(@Req() req: Request, @Body() body: PurchaseTableSkinDto) {
-    return this.economyService.purchaseTileSkin(req.headers, body?.key || "");
+    return this.economyService.purchaseTileSkin(req.headers, body?.key || "", body?.expectedCoinCost);
   }
 
   @Post("economy/cosmetics/tile-skins/equip")
@@ -53,7 +53,7 @@ export class EconomyController {
 
   @Post("economy/cosmetics/table-skins/purchase")
   async purchaseTableSkin(@Req() req: Request, @Body() body: PurchaseTableSkinDto) {
-    return this.economyService.purchaseTableSkin(req.headers, body?.key || "");
+    return this.economyService.purchaseTableSkin(req.headers, body?.key || "", body?.expectedCoinCost);
   }
 
   @Post("economy/cosmetics/table-skins/equip")
