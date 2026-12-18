@@ -1,0 +1,73 @@
+name: Studio 9.2 native Android smoke
+on:
+  push:
+    branches: [qa/studio-android-9.2-native]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [36, 34]
+    env:
+      API: ${{ matrix.api }}
+      COMPONENT: az.simplesoft.dominotelefon.studio/az.simplesoft.dominotelefon.MainActivity
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Checkout public source at exact Beta 9.2 commit
+        run: |
+          git init beta
+          git -C beta fetch --no-tags --depth 1 https://github.com/jafarovsamir89/domino2.git c1aededea2dea6fcd864befe70c34f57ab822358
+          git -C beta checkout --detach FETCH_HEAD
+          test "$(git -C beta rev-parse HEAD)" = c1aededea2dea6fcd864befe70c34f57ab822358
+      - name: Prepare isolated debug build
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          node --version
+          java -version
+          cd beta
+          npm ci --no-audit --no-fund
+          node scripts/prepare-studio-android.mjs "$RUNNER_TEMP/studio-build" 31
+          cd "$RUNNER_TEMP/studio-build/android"
+          bash gradlew --no-daemon assembleDebug
+      - name: Run Android system on KVM
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          command -v adb
+          command -v emulator
+          IMAGE="system-images;android-$API;google_apis;x86_64"
+          sdkmanager --install "platform-tools" "emulator" "$IMAGE"
+          echo no | avdmanager create avd --force --name smoke --package "$IMAGE" --device pixel_6
+          adb start-server
+          emulator -avd smoke -port 5554 -accel on -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo ANDROID_SERIAL=emulator-5554 >> "$GITHUB_ENV"
+          export ANDROID_SERIAL=emulator-5554
+          timeout 120 adb wait-for-device
+          timeout 180 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell getprop ro.build.version.sdk
+          adb shell dumpsys webviewupdate | head -15
+          adb install "$RUNNER_TEMP/studio-build/android/app/build/outputs/apk/debug/app-debug.apk"
+          adb shell am start -W -n "$COMPONENT"
+      - name: Smoke both edges, modal, keyboard, board and lifecycle
+        run: |
+          git init fixture
+          git -C fixture fetch --no-tags --depth 1 https://github.com/jafarovsamir89/domino2.git "$GITHUB_SHA"
+          git -C fixture checkout --detach FETCH_HEAD
+          cd beta
+          cp ../fixture/scripts/qa/studio-native-smoke.cjs "$RUNNER_TEMP/studio-build/studio-native-smoke.cjs"
+          node "$RUNNER_TEMP/studio-build/studio-native-smoke.cjs"
+      - name: Native failure diagnostics
+        if: failure()
+        run: |
+          tail -70 "$RUNNER_TEMP/emulator.log" || true
+          timeout 10 adb logcat -d -b crash -t 130 || true
