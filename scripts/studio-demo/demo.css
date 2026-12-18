@@ -1,0 +1,54 @@
+.studio-demo-build :is(#landing-google-login-btn,#landing-apple-login-btn,#google-login-btn,#apple-login-btn) {
+    display: none !important;
+}
+.studio-demo-build :is(#host-game-btn,#connect-btn,#player-profile-invite-btn)[aria-disabled="true"] {
+    opacity: .76;
+}
+#studio-demo-status {
+    position: fixed;
+    z-index: 2147483000;
+    inset-inline-end: max(6px, env(safe-area-inset-right));
+    inset-block-end: max(4px, env(safe-area-inset-bottom));
+    font: 700 10px/1.2 system-ui,sans-serif;
+    color: #f1f6f8;
+}
+#studio-demo-status > summary {
+    display: block;
+    width: max-content;
+    margin-inline-start: auto;
+    padding: 5px 8px;
+    border: 1px solid #87b9c7;
+    border-radius: 8px;
+    background: #17333d;
+    cursor: pointer;
+    list-style: none;
+    letter-spacing: .04em;
+}
+#studio-demo-status > summary::-webkit-details-marker { display: none; }
+.studio-demo-panel {
+    width: min(290px, calc(100vw - 18px));
+    margin-top: 4px;
+    padding: 12px;
+    border: 1px solid #87b9c7;
+    border-radius: 12px;
+    background: #132734;
+    font: 500 14px/1.4 system-ui,sans-serif;
+    color: #f4f7fa;
+    box-shadow: 0 5px 25px #050e16aa;
+}
+.studio-demo-panel p { margin: 0 0 10px; }
+#studio-reset-dialog {
+    max-width: min(360px, calc(100% - 24px));
+    margin: auto;
+    padding: 20px;
+    border: 1px solid #87b9c7;
+    border-radius: 14px;
+    background: #132734;
+    color: #f4f7fa;
+}
+#studio-reset-dialog::backdrop { background: #061019c9; }
+#studio-reset-dialog > h2 { font-size: 1.2rem; margin: 0 0 10px; }
+.studio-demo-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#studio-reset-data, .studio-demo-actions button { min-height: 44px; }
+#studio-demo-status :focus-visible, #studio-reset-dialog :focus-visible { outline: 2px solid #ffe19b; outline-offset: 2px; }
+#studio-tester-login { width: 100%; min-height: 48px; white-space: normal; }
