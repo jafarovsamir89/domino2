@@ -343,6 +343,7 @@ async function getLiveSummary() {
       gameMode: String(player.gameMode || player.mode || "telefon").trim().toLowerCase() || "telefon",
       roomMode: player.roomMode || (player.isTeamMode ? "team" : "ffa"),
       roomVisibility: player.roomVisibility || "closed",
+      ...(player.casualBotTable === true ? { casualBotTable: true } : {}),
       stakeKey: player.stakeKey || null,
       stakeAmount: Number(player.stakeAmount || 0),
       humanSeats: Number.isFinite(Number(player.humanSeats)) ? Number(player.humanSeats) : 0,
@@ -428,7 +429,7 @@ async function getLiveSummary() {
   };
 }
 
-async function getOpenRooms(filters = {}) {
+async function getOpenRooms(filters = {}, casualTables = []) {
   const summary = await getLiveSummary();
   const search = String(filters.search || filters.q || "").trim().toLowerCase();
   const stakeKey = String(filters.stakeKey || "").trim();
@@ -445,7 +446,7 @@ async function getOpenRooms(filters = {}) {
   const limit = Math.max(1, Number(filters.limit || 24));
 
   const items = summary.rooms.filter((room) => {
-    if (room.connectedPlayers < 1) return false;
+    if (room.casualBotTable === true || room.connectedPlayers < 1) return false;
     if (joinableOnly && !room.joinable) return false;
     if (visibility !== "all" && String(room.roomVisibility || "closed").toLowerCase() !== visibility) return false;
     if (stakeKey && stakeKey !== "all" && String(room.stakeKey || "") !== stakeKey) return false;
@@ -466,11 +467,11 @@ async function getOpenRooms(filters = {}) {
       if (!haystack.includes(search)) return false;
     }
     return true;
-  }).slice(0, limit);
+  });
 
   return {
-    items,
-    counts: summary.counts
+    items: [...items, ...casualTables].slice(0, limit),
+    counts: casualTables.length ? { ...summary.counts, casualBotTables: casualTables.length } : summary.counts
   };
 }
 

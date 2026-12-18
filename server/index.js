@@ -11,6 +11,8 @@ const { Server } = require("colyseus");
 const { RedisPresence } = require("@colyseus/redis-presence");
 const { RedisDriver } = require("@colyseus/redis-driver");
 const DominoRoom = require("./DominoRoom");
+const CasualBotRoom = require("./CasualBotRoom");
+const { CASUAL_ROOM_NAME, casualBotsEnabled, loadBotProfiles, makeCasualTables } = require("./casualBotLobby");
 const { resolvePlatformApiUrl, probePlatformApiUrl } = require("./economyConfig");
 const { getLiveSummary, getOpenRooms, getLiveSession } = require("./livePresence");
 const { resolveRoomIdByCode, resolveRoomCodeById, resolveRoomModeById } = require("./roomRegistry");
@@ -330,7 +332,8 @@ app.get("/api/realtime/sessions/:sessionId", async (req, res) => {
 });
 
 app.get("/api/realtime/rooms", async (req, res) => {
-    res.json(await getOpenRooms(req.query));
+    const profiles = String(req.query.includeCasualBots) === "true" ? await loadBotProfiles() : [];
+    res.json(await getOpenRooms(req.query, makeCasualTables(profiles, req.query)));
 });
 
 app.get("/api/voice/config", (req, res) => {
@@ -363,6 +366,9 @@ if (redisUrl) {
 const gameServer = new Server(gameServerOptions);
 
 gameServer.define('domino', DominoRoom);
+if (casualBotsEnabled()) {
+    gameServer.define(CASUAL_ROOM_NAME, CasualBotRoom).filterBy(['gameMode']);
+}
 
 const resolvedPlatformApiUrl = resolvePlatformApiUrl(process.env.PLATFORM_API_URL);
 console.info(`[ROOM] PLATFORM_API_URL resolved: ${resolvedPlatformApiUrl}`);

@@ -810,3 +810,10 @@ model FcmToken {
   @@index([playerId])
   @@map("fcm_token")
 }
+
+// Display identities for opt-in practice tables; never an account or ledger member.
+model CasualBotProfile {
+  id          String  @id
+  displayName String
+  isBot       Boolean @default(true)
+}

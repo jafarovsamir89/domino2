@@ -605,6 +605,7 @@ class DominoRoom extends Room {
                 roomId: getSafeRoomId(this),
                 roomCode: String(this.roomCode || "").trim(),
                 roomVisibility: this.roomVisibility,
+                casualBotTable: this.casualBotTable === true,
                 gameMode: this.gameMode,
                 roomMode: isTeamMode ? "team" : "ffa",
                 stakeKey: this.currentStakeKey,
@@ -731,6 +732,7 @@ class DominoRoom extends Room {
                 roomId: getSafeRoomId(this),
                 roomCode: String(this.roomCode || "").trim(),
                 roomVisibility: this.roomVisibility,
+                casualBotTable: this.casualBotTable === true,
                 gameMode: this.gameMode,
                 roomMode: pending.isTeamMode ? "team" : "ffa",
                 stakeKey: this.currentStakeKey,
@@ -1483,12 +1485,14 @@ class DominoRoom extends Room {
         });
         const nextBotIds = [];
         for (let i = 0; i < this.aiCount; i++) {
-            const botId = `bot-${i}`;
+            const profile = this.botProfileForSeat?.(i);
+            const botId = profile?.id || `bot-${i}`;
+            const botName = profile?.displayName || `AI ${i + 1}`;
             const botSeatIndex = freeSeats[i] ?? i;
             this.aiPlayers.set(botId, new AIPlayer(botSeatIndex, this.aiDifficulty));
             const existingBot = this.state.players.get(botId);
             if (existingBot) {
-                existingBot.name = existingBot.name || `AI ${i + 1}`;
+                existingBot.name = existingBot.name || botName;
                 existingBot.isBot = true;
                 existingBot.isConnected = true;
                 existingBot.seatIndex = botSeatIndex;
@@ -1497,7 +1501,7 @@ class DominoRoom extends Room {
             }
 
             const bot = {
-                name: `AI ${i + 1}`,
+                name: botName,
                 userId: "",
                 score: 0,
                 roundWins: 0,
@@ -1563,6 +1567,7 @@ class DominoRoom extends Room {
                 roomId,
                 roomCode,
                 roomVisibility: this.roomVisibility,
+                casualBotTable: this.casualBotTable === true,
                 gameMode: this.gameMode,
                 roomMode: isTeamMode ? "team" : "ffa",
                 stakeKey: this.currentStakeKey,
@@ -1647,7 +1652,7 @@ class DominoRoom extends Room {
                     console.error("[ROOM] Failed to settle forfeit stake during cleanup:", err);
                     return null;
                 });
-                if (!settlement) {
+                if (!settlement && !this.casualBotTable) {
                     console.warn("[ROOM] Forfeit settlement did not complete; notifying the player that support may be needed.");
                     this.broadcast("msg", {
                         key: "forfeit-settlement-failed",

@@ -275,6 +275,10 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.connect("join", onReady, onError, code, options);
     }
 
+    joinCasualBotGame(gameMode, onReady, onError) {
+        return this.connect("casual", onReady, onError, null, { gameMode });
+    }
+
     buildJoinOptions(extra = {}) {
         return {
             name: extra.name || this.game.getOnlineDisplayName?.() || this.game.playerName,
@@ -398,7 +402,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this._cancelSeatWait?.();
     }
 
-    async waitForOwnRoomState(room, gameMode) {
+    async waitForOwnRoomState(room, gameMode, expectCasual = false) {
         // Don't activate the transport or persist its token until the server confirms
         // our own human seat. Attach listeners before requesting state. Cleanup runs
         // even if the SDK immediately replays a cached room_state during subscription.
@@ -408,6 +412,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         const fail = () => resolveSeat(null);
         const observe = state => {
             if (state?.roomId === (room.roomId || room.id) && state.gameMode === gameMode
+                && (!expectCasual || state.casualBotTable === true)
                 && state.players?.some(p => p.sessionId === room.sessionId && p.isConnected && !p.isBot)) {
                 resolveSeat(state);
             }
@@ -445,6 +450,9 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             return;
         }
         try {
+            if (mode === "casual" && entryEpoch !== this._entryEpoch) {
+                throw new Error(this.game.t?.('play-entry-unconfirmed') || 'Table entry not confirmed');
+            }
             this.manualLeaveRequested = false;
             this.clearReconnectTimer();
             const { expectedRoomId, ...joinOptions } = extraOptions;
@@ -464,6 +472,8 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             let room;
             if (mode === "create") {
                 room = await this.client.create("domino", options);
+            } else if (mode === "casual") {
+                room = await this.client.joinOrCreate("casual_bots", { gameMode: options.gameMode, authToken: options.authToken });
             } else {
                 const resolvedRoomId = await this.resolveRoomId(roomId);
                 if (!resolvedRoomId || (expectedRoomId && resolvedRoomId !== expectedRoomId)) {
@@ -473,11 +483,11 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             }
 
             let confirmed = null;
-            if (mode === "join" && expectedRoomId) {
+            if ((mode === "join" && expectedRoomId) || mode === "casual") {
                 const automatic = room.reconnection?.enabled;
                 if (room.reconnection) room.reconnection.enabled = false;
                 try {
-                    if (entryEpoch === this._entryEpoch) confirmed = await this.waitForOwnRoomState(room, options.gameMode);
+                    if (entryEpoch === this._entryEpoch) confirmed = await this.waitForOwnRoomState(room, options.gameMode, mode === "casual");
                     if (!confirmed || entryEpoch !== this._entryEpoch || room.connection?.isOpen === false) {
                         throw new Error(this.game.t?.('play-entry-unconfirmed') || 'Table entry not confirmed');
                     }
@@ -491,7 +501,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                 }
             }
             const connectedRoomId = this.activateRoom(room, {
-                isHost: mode === "create",
+                isHost: mode === "create" || (mode === "casual" && confirmed?.players?.[0]?.sessionId === room.sessionId),
                 isGuest: mode !== "create"
             });
             debugLog("Connected! Room ID:", connectedRoomId);

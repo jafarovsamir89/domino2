@@ -17,6 +17,7 @@ function buildRoomStatePlayers({ playerOrder = [], players, identityBySessionId,
             avatarUrl: player?.avatarUrl || identity.avatarUrl || "",
             isConnected: player ? player.isConnected : false,
             isBot: player ? player.isBot : false,
+            ...(player?.isBot && /^casual-/.test(sessionId) ? { botProfileId: sessionId } : {}),
             // Bot Takeover (feature-flagged): expose who currently controls the seat
             // so the client can show a "bot is playing" badge and a reclaim button.
             controller: String(player?.controller || "human"),
@@ -97,6 +98,7 @@ function buildRoomStatePayload({ room, players } = {}) {
         roomId: room.roomId,
         roomCode: room.roomCode,
         roomVisibility: room.roomVisibility,
+        ...(room.casualBotTable === true ? { casualBotTable: true } : {}),
         matchState: room.matchState || null,
         roomPhase: room.state.gameActive
             ? "playing"
@@ -136,7 +138,7 @@ function buildRoomStatePayload({ room, players } = {}) {
         timeoutLoserName: String(room.timeoutForfeitPending?.loserName || "").trim(),
         continueExpiresAt: Number(room.timeoutForfeitPending?.expiresAt || 0),
         finishInfo: room.lastFinishInfo || null,
-        seatSelectionRequired: !room.state.gameActive && room.totalPlayers > 2 && !room.areAllHumanPlayersSeated?.(),
+        seatSelectionRequired: !room.casualBotTable && !room.state.gameActive && room.totalPlayers > 2 && !room.areAllHumanPlayersSeated?.(),
         hostName: getFirstNameDisplayName(room.state.players.get(room.state.playerOrder[0])?.name || "Player", "Player"),
         players: safePlayers,
         roomStart: buildRoomStartPayload(room, connectedHumanPlayers),

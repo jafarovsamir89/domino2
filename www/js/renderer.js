@@ -258,10 +258,11 @@ export class Renderer {
             }
             g.appendChild(pile);
 
-            if (this.app?.isBotTakeoverSeat?.(playerRef)) {
+            const casualBot = isBot && this.app?.currentRoomState?.casualBotTable === true;
+            if (casualBot || this.app?.isBotTakeoverSeat?.(playerRef)) {
                 const takeoverBadge = document.createElement('span');
                 takeoverBadge.className = 'opp-bot-badge';
-                takeoverBadge.textContent = this.app?.t?.('bot-takeover-playing') || 'bot is playing';
+                takeoverBadge.textContent = this.app?.t?.(casualBot ? 'casual-bot-label' : 'bot-takeover-playing') || 'Bot';
                 g.appendChild(takeoverBadge);
             }
 
