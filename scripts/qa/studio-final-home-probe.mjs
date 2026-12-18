@@ -83,22 +83,6 @@ async function withStudioCdp(operation) {
 const evaluateOn=async(send,expression)=>(await send('Runtime.evaluate',{expression,returnByValue:true}))?.result?.value;
 const evaluate=expression=>withStudioCdp(send=>evaluateOn(send,expression));
 
-// Only the optional pause draft asks for a real WebView touch sequence. Read
-// the hit point and send both events through the same exact-origin connection.
-const touchAt=expression=>withStudioCdp(async send=>{
-    const point=await evaluateOn(send,expression);
-    if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y) || point.x<0 || point.y<0) return false;
-    try {
-        await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});
-        await delay(70);
-        await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    } catch(error) {
-        try { await send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]}); } catch {}
-        throw error;
-    }
-    return true;
-});
-
 function observe(expectation) {
     const visible = selector => {
         const el=document.querySelector(selector);
@@ -195,7 +179,7 @@ try {
     if (process.env.STUDIO_NATIVE_PAUSE_DRAFT==='1') {
         stage='pause-draft';
         const {runPracticePauseDraft}=await import('./studio-practice-pause-draft.mjs');
-        const passed=await runPracticePauseDraft({evaluate,touchAt,waitFor,focus,shell,source,tree,api,
+        const passed=await runPracticePauseDraft({evaluate,waitFor,focus,shell,source,tree,api,
             emit:(phase,result,details)=>{stage=phase;emit(result,details);}});
         stage='overall';
         requireProof(passed,'INCONCLUSIVE_PAUSE_DRAFT_NOT_PASSED');
