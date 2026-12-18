@@ -1,0 +1,133 @@
+name: Studio candidate · isolated native Back evidence
+on:
+  push:
+    branches: [qa/studio-1.23-native-candidate]
+concurrency:
+  group: studio-1.23-native-candidate
+  cancel-in-progress: false
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [36, 34]
+    env:
+      API: ${{ matrix.api }}
+      SOURCE_REV: "149876c42b9df09a734da58f426cac2f4128a08b"
+      COMPONENT: az.simplesoft.dominotelefon.studio/az.simplesoft.dominotelefon.MainActivity
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Read fixed public source without a token
+        run: |
+          git init beta
+          git -C beta fetch --no-tags --depth 1 https://github.com/jafarovsamir89/domino2.git "$SOURCE_REV"
+          git -C beta checkout --detach FETCH_HEAD
+          test "$(git -C beta rev-parse HEAD)" = "$SOURCE_REV"
+      - name: Prepare isolated debug build
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          node --version
+          java -version
+          cd beta
+          npm ci --no-audit --no-fund
+          node scripts/prepare-studio-android.mjs "$RUNNER_TEMP/studio-build" 32
+          node scripts/qa/studio-release-gate.mjs "$RUNNER_TEMP/studio-build" 32
+          node --test scripts/qa/native-back-evidence.test.mjs
+          cd "$RUNNER_TEMP/studio-build/android"
+          bash gradlew --no-daemon assembleDebug
+          # Inspect the merged APK, not only the source manifest.
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT="$(find "$SDK/build-tools" -name aapt -type f | sort -V | tail -1)"
+          APK="$RUNNER_TEMP/studio-build/android/app/build/outputs/apk/debug/app-debug.apk"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/studio.badging"
+          grep -F "'az.simplesoft.dominotelefon.studio' versionCode='32' versionName='1.23.0-studio-test'" "$RUNNER_TEMP/studio.badging"
+          "$AAPT" dump permissions "$APK" > "$RUNNER_TEMP/studio.permissions"
+          if grep -E 'android.permission.(INTERNET|RECORD_AUDIO|POST_NOTIFICATIONS|MODIFY_AUDIO_SETTINGS)|com.android.vending.BILLING' "$RUNNER_TEMP/studio.permissions"; then
+            echo "Unexpected permission on isolated tester APK." >&2; exit 1
+          fi
+      - name: Run Android system on KVM
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKM="$(find "$SDK/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -1)"
+          if [[ -z "$SDKM" ]]; then SDKM="$(command -v sdkmanager)"; fi
+          test -x "$SDKM"
+          IMAGE="system-images;android-$API;google_apis;x86_64"
+          "$SDKM" --sdk_root="$SDK" --install "platform-tools" "emulator" "$IMAGE"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$(dirname "$SDKM"):$PATH"
+          printf '%s\n' "$SDK/platform-tools" "$SDK/emulator" "$(dirname "$SDKM")" >> "$GITHUB_PATH"
+          adb version
+          emulator -accel-check
+          unset ANDROID_SDK_HOME ANDROID_EMULATOR_HOME ANDROID_PREFS_ROOT ANDROID_SERIAL
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" "$HOME/.android/avd"
+          avdmanager create avd --force --name smoke --package "$IMAGE" --device pixel_6 --path "$ANDROID_AVD_HOME/smoke.avd" <<< no
+          avdmanager list avd
+          if [[ ! -s "$ANDROID_AVD_HOME/smoke.ini" && -s "$HOME/.android/avd/smoke.ini" ]]; then
+            cp "$HOME/.android/avd/smoke.ini" "$ANDROID_AVD_HOME/smoke.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          if ! emulator -list-avds | grep -Fx smoke; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-%s\n' "$ANDROID_AVD_HOME" "$API" > "$ANDROID_AVD_HOME/smoke.ini"
+            emulator -list-avds | grep -Fx smoke
+          fi
+          adb start-server
+          emulator -avd smoke -port 5554 -accel on -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          EMU_PID=$!
+          echo ANDROID_SERIAL=emulator-5554 >> "$GITHUB_ENV"
+          export ANDROID_SERIAL=emulator-5554
+          for i in $(seq 1 90); do
+            kill -0 "$EMU_PID" || { echo "Emulator exited before boot" >&2; exit 1; }
+            if [[ "$(adb get-state 2>/dev/null || true)" == device ]]; then break; fi
+            sleep 2
+          done
+          timeout 3 adb wait-for-device
+          timeout 180 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell getprop ro.build.version.sdk
+          adb shell dumpsys webviewupdate > "$RUNNER_TEMP/webview.txt"
+          grep -m1 'Current WebView package' "$RUNNER_TEMP/webview.txt" || true
+          adb install "$RUNNER_TEMP/studio-build/android/app/build/outputs/apk/debug/app-debug.apk"
+          adb shell am start -W -n "$COMPONENT" > "$RUNNER_TEMP/launch.txt"
+          grep -F 'Status: ok' "$RUNNER_TEMP/launch.txt"
+          echo "API $API: debug APK installed and activity launched; gesture result is a separate gate." >> "$GITHUB_STEP_SUMMARY"
+      - name: Observe Back through Android input, activity and fresh WebView sessions
+        run: |
+          set -euo pipefail
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+          sleep 2
+          cd beta
+          node scripts/qa/native-back-probe.mjs | tee "$RUNNER_TEMP/native-back.jsonl"
+      - name: Summarize test evidence only
+        if: always()
+        run: |
+          printf 'Source: %s · Android API %s · Studio debug code 32\n' "$SOURCE_REV" "$API" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$RUNNER_TEMP/native-back.jsonl" ]]; then
+            node - "$RUNNER_TEMP/native-back.jsonl" >> "$GITHUB_STEP_SUMMARY" <<'JS'
+          const fs = require('node:fs');
+          const rows = fs.readFileSync(process.argv[2],'utf8').trim().split('\n').flatMap(s=>{try{return [JSON.parse(s)]}catch{return []}});
+          for (const kind of ['key','left','right']) {
+            const r = rows.find(r=>r.kind === kind);
+            const result = /^[A-Z_]+$/.test(r?.result || '') ? r.result : 'NO_EVIDENCE';
+            console.log('- ' + kind + ': ' + result);
+          }
+          JS
+          else
+            echo 'Native probe output absent: not verified.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if command -v adb >/dev/null; then timeout 5 adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; fi
