@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v9';
-const SW_VERSION = 'sw-baku-offline-v9';
+const CACHE_NAME = 'domino-baku-v9-launch';
+const SW_VERSION = 'sw-baku-offline-v9-launch';
 const ASSETS = [
     '/',
     '/index.html',
@@ -8,7 +8,7 @@ const ASSETS = [
     '/assets/fonts/Inter-latin-ext.woff2',
     '/assets/fonts/Inter-latin.woff2',
     '/css/style.css',
-    '/css/style.css?v=baku-9',
+    '/css/style.css?v=baku-9-launch',
     '/css/baku.css?v=5',
     '/css/practice-guide.css?v=baku-9',
     '/css/tile-skins.css?v=baku-9',
@@ -17,7 +17,7 @@ const ASSETS = [
     '/css/home-studio.css?v=9',
     '/css/board-beta9.css?v=9',
     '/css/sound-reactions.css',
-    '/js/splash.js?v=baku-9',
+    '/js/splash.js?v=baku-9-launch',
     '/js/app.js?v=baku-9',
     '/js/practice-guide.js',
     '/js/sound-reactions.js',

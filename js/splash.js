@@ -1,6 +1,8 @@
 (function () {
     const SPLASH_KEY = 'dominoSplashShown';
-    const MIN_VISIBLE_MS = 180;
+    // Keep the intro on-screen long enough to finish, even when Studio is ready immediately.
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const MIN_VISIBLE_MS = reducedMotion ? 180 : 1320;
     const MAX_VISIBLE_MS = 1800;
     const splash = document.getElementById('splash-screen');
 
