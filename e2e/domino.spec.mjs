@@ -131,6 +131,8 @@ async function setupSoloSmoke(page, { konvaEnabled = null, rejectSoloStakeReques
 
 async function startSoloGame(page) {
   await page.waitForFunction(() => Boolean(window.game?.renderer && window.game?.account));
+  await page.locator("#account-btn").click();
+  await page.locator("[data-profile-tab=settings]").click();
   await page.locator("#open-solo-modal-btn").click();
   await page.locator("#player-name").fill("Samir");
   await page.locator("#start-game-btn").click();
@@ -164,7 +166,7 @@ test("start screen loads and stays within mobile viewport", async ({ page }) => 
   await expect(page.locator("#start-screen")).toHaveClass(/active/);
   await expect(page.locator("#account-btn")).toHaveClass(/start-profile-btn/);
   await expect(page.locator("#account-btn")).toHaveClass(/icon-btn/);
-  await expect(page.locator("#account-btn")).toHaveAttribute("aria-label", /Giriş|Daxil|Вход|Login/);
+  await expect(page.locator("#account-btn")).toHaveAttribute("aria-label", /Profil|Профиль|Profile/);
   await expect(page.locator("#account-btn")).toHaveText("");
   await expect(page.locator("#start-screen .start-topbar")).toBeVisible();
   await expect(page.locator("#start-lang-select")).toHaveCount(1);
@@ -175,7 +177,7 @@ test("start screen loads and stays within mobile viewport", async ({ page }) => 
   await expect(page.locator("#start-coin-shop-btn")).toHaveClass(/start-top-shop-btn/);
   await expect(page.locator("#start-cosmetics-shop-btn")).toHaveClass(/start-top-shop-btn/);
   await expect(page.locator("#start-screen .start-actions .start-shop-btn")).toHaveCount(0);
-  await expect(page.locator("#account-modal-title")).toHaveText(/Hesab|Аккаунт|Account/);
+  await expect(page.locator("#account-modal-title")).toHaveText(/Profil|Профиль|Profile/);
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
@@ -1732,14 +1734,17 @@ test("Konva board parity keeps DOM palette, geometry, and overlays aligned", asy
   expect(consoleWarnings).toEqual([]);
 });
 
-test("guest start screen hides auth-only top buttons and keeps language visible", async ({ page }) => {
+test("guest hides shops and can change language in profile settings", async ({ page }) => {
   await page.goto("/index.html");
 
   await expect(page.locator("#start-screen")).toHaveClass(/auth-required/);
-  await expect(page.locator("#account-btn")).toBeHidden();
+  await expect(page.locator("#account-btn")).toBeVisible();
   await expect(page.locator("#start-coin-shop-btn")).toBeHidden();
   await expect(page.locator("#start-cosmetics-shop-btn")).toBeHidden();
+  await expect(page.locator("#start-lang-select")).toBeHidden();
+  await page.locator("#account-btn").click();
   await expect(page.locator("#start-lang-select")).toBeVisible();
+  await page.locator("#account-modal-close").click();
 
   const topbarBounds = await page.locator("#start-screen .start-topbar").boundingBox();
   expect(topbarBounds).not.toBeNull();
@@ -2539,13 +2544,17 @@ test("closed and open rooms create flows use contextual visibility without toggl
 });
 
 test("solo and online modals keep header title separate from description", async ({ page }) => {
+  await setupSoloSmoke(page);
   await page.goto("/index.html");
 
-  await page.evaluate(() => document.getElementById("open-solo-modal-btn")?.click());
+  await page.locator("#account-btn").click();
+  await page.locator("[data-profile-tab=settings]").click();
+  await page.locator("#open-solo-modal-btn").click();
   await expect(page.locator("#solo-modal .account-modal-header h2")).toBeVisible();
   await expect(page.locator("#solo-modal .modal-desc")).toBeVisible();
   await expect(page.locator("#solo-modal-close")).toHaveText("×");
   await page.locator("#solo-modal-close").click();
+  await page.locator("#account-modal-close").click();
 
   await page.evaluate(() => document.getElementById("open-online-modal-btn")?.click());
   await expect(page.locator("#online-modal .account-modal-header h2")).toBeVisible();
@@ -2894,7 +2903,7 @@ test("game invite attaches the resolved room code instead of the room id", async
   expect(payload.inviteIds).toEqual(["invite-1"]);
 });
 
-test("daily bonus flow: visible only when authed, handles status loading and claim successfully", async ({ page }) => {
+test("daily bonus in wallet: visible only when authed, and claim updates balance", async ({ page }) => {
   let claimCalled = false;
   let mockBalance = 777;
   let dailyBonusClaimedToday = false;
@@ -3008,7 +3017,9 @@ test("daily bonus flow: visible only when authed, handles status loading and cla
 
   await page.goto("/index.html");
   const card = page.locator("#daily-bonus-card");
-  await expect(card).not.toHaveClass(/is-hidden/);
+  await expect(card).toBeHidden(); // rewards are in Coins, not in the play menu
+  await page.locator("#start-coin-shop-btn").click();
+  await expect(card).toBeVisible();
   await expect(page.locator("#daily-bonus-amount")).toContainText("+350");
 
   const claimBtn = page.locator("#daily-bonus-claim-btn");
@@ -3018,7 +3029,8 @@ test("daily bonus flow: visible only when authed, handles status loading and cla
   await claimBtn.click();
   await expect.poll(() => claimCalled).toBeTruthy();
   await expect(claimBtn).toBeDisabled();
-  
+  await page.locator("#coin-shop-modal-close").click();
+
   await page.locator("#account-btn").click();
   await expect(page.locator("#account-stats-grid")).toContainText(/1127/);
   await page.locator("#account-modal-close").click();

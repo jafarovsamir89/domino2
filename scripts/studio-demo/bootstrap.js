@@ -54,25 +54,28 @@
 
     const copy = {
         ru: {
-            badge: 'ТЕСТОВЫЙ РЕЖИМ', login: 'Войти как тестер', title: 'Тестовый профиль',
+            badge: 'Тестовый режим · Beta 8', login: 'Войти как тестер', title: 'Тестовый профиль',
             body: 'Открой меню и магазин с тестовыми монетами. Можно также играть с ботом без входа.',
             notice: 'Реальный онлайн, Google / Apple, реклама и платежи недоступны в тестовой сборке.',
+            roomNote: 'Здесь можно посмотреть настройки комнаты. Реальный матч в Studio не запустится.',
             reset: 'Сбросить тестовые данные', ask: 'Сбросить тестовый кошелёк и покупки?',
             scope: 'Тестовые монеты, покупки и настройки профиля будут сброшены. Настройки игры сохранятся.',
             no: 'Отмена', yes: 'Сбросить', unavailable: 'Тестовый профиль сейчас недоступен. Игра с ботом по-прежнему доступна.'
         },
         az: {
-            badge: 'SINAQ REJİMİ', login: 'Sınaqçı kimi daxil ol', title: 'Sınaq profili',
+            badge: 'Sınaq rejimi · Beta 8', login: 'Sınaqçı kimi daxil ol', title: 'Sınaq profili',
             body: 'Menyu və mağazanı sınaq coinləri ilə yoxla. Daxil olmadan botla da oynamaq olar.',
             notice: 'Sınaq versiyasında canlı onlayn oyun, Google / Apple, reklam və ödənişlər əlçatan deyil.',
+            roomNote: 'Burada otaq ayarlarına baxmaq olar. Studio-da canlı oyun başlamır.',
             reset: 'Sınaq məlumatlarını sıfırla', ask: 'Sınaq pul kisəsi və alışlar sıfırlansın?',
             scope: 'Sınaq coinləri, alışlar və profil ayarları sıfırlanacaq. Oyun ayarları qalacaq.',
             no: 'Ləğv et', yes: 'Sıfırla', unavailable: 'Sınaq profili əlçatan deyil. Botla oynamaq mümkündür.'
         },
         en: {
-            badge: 'TEST MODE', login: 'Enter as a tester', title: 'Test profile',
+            badge: 'Test mode · Beta 8', login: 'Enter as a tester', title: 'Test profile',
             body: 'Explore the menu and shop with test coins. You can still play against a bot without signing in.',
             notice: 'Live online play, Google / Apple, ads and payments are disabled in this test build.',
+            roomNote: "You can explore room settings here. A live match won't start in Studio.",
             reset: 'Reset test data', ask: 'Reset the test wallet and purchases?',
             scope: 'Test coins, purchases and profile settings will reset. Game preferences will stay.',
             no: 'Cancel', yes: 'Reset', unavailable: 'The test profile is unavailable. You can still play against a bot.'
@@ -85,7 +88,7 @@
         '[data-iap-product]', '[data-google-play-product]', '[data-shop-purchase]', '[data-lobby-action]',
         '#shared-room-open'
     ].join(',');
-    const nodes = {};
+    const nodes = [];
     function locale() {
         return copy[store.get('domino-lang')] || copy[document.documentElement.lang] || copy.ru;
     }
@@ -94,12 +97,12 @@
         if (id) el.id = id;
         if (cls) el.className = cls;
         if (tag === 'button') el.type = 'button';
-        if (key) nodes[key] = el;
+        if (key) nodes.push([key, el]);
         return el;
     }
     function translate() {
         const lang = locale();
-        for (const [key, el] of Object.entries(nodes)) el.textContent = lang[key] || '';
+        for (const [key, el] of nodes) el.textContent = lang[key] || '';
         document.querySelectorAll(blocked).forEach((el) => {
             if (el.getAttribute('aria-disabled') !== 'true') el.setAttribute('aria-disabled', 'true');
             el.title = lang.notice;
@@ -108,8 +111,19 @@
     function mount() {
         if (document.getElementById('studio-demo-status')) return;
         document.documentElement.classList.add('studio-demo-build');
-        const details = labeled('details', '', 'studio-demo-status');
-        const summary = labeled('summary', 'badge');
+        const settings = document.getElementById('account-studio-settings');
+        const details = labeled('section', '', 'studio-demo-status');
+        const summary = labeled('h3', 'badge');
+        const toast = labeled('p', '', 'studio-demo-toast');
+        toast.role = 'status';
+        toast.hidden = true;
+        let toastTimer;
+        function announce(message) {
+            toast.textContent = message;
+            toast.hidden = false;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toast.hidden = true; }, 5200);
+        }
         const panel = labeled('div', '', '', 'studio-demo-panel');
         const notice = labeled('p', 'notice', 'studio-demo-notice');
         const reset = labeled('button', 'reset', 'studio-reset-data', 'btn btn-menu');
@@ -125,7 +139,7 @@
         const unavailable = () => {
             status.hidden = false;
             status.textContent = locale().unavailable;
-            details.open = true;
+            announce(locale().unavailable);
         };
         dialog.setAttribute('aria-labelledby', title.id);
         cancel.autofocus = true;
@@ -149,7 +163,21 @@
         dialog.append(title, scope, actions);
         panel.append(notice, reset, status);
         details.append(summary, panel);
-        document.body.append(details, dialog);
+        (settings || document.body).append(details);
+        document.body.append(dialog, toast);
+
+        function enterTester() {
+            store.clear();
+            if (fixture && store.set(sessionKey, fixture.sessionToken) && store.set(sessionMarker, 'yes')) location.reload();
+            else { store.clear(); unavailable(); }
+        }
+        const profileActions = document.querySelector('#account-auth-panel .account-auth-actions');
+        if (profileActions) {
+            const login = labeled('button', 'login', 'studio-profile-login', 'btn btn-primary');
+            login.disabled = !fixture;
+            login.addEventListener('click', enterTester);
+            profileActions.prepend(login);
+        }
 
         const landing = document.getElementById('auth-landing-card');
         const head = landing?.querySelector('.auth-landing-head');
@@ -160,13 +188,18 @@
             const login = labeled('button', 'login', 'studio-tester-login', 'btn btn-primary btn-large');
             head.replaceChildren(title, body);
             login.disabled = !fixture;
-            login.addEventListener('click', () => {
-                store.clear();
-                if (fixture && store.set(sessionKey, fixture.sessionToken) && store.set(sessionMarker, 'yes')) location.reload();
-                else { store.clear(); unavailable(); }
-            });
+            login.addEventListener('click', enterTester);
             authActions.prepend(login);
             if (!fixture) unavailable();
+        }
+
+        for (const id of ['host-game-btn', 'connect-btn']) {
+            const button = document.getElementById(id);
+            if (!button) continue;
+            const note = labeled('p', 'roomNote', id + '-studio-note', 'studio-room-note');
+            const description = button.getAttribute('aria-describedby') || '';
+            button.setAttribute('aria-describedby', [description, note.id].filter(Boolean).join(' '));
+            button.after(note);
         }
 
         document.addEventListener('click', (event) => {
@@ -176,11 +209,9 @@
             if (target.matches(blocked) || remote) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                details.open = true;
-                notice.focus?.();
+                announce(locale().notice);
             }
         }, true);
-        notice.tabIndex = -1;
         translate();
         new MutationObserver(translate).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     }

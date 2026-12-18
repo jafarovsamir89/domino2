@@ -16,37 +16,46 @@
         headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
     });
     const failure = (status, message) => success({ statusCode: status, message }, status);
-    const makeSkin = (key, name, price, description, assetUrl = null) => Object.freeze({ key, name, price, description, assetUrl, isActive: true });
-    const TABLE_SKINS = [
-        makeSkin('table_skin_default', 'Aurora Felt', 0, 'Classic club felt.', '/assets/cosmetics/table/table_skin_01.webp'),
-        ...[
-            ['Midnight Carbon', 'webp'], ['Emerald Classic', 'webp'], ['Ocean Drift', 'webp'],
-            ['Walnut Table', 'webp'], ['Ivory Marble', 'webp'], ['Royal Crimson', 'webp'],
-            ['Obsidian Glass', 'webp'], ['Golden Oasis', 'webp']
-        ].map(([name, ext], index) => {
-            const key = 'table_skin_' + String(index + 2).padStart(2, '0');
-            return makeSkin(key, name, 1500, 'Local studio preview.', '/assets/cosmetics/table/' + key + '.' + ext);
-        })
-    ];
-    const TILE_SKINS = [
-        makeSkin('tiles_default', 'Classic Ivory', 0, 'Classic ivory dominoes.'),
-        makeSkin('tiles_onyx', 'Baku Onyx', 450, 'Dark tiles with light pips.'),
-        makeSkin('tiles_ocean', 'Caspian Ocean', 600, 'Blue tiles with light pips.')
-    ];
+    const { tables: TABLE_SKINS, tiles: TILE_SKINS } = window.DominoStudioCosmetics;
     const GIFT_NAMES = [...Array.from({ length: 9 }, (_, index) => 'Gift 00' + (index + 1)), 'Gift 010', 'Gift 011', 'Gift 012'];
     const GIFTS = GIFT_NAMES.map((name, i) => {
         const key = 'gift_' + String(i + 1).padStart(3, '0');
-        return Object.freeze({ id: 'studio-' + key, key, assetKey: key, name, description: 'Demo gift',
-            coinCost: 1000, exchangeRateBps: 5000, exchangeValue: 500, rarity: i < 6 ? 'common' : 'rare', sortOrder: i + 1,
+        const coinCost = [1000, 700, 2800, 750, 1750, 350, 400, 4200, 3200, 450, 600, 300][i];
+        return Object.freeze({ id: 'studio-' + key, key, assetKey: key, name, description: '',
+            coinCost, exchangeRateBps: 5000, exchangeValue: Math.floor(coinCost / 2),
+            rarity: [7, 8].includes(i) ? 'epic' : [2, 4].includes(i) ? 'rare' : 'common', sortOrder: i + 1,
             isActive: true, createdAt: NOW, updatedAt: NOW });
     });
     const collections = { 'table-skins': { items: TABLE_SKINS, field: 'tableSkins', stateField: 'tableSkinKey' },
         'tile-skins': { items: TILE_SKINS, field: 'tileSkins', stateField: 'tileSkinKey' } };
-    const EMPTY_INBOX = { items: [], unreadCount: 0 };
+    const SAMPLE_GIFT = GIFTS.find((gift) => gift.key === 'gift_003');
+    const SAMPLE_MESSAGE_ID = 'studio-incoming-gift-crown';
+    const seedIncomingGift = (data) => ({
+        ...data,
+        sampleGiftStatus: 'unread',
+        sampleGiftCreatedAt: new Date().toISOString(),
+        inventory: { ...data.inventory, [SAMPLE_GIFT.key]: (data.inventory[SAMPLE_GIFT.key] || 0) + 1 }
+    });
+    const incomingGift = (s) => ({
+        id: 'studio-gift-sample', giftCatalogId: SAMPLE_GIFT.id, giftKey: SAMPLE_GIFT.key, giftName: SAMPLE_GIFT.name,
+        assetKey: SAMPLE_GIFT.assetKey, senderPlayerId: FRIEND_ID, recipientPlayerId: DEMO_ID,
+        sender: FRIEND, recipient: { ...SELF, displayName: s.name }, coinCost: SAMPLE_GIFT.coinCost,
+        exchangeValue: SAMPLE_GIFT.exchangeValue, status: 'sent', contextType: 'shop', createdAt: s.sampleGiftCreatedAt
+    });
+    function inbox(s, query) {
+        const unreadCount = s.sampleGiftStatus === 'unread' ? 1 : 0;
+        if (s.sampleGiftStatus === 'deleted' || (query.get('status') && query.get('status') !== s.sampleGiftStatus)) {
+            return { items: [], unreadCount };
+        }
+        return { items: [{
+            id: SAMPLE_MESSAGE_ID, type: 'gift_received', status: s.sampleGiftStatus, isClaimable: false,
+            relatedPlayerId: FRIEND_ID, payloadJson: incomingGift(s), createdAt: s.sampleGiftCreatedAt
+        }], unreadCount };
+    }
     const EMPTY_INVITES = { incoming: [], sent: [], items: [], acceptedWaiting: [] };
     const NOTIFICATIONS = { inboxUnreadCount: 0, chatUnreadCount: 0, inviteUnreadCount: 0, friendRequestCount: 0, totalUnreadCount: 0 };
     const FRIENDSHIP = { id: 'studio-friendship', status: 'accepted', friend: FRIEND, playerId: FRIEND_ID, createdAt: NOW, respondedAt: NOW };
-    const fresh = () => ({ balance: START_COINS, owned: [], tableSkinKey: null, tileSkinKey: null,
+    const fresh = () => seedIncomingGift({ balance: START_COINS, owned: [], tableSkinKey: null, tileSkinKey: null,
         inventory: { gift_001: 2, gift_004: 1 }, history: [], ledgerSequence: 0, name: SELF.displayName });
 
     let installOrigin = '';
@@ -57,9 +66,11 @@
         try {
             data = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || 'null');
         } catch (_) { return memory; }
-        return data && typeof data === 'object' && Array.isArray(data.owned) && Array.isArray(data.history)
-            && data.inventory && Number.isSafeInteger(data.balance) && data.balance >= 0
-            && Number.isSafeInteger(data.ledgerSequence) ? data : memory;
+        if (!data || typeof data !== 'object' || !Array.isArray(data.owned) || !Array.isArray(data.history)
+            || !data.inventory || !Number.isSafeInteger(data.balance) || data.balance < 0
+            || !Number.isSafeInteger(data.ledgerSequence)) return memory;
+        // In-place upgrade of Beta 7 saves: preserve purchases, wallet and sent gifts.
+        return data.sampleGiftStatus ? data : persist(seedIncomingGift(data));
     }
 
     function persist(data) {
@@ -69,8 +80,22 @@
     }
 
     function wallet(s) {
+        const earned = START_COINS + (s.dailyBonusClaimed === true ? 250 : 0);
         return { id: 'studio-wallet', playerId: DEMO_ID, balance: s.balance, availableBalance: s.balance,
-            spendableBalance: s.balance, reserved: 0, reservedBalance: 0, lifetimeEarned: START_COINS, lifetimeSpent: Math.max(0, START_COINS - s.balance) };
+            spendableBalance: s.balance, reserved: 0, reservedBalance: 0, lifetimeEarned: earned, lifetimeSpent: Math.max(0, earned - s.balance) };
+    }
+
+    // One reversible sample claim per test save. Real clocks, ads and wallets stay untouched.
+    function dailyBonus(s) {
+        const rewardSchedule = [250, 300, 350, 400, 500, 600, 750].map((amount, i) => ({ day: i + 1, amount }));
+        const claimedToday = s.dailyBonusClaimed === true;
+        return { streakDay: 1, maxStreak: rewardSchedule.length, rewardSchedule,
+            todayReward: rewardSchedule[0], claimedToday, canClaim: !claimedToday, doubleClaimAvailable: false };
+    }
+
+    function isLocalAvatar(value) {
+        return typeof value === 'string' && value.length <= 105000 &&
+            /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
     }
 
     function profile(s) {
@@ -78,9 +103,12 @@
         return {
             demo: true, token: TOKEN, sessionToken: TOKEN,
             user: { id: DEMO_ID, name: s.name, email: 'studio@example.invalid', role: 'player', isGuest: false },
-            player: { ...SELF, displayName: s.name, tableSkinKey: s.tableSkinKey, tileSkinKey: s.tileSkinKey, language: 'az', createdAt: NOW, updatedAt: NOW },
+            player: { ...SELF, displayName: s.name, avatarUrl: isLocalAvatar(s.avatarUrl) ? s.avatarUrl : null, tableSkinKey: s.tableSkinKey, tileSkinKey: s.tileSkinKey, language: 'az', createdAt: NOW, updatedAt: NOW },
             stats, ratings: { telefon: stats, classic101: { ...stats, rating: 1136 } }, wallet: wallet(s),
-            recentMatches: []
+            recentMatches: [
+                { id: 'studio-match-1', gameMode: 'telefon', result: 'win', ratingDelta: 14 },
+                { id: 'studio-match-2', gameMode: 'classic101', result: 'loss', ratingDelta: -8 }
+            ]
         };
     }
 
@@ -103,8 +131,9 @@
         const equippedKey = s[c.stateField] || null;
         if (!action && method === 'GET') return success({
             wallet: wallet(s), equippedKey,
-            [c.field]: c.items.map((skin, i) => ({ ...skin, owned: i === 0 || s.owned.includes(skin.key),
-                equipped: i === 0 ? !equippedKey : equippedKey === skin.key }))
+            [c.field]: c.items.filter(skin => !skin.legacy || s.owned.includes(skin.key) || equippedKey === skin.key)
+                .map((skin, i) => ({ ...skin, owned: i === 0 || s.owned.includes(skin.key),
+                    equipped: i === 0 ? !equippedKey : equippedKey === skin.key }))
         });
         if (method !== 'POST' || !action) return failure(405, 'Method not allowed');
         if (action === 'equip-default') {
@@ -121,6 +150,7 @@
             persist(s);
             return success({ equippedKey: skin.key, owned: true });
         }
+        if (!owned && skin.legacy) return failure(400, 'Skin is no longer sold');
         if (!owned && s.balance < skin.price) return failure(400, 'Insufficient balance');
         if (!owned) {
             s.balance -= skin.price;
@@ -179,10 +209,13 @@
                 case '/economy/coin-shop/status': return success({ wallet: wallet(s),
                     coinShop: { videoReward: { amount: 0, cooldownMinutes: 30, dailyLimit: 0, canClaim: false }, packs: [] } });
                 case '/economy/daily-bonus/status': return success({ wallet: wallet(s),
-                    dailyBonus: { rewards: [], canClaim: false, available: false } });
+                    dailyBonus: dailyBonus(s) });
                 case '/social/gifts/catalog': return success({ items: GIFTS });
                 case '/social/gifts/inventory': return success(inventory(s));
-                case '/social/gifts/history': return success({ sent: s.history, received: [], items: s.history });
+                case '/social/gifts/history': {
+                    const received = [incomingGift(s)];
+                    return success({ sent: s.history, received, items: [...s.history, ...received] });
+                }
                 case '/social/friends': return success({ accepted: [FRIENDSHIP], incoming: [], outgoing: [], items: [FRIENDSHIP] });
                 case '/social/players/search': {
                     const value = String(query.get('query') || '').trim().toLowerCase();
@@ -197,8 +230,11 @@
                 });
                 case '/social/players/' + FRIEND_ID + '/moderation': return success({ item: { blockStatus: 'none' } });
                 case '/social/messages': case '/social/messages/' + FRIEND_ID: return success({ items: [] });
-                case '/social/summary': return success(NOTIFICATIONS);
-                case '/social/inbox': return success(EMPTY_INBOX);
+                case '/social/summary': {
+                    const unreadCount = s.sampleGiftStatus === 'unread' ? 1 : 0;
+                    return success({ ...NOTIFICATIONS, inboxUnreadCount: unreadCount, totalUnreadCount: unreadCount });
+                }
+                case '/social/inbox': return success(inbox(s, query));
                 case '/social/invitations': case '/social/play-invites': return success(EMPTY_INVITES);
                 case '/realtime/summary': return success({ onlineCount: 0, players: [], items: [], sessions: [], online: 0, inGame: 0, demo: true });
                 case '/leaderboard': return success({ items: [
@@ -209,7 +245,26 @@
             }
         }
         if (method === 'POST') {
+            if (path === '/economy/daily-bonus/claim') {
+                if (data?.claimMode !== 'normal') return failure(400, 'Only the local sample bonus is available');
+                if (s.dailyBonusClaimed === true) return failure(409, 'Sample bonus already claimed');
+                const reward = dailyBonus(s).todayReward.amount;
+                s.dailyBonusClaimed = true;
+                s.balance += reward;
+                persist(s);
+                return success({ ok: true, claimMode: 'normal', reward, wallet: wallet(s), dailyBonus: dailyBonus(s) });
+            }
             if (path === '/social/gifts/send' || path === '/social/gifts/exchange') return giftAction(path, data);
+            if (path === '/social/inbox/' + SAMPLE_MESSAGE_ID + '/read' && s.sampleGiftStatus !== 'deleted') {
+                s.sampleGiftStatus = 'read';
+                persist(s);
+                return success({ ok: true });
+            }
+            if (path === '/social/inbox/' + SAMPLE_MESSAGE_ID + '/delete') {
+                s.sampleGiftStatus = 'deleted';
+                persist(s);
+                return success({ ok: true });
+            }
             if (path === '/auth/sign-out' || path === '/realtime/heartbeat' || path === '/social/messages/' + FRIEND_ID + '/read') {
                 return success({ ok: true, demo: true });
             }
@@ -218,6 +273,12 @@
             const name = String(data?.displayName || data?.name || '').trim().slice(0, 35);
             if (!name) return failure(400, 'Name required');
             s.name = name;
+            persist(s);
+            return success(profile(s));
+        }
+        if (path === '/me/avatar' && method === 'PATCH') {
+            if (data?.avatarUrl !== null && !isLocalAvatar(data?.avatarUrl)) return failure(400, 'Invalid local test avatar');
+            s.avatarUrl = data.avatarUrl;
             persist(s);
             return success(profile(s));
         }
@@ -237,7 +298,8 @@
             if (method !== 'GET' && method !== 'HEAD') {
                 const raw = init?.body ?? (input instanceof Request ? await input.clone().text() : '');
                 if (raw) {
-                    if (typeof raw !== 'string' || raw.length > 4096) return failure(400, 'Invalid studio demo payload');
+                    const limit = method === 'PATCH' && url.pathname === PREFIX + '/me/avatar' ? 106000 : 4096;
+                if (typeof raw !== 'string' || raw.length > limit) return failure(400, 'Invalid studio demo payload');
                     try { data = JSON.parse(raw); } catch (_) { return failure(400, 'Invalid studio demo JSON'); }
                     if (!data || Array.isArray(data) || typeof data !== 'object') return failure(400, 'Invalid studio demo payload');
                 }

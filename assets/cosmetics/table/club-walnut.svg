@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
+  <defs>
+    <linearGradient id="material" x2=".15" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#795237"/><stop offset="1" stop-color="#43291b"/>
+    </linearGradient>
+    <pattern id="grain" width="29" height="9" patternUnits="userSpaceOnUse">
+      <path d="M2 6h19M14 3h10" stroke="#ead4b4" stroke-opacity=".065" stroke-width="1"/>
+      <path d="M1 1h24M5 8h16" stroke="#20110b" stroke-opacity=".10" stroke-width=".7"/>
+    </pattern>
+  </defs>
+  <path fill="#2b2019" d="M0 0h960v640H0z"/>
+  <rect x="10" y="10" width="940" height="620" rx="30" fill="url(#material)"/>
+  <rect x="10" y="10" width="940" height="620" rx="30" fill="url(#grain)"/>
+  <path d="M4 23Q265 3 464 23T956 23" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 41Q265 29 464 41T956 41" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 59Q265 42 464 59T956 59" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 77Q265 55 464 77T956 77" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 95Q265 81 464 95T956 95" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 113Q265 94 464 113T956 113" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 131Q265 120 464 131T956 131" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 149Q265 133 464 149T956 149" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 167Q265 146 464 167T956 167" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 185Q265 172 464 185T956 185" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 203Q265 185 464 203T956 203" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 221Q265 211 464 221T956 221" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 239Q265 224 464 239T956 239" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 257Q265 237 464 257T956 257" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 275Q265 263 464 275T956 275" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 293Q265 276 464 293T956 293" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 311Q265 289 464 311T956 311" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 329Q265 315 464 329T956 329" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 347Q265 328 464 347T956 347" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 365Q265 354 464 365T956 365" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 383Q265 367 464 383T956 383" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 401Q265 380 464 401T956 401" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 419Q265 406 464 419T956 419" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 437Q265 419 464 437T956 437" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 455Q265 445 464 455T956 455" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 473Q265 458 464 473T956 473" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 491Q265 471 464 491T956 491" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 509Q265 497 464 509T956 509" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 527Q265 510 464 527T956 527" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 545Q265 523 464 545T956 545" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 563Q265 549 464 563T956 563" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 581Q265 562 464 581T956 581" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 599Q265 588 464 599T956 599" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 617Q265 601 464 617T956 617" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M4 635Q265 614 464 635T956 635" fill="none" stroke="#b48c5d" stroke-opacity=".16" stroke-width="1.5"/>
+<path d="M3 219H957M3 419H957" stroke="#2b2019" stroke-opacity=".48" stroke-width="3"/>
+
+  <rect x="14" y="14" width="932" height="612" rx="26" fill="none" stroke="#2b2019" stroke-opacity=".80" stroke-width="8"/>
+  <path d="M22 310V42q0-20 20-20h280m316 0h280q20 0 20 20v268m0 20v268q0 20-20 20H638m-316 0H42q-20 0-20-20V330" fill="none" stroke="#b48c5d" stroke-opacity=".54" stroke-width="1.75"/>
+  <path d="M27 320h48m810 0h48" fill="none" stroke="#b48c5d" stroke-opacity=".44" stroke-width="2"/>
+</svg>

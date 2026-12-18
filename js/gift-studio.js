@@ -9,6 +9,9 @@ const motifs = {
     gift_007: ['frost', '#a9f2ff', 'M23 13v26m-11-20 22 14m0-14L12 33 M79 9v27M68 15l22 14m0-14L68 29 M27 66v19m-8-14 16 10m0-10L19 81 M78 67v23m-10-17 20 12m0-12L68 85'],
     gift_008: ['speed', '#cfacff', 'M3 36h33M13 46h20M2 60h28M62 70h33M68 80h23M57 91h31'],
     gift_009: ['roar', '#ffd46f', 'M50 0v16M20 11l9 14M3 37l14 6M80 11l-9 14M97 37l-14 6M10 79l16-5M90 79l-16-5 M35 91Q50 101 65 91'],
+    gift_010: ['regal', '#e8c58a', 'M22 10v14m-7-7h14M78 29V8m-10 11h20M13 62l9 7-9 7-9-7m83-7 9 7-9 7-9-7'],
+    gift_011: ['bubbles', '#f1ce9f', '<circle cx="21" cy="29" r="5"/><circle cx="30" cy="14" r="3"/><circle cx="72" cy="20" r="6"/><circle cx="85" cy="10" r="3"/><circle cx="81" cy="42" r="5"/>'],
+    gift_012: ['steam', '#bba68e', 'M49 32C71 33 63 20 77 19S82 6 88 2M33 18C58 25 57 10 71 4'],
 };
 export function giftPresentation(gift, t) {
     const key = [gift?.assetKey, gift?.key].find((value) => Object.hasOwn(motifs, value));

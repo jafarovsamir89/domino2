@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline audit of Beta 7's installed identity, permission boundary and packaged assets."""
+"""Offline audit of the Studio APK's installed identity, permission boundary and packaged assets."""
 import argparse
 import hashlib
 import json

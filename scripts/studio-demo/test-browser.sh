@@ -22,4 +22,7 @@ done
 export DOMINO_STUDIO_DEMO_QA=1
 export DOMINO_STUDIO_DEMO_URL=http://127.0.0.1:4481
 export DOMINO_STUDIO_PRODUCT_URL=http://127.0.0.1:4482
-node node_modules/@playwright/test/cli.js test -c qa-studio-demo-playwright.config.mjs e2e/studio-demo.spec.mjs --workers=1
+export DOMINO_STUDIO_BETA8=1
+shopt -s nullglob
+checks=(e2e/studio-*.spec.mjs e2e/baki-beta8-controls.spec.mjs)
+node node_modules/@playwright/test/cli.js test -c qa-studio-demo-playwright.config.mjs "${checks[@]}" --workers="${DOMINO_STUDIO_WORKERS:-1}"

@@ -1,0 +1,281 @@
+/* Bakı masası: the table is the artwork. The interface around it stays quiet. */
+#start-screen {
+    --home-floor: #181f1b;
+    --home-felt: #2c3a30;
+    --home-line: #526054;
+    --home-ink: #f2ead8;
+    --home-dim: #c3c9bb;
+    --home-ivory: #eee1c4;
+    background: var(--home-floor);
+    color: var(--home-ink);
+    padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    transition: none;
+}
+
+#start-screen .start-topbar {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: min(100%, 450px);
+    min-height: 54px;
+    gap: 12px;
+    border-bottom: 1px solid #39483d;
+}
+#start-screen:is(.auth-required, .auth-checking) .start-topbar { justify-content: space-between; }
+#start-screen.auth-required .start-topbar .start-profile-group { display: flex !important; }
+#start-screen .home-wordmark {
+    flex: 1 1 auto;
+    margin: 0;
+    color: #d9c493;
+    font-size: .73rem;
+    font-weight: 700;
+    letter-spacing: .15em;
+    line-height: 1.28;
+    text-align: start;
+    text-transform: uppercase;
+}
+#start-screen .start-profile-group .start-profile-btn {
+    width: auto;
+    flex: 0 0 auto;
+    gap: 7px;
+    min-height: 44px;
+    height: auto;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--home-ink);
+    font-size: .8rem;
+    font-weight: 600;
+}
+#start-screen .start-profile-btn:hover { background: #2a362c; }
+#start-screen .start-profile-btn::after { content: attr(aria-label) / ""; }
+#start-screen .start-profile-btn .auth-icon { height: 19px; width: 19px; }
+#start-screen .start-profile-btn .auth-icon svg { height: 19px; width: 19px; }
+#start-screen .start-shell {
+    width: min(100%, 450px);
+    gap: 12px;
+    margin: 21px 0 0;
+}
+
+#start-screen .start-hero {
+    border: 1px solid #5a6c5c;
+    border-radius: 13px;
+    min-height: clamp(136px, 22dvh, 205px);
+    padding: 0;
+    background: var(--home-felt);
+    overflow: hidden;
+    box-shadow: none;
+    transition: none;
+}
+#start-screen .start-hero::before { content: none; }
+#start-screen .start-hero-stage { isolation: isolate; box-shadow: none; }
+#start-screen .start-hero-face {
+    align-items: center;
+    justify-content: flex-start;
+    padding: 14px 45% 14px clamp(15px, 5vw, 30px);
+    z-index: 1;
+    transition-duration: .16s;
+}
+#start-screen .home-edition {
+    display: grid;
+    gap: 6px;
+}
+#start-screen .game-title {
+    margin: 0;
+    padding: 0;
+    color: var(--home-ink);
+    font-family: Georgia, "Noto Serif", serif;
+    font-size: clamp(2rem, 9.7vw, 3.2rem);
+    font-weight: 500;
+    letter-spacing: -.044em;
+    line-height: 1.03;
+    overflow-wrap: normal;
+}
+#start-screen .start-hero-subtitle {
+    max-width: 18ch;
+    margin: 0;
+    color: var(--home-dim);
+    font-size: clamp(.73rem, 3.45vw, .88rem);
+    font-weight: 500;
+    line-height: 1.38;
+}
+#start-screen .home-table-art {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 46%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+}
+
+#start-screen .start-mode-switch-row { margin: 0; }
+#start-screen .mode-switcher {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--home-line);
+    border-radius: 8px;
+    background: #1c251e;
+    padding: 3px;
+    gap: 3px;
+}
+#start-screen .mode-switcher-segment {
+    min-height: 42px;
+    border-radius: 5px;
+    color: var(--home-dim);
+    font-size: .87rem;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+#start-screen .mode-switcher-segment[aria-pressed="true"] {
+    background: #39483b;
+    color: var(--home-ink);
+    box-shadow: inset 0 0 0 1px #657765;
+}
+#start-screen .mode-switcher-segment:hover:not([aria-pressed="true"]) { background: #2b382c; }
+
+#start-screen .baku-quick-play { gap: 0; }
+#start-screen .baku-practice-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 53px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--home-ivory);
+    color: #21291e;
+    box-shadow: none;
+    font-size: 1.02rem;
+    font-weight: 700;
+}
+#start-screen .baku-practice-btn:hover:not(:disabled) { background: #f8ebcf; }
+#start-screen .baku-practice-btn:active:not(:disabled) { transform: none; background: #d6c8ac; box-shadow: none; }
+#start-screen .home-play-icon { width: 19px; height: 19px; flex: 0 0 auto; }
+
+#start-screen .start-actions { grid-template-columns: minmax(0, 1fr); gap: 0; }
+#start-screen .online-action-group { gap: 0; }
+#start-screen .online-action-group .btn {
+    min-height: 49px;
+    border: 1px solid var(--home-line);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--home-ink);
+    box-shadow: none;
+    font-size: .93rem;
+    font-weight: 650;
+    line-height: 1.2;
+}
+#start-screen .online-action-group .btn:hover:not(:disabled) { background: #2d3a30; }
+#start-screen .online-group-btn { padding-inline: 40px; }
+#start-screen .online-group-btn::after { opacity: .8; width: 8px; height: 8px; }
+#start-screen .online-submenu:not(.is-open) { visibility: hidden; }
+#start-screen .online-submenu.is-open { margin-block-start: 6px; }
+#start-screen .online-submenu .btn { background: #263229; font-size: .86rem; }
+#start-screen .online-submenu .btn:focus-visible { outline-offset: -3px; }
+
+#start-screen .home-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: 4px;
+    border-top: 1px solid #39483d;
+    border-bottom: 1px solid #39483d;
+}
+#start-screen:is(.auth-required, .auth-checking) .home-shortcuts { display: none; }
+#start-screen .home-shortcut {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+    min-height: 61px;
+    margin: 0;
+    padding: 7px 1px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--home-ink);
+    box-shadow: none;
+    font-size: clamp(.625rem, 2.9vw, .78rem);
+    font-weight: 600;
+    line-height: 1.25;
+    text-transform: none;
+    white-space: normal;
+}
+#start-screen .home-shortcut:hover { background: #2a362c; }
+#start-screen .home-shortcut :is(.start-compact-label, .start-top-shop-label) {
+    display: inline;
+    color: inherit;
+    font: inherit;
+    letter-spacing: 0;
+    text-align: center;
+    white-space: normal;
+}
+#start-screen .home-shortcut-icon { display: block; width: 21px; height: 21px; color: #d9c493; }
+#start-screen .home-shortcut-icon:where(svg) {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#start-screen .home-shortcut-icon > svg { display: block; width: 100%; height: 100%; }
+#start-screen .home-shortcut .start-social-badge:not(.is-hidden) {
+    position: absolute;
+    inset: 5px 6px auto auto;
+    background: #e7c884;
+}
+#start-screen .home-shortcut:focus-visible { outline-offset: -3px; }
+
+#start-screen .start-screen-copyright { display: none; }
+
+#start-screen .auth-landing-card {
+    background: transparent;
+    border: 0;
+    border-top: 1px solid #526054;
+    border-radius: 0;
+    padding: 15px 0 0;
+    box-shadow: none;
+    text-align: start;
+}
+#start-screen .auth-landing-card .auth-landing-head h2 {
+    margin: 0 0 4px;
+    color: var(--home-ink);
+    font-size: 1rem;
+    font-weight: 650;
+}
+#start-screen .auth-landing-card .section-kicker { display: none; }
+#start-screen .auth-landing-card :is(.modal-desc, .account-legal-copy) { color: var(--home-dim); }
+#start-screen .auth-landing-card .modal-desc { font-size: .83rem; }
+#start-screen .auth-landing-card .account-legal-copy a { color: #e8cb91; }
+#start-screen .auth-landing-card .auth-provider-btn { border-radius: 8px; }
+#start-screen .auth-landing-card #studio-tester-login {
+    margin: 0;
+    background: #314033;
+    color: var(--home-ink);
+    border: 1px solid #829582;
+    border-radius: 8px;
+    box-shadow: none;
+    font-size: .94rem;
+}
+#start-screen .auth-landing-card #studio-tester-login:hover { background: #435244; }
+
+/* Keep rewards near the wallet, and spare the home screen its recurring promo. */
+#coin-shop-modal .daily-bonus-card { margin: 0; }
+#coin-shop-modal .daily-bonus-action-btn { min-height: 44px; }
+
+@media (max-height: 570px) {
+    #start-screen .start-shell { margin-top: 14px; gap: 9px; }
+}
+@media (max-width: 350px) {
+    #start-screen .start-shell { gap: 9px; }
+    #start-screen .start-topbar .start-profile-btn { padding-inline: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #start-screen .start-hero-face { transition: none; }
+}

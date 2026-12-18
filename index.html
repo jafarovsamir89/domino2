@@ -5,15 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Telefon - Domino</title>
     <link rel="stylesheet" href="css/studio-font.css?v=1">
-    <link rel="stylesheet" href="css/style.css?v=round-stage-68-gift-center-fix">
+    <link rel="stylesheet" href="css/style.css?v=baku-8">
     <link rel="stylesheet" href="css/baku.css?v=4">
     <link rel="stylesheet" href="css/sound-reactions.css">
-    <link rel="stylesheet" href="css/practice-guide.css?v=3">
-    <link rel="stylesheet" href="css/tile-skins.css">
-    <link rel="stylesheet" href="css/gift-studio.css?v=1">
+    <link rel="stylesheet" href="css/practice-guide.css?v=baku-8">
+    <link rel="stylesheet" href="css/tile-skins.css?v=baku-8">
+    <link rel="stylesheet" href="css/gift-studio.css?v=2">
+    <link rel="stylesheet" href="css/profile.css?v=1">
+    <link rel="stylesheet" href="css/home-studio.css">
     <link rel="icon" href="assets/icon.png">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#0f1923">
+    <meta name="theme-color" content="#181f1b">
     <meta name="description" content="Telefon Domino - Azerbaijani Domino (Pyaterochka / Five Club) online and offline multiplayer game.">
     <script>
         (function () {
@@ -45,94 +47,56 @@
     <script src="js/endpoints.js"></script>
     <div id="start-screen" class="screen active auth-checking">
         <div class="start-topbar">
+            <p class="home-wordmark" lang="az">Bakı masası</p>
             <div class="start-profile-group">
                 <button class="icon-btn start-profile-btn" id="account-btn" type="button" aria-label="Account"></button>
-                <button class="btn btn-menu start-social-btn" id="open-social-btn" type="button">
-                    <span class="start-social-icon" data-social-icon="messages" aria-hidden="true"></span>
-                    <span class="start-compact-label" data-i18n="social-open">Mesajlar</span>
-                    <span class="start-social-badge is-hidden" aria-hidden="true"></span>
-                </button>
             </div>
 
-            <div class="start-shops-group">
-                <button class="btn btn-menu-shop start-top-shop-btn" id="start-coin-shop-btn" type="button">
-                    <span class="start-top-shop-icon" data-shop-icon="cart" aria-hidden="true"></span>
-                    <span class="start-top-shop-label" data-i18n="start-coin-shop">Coinlər</span>
-                </button>
-                <button class="btn btn-menu-shop start-top-shop-btn start-cosmetics-shop-btn" id="start-cosmetics-shop-btn" type="button">
-                    <span class="start-top-shop-icon" data-shop-icon="cart" aria-hidden="true"></span>
-                    <span class="start-top-shop-label" data-i18n="start-skin-shop">Skinlər</span>
-                </button>
-            </div>
-
-            <label class="start-lang-select-wrap" for="start-lang-select">
-                <select id="start-lang-select" class="start-lang-select" aria-label="Language" title="Language">
-                    <option value="az">AZ</option>
-                    <option value="ru">RU</option>
-                    <option value="en">EN</option>
-                </select>
-            </label>
         </div>
 
         <div class="start-shell">
             <section class="start-hero" id="start-mode-hero">
                 <div class="start-hero-stage" id="start-mode-stage">
                     <section class="start-hero-face start-hero-face-front" data-mode-face="telefon" aria-hidden="false">
-                        <div class="brand-lockup">
-                            <div class="domino-logo">
-                                <div class="tile horizontal">
-                                    <div class="tile-half">
-                                        <div class="pip"></div><div class="pip hidden"></div><div class="pip hidden"></div>
-                                        <div class="pip hidden"></div><div class="pip"></div><div class="pip hidden"></div>
-                                        <div class="pip hidden"></div><div class="pip hidden"></div><div class="pip"></div>
-                                    </div>
-                                    <div class="tile-divider"></div>
-                                    <div class="tile-half">
-                                        <div class="pip"></div><div class="pip hidden"></div><div class="pip hidden"></div>
-                                        <div class="pip hidden"></div><div class="pip hidden"></div><div class="pip hidden"></div>
-                                        <div class="pip hidden"></div><div class="pip hidden"></div><div class="pip"></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="brand-copy">
-                                <div class="start-title-row">
-                                    <h1 class="game-title" data-i18n="game-title-telefon" data-mode-text="title">Domino (Telefon)</h1>
-                                </div>
-                                <p class="start-hero-subtitle" data-i18n="game-subtitle-telefon" data-mode-text="subtitle">Azərbaycan Dominosu</p>
-                            </div>
+                        <div class="home-edition">
+                            <h1 class="game-title" data-i18n="home-game-name">Domino</h1>
+                            <p class="start-hero-subtitle" data-i18n="game-subtitle-telefon" data-mode-text="subtitle">Azərbaycan Dominosu</p>
                         </div>
                     </section>
 
                     <section class="start-hero-face start-hero-face-back" data-mode-face="classic101" aria-hidden="true" inert>
-                        <div class="brand-lockup">
-                            <div class="domino-logo">
-                                <div class="tile horizontal">
-                                    <div class="tile-half">
-                                        <div class="pip hidden"></div><div class="pip hidden"></div><div class="pip hidden"></div>
-                                        <div class="pip hidden"></div><div class="pip"></div><div class="pip hidden"></div>
-                                        <div class="pip hidden"></div><div class="pip hidden"></div><div class="pip hidden"></div>
-                                    </div>
-                                    <div class="tile-divider"></div>
-                                    <div class="tile-half">
-                                        <div class="pip hidden"></div><div class="pip hidden"></div><div class="pip hidden"></div>
-                                        <div class="pip hidden"></div><div class="pip"></div><div class="pip hidden"></div>
-                                        <div class="pip hidden"></div><div class="pip hidden"></div><div class="pip hidden"></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="brand-copy">
-                                <div class="start-title-row">
-                                    <h1 class="game-title" data-i18n="game-title-101" data-mode-text="title">Domino (101)</h1>
-                                </div>
-                                <p class="start-hero-subtitle" data-i18n="game-subtitle-101" data-mode-text="subtitle">Klassik domino</p>
-                                <div class="start-mode-note" data-mode-text="status"></div>
-                            </div>
+                        <div class="home-edition">
+                            <h1 class="game-title" data-i18n="home-game-name">Domino</h1>
+                            <p class="start-hero-subtitle" data-i18n="game-subtitle-101" data-mode-text="subtitle">Klassik domino</p>
+                            <div class="start-mode-note" data-mode-text="status"></div>
                         </div>
                     </section>
-                </div>
 
+                    <svg class="home-table-art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 190" aria-hidden="true" focusable="false">
+                        <path d="M156 0v20L15 161v29M176 28L53 151v39M175 62l-87 87v41" fill="none" stroke="#7e8c76" stroke-opacity=".45"/>
+                        <g transform="rotate(25 110 79)">
+                            <rect x="83" y="36" width="55" height="110" rx="7" fill="#19221d"/>
+                            <rect x="83" y="30" width="55" height="110" rx="7" fill="#d8bd84"/>
+                            <rect x="87.5" y="34.5" width="46" height="101" rx="4" fill="none" stroke="#9d8454"/>
+                            <path d="M89 85h43" stroke="#998354"/>
+                                <g fill="#3a3124">
+                                <circle cx="95" cy="45" r="3.1"/><circle cx="110.5" cy="57" r="3.1"/><circle cx="126" cy="70" r="3.1"/>
+                                <circle cx="95" cy="99" r="3.1"/><circle cx="126" cy="125" r="3.1"/>
+                            </g>
+                        </g>
+                        <g transform="rotate(-36 65 114)">
+                            <rect x="37" y="63" width="57" height="111" rx="7" fill="#20251f"/>
+                            <rect x="37" y="57" width="57" height="111" rx="7" fill="#f0e5c9"/>
+                            <rect x="41.5" y="61.5" width="48" height="102" rx="4" fill="none" stroke="#c0ac87"/>
+                            <path d="M43 112.5h45" stroke="#a89d80"/>
+                            <g fill="#293326">
+                                <circle cx="50" cy="72" r="3.4"/><circle cx="81" cy="72" r="3.4"/><circle cx="65.5" cy="84" r="3.4"/>
+                                <circle cx="50" cy="97" r="3.4"/><circle cx="81" cy="97" r="3.4"/>
+                                <circle cx="50" cy="127" r="3.4"/><circle cx="81" cy="127" r="3.4"/><circle cx="50" cy="152" r="3.4"/><circle cx="81" cy="152" r="3.4"/>
+                            </g>
+                        </g>
+                    </svg>
+                </div>
             </section>
 
             <div class="start-mode-switch-row" aria-label="Game mode selection">
@@ -145,11 +109,10 @@
             <div class="baku-quick-play">
                 <button id="quick-practice-btn" class="btn baku-practice-btn" type="button"
                     aria-describedby="quick-practice-note" data-testid="guest-play" disabled>
-                    <span class="baku-play-icon" aria-hidden="true">&#9654;</span>
+                    <svg class="home-play-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4.5 20 12 8 19.5z" fill="currentColor"/></svg>
                     <span data-i18n="domino-home-practice">Botla oyna</span>
-                    <span class="baku-play-arrow" aria-hidden="true">&#8594;</span>
                 </button>
-                <p id="quick-practice-note" role="status" data-i18n="domino-practice-note">Qeydiyyatsız · İnternetsiz · 2 oyunçu</p>
+                <p id="quick-practice-note" data-i18n="domino-practice-note" hidden>Qeydiyyatsız · İnternetsiz · 2 oyunçu</p>
             </div>
 
             <section class="auth-landing-card" id="auth-landing-card">
@@ -181,7 +144,6 @@
             </section>
 
             <div class="start-actions">
-                <button class="btn btn-primary btn-large" id="open-solo-modal-btn" data-i18n="btn-solo">Solo play</button>
                 <div class="online-action-group">
                     <button class="btn btn-action btn-large online-group-btn" id="open-online-group-btn" data-i18n="domino-home-online" aria-expanded="false" aria-controls="online-submenu">Onlayn</button>
                     <div class="online-submenu" id="online-submenu" aria-hidden="true" inert>
@@ -189,55 +151,27 @@
                         <button class="btn btn-action btn-large" id="open-rooms-btn" data-i18n="open-rooms-button">Açıq otaqlar</button>
                     </div>
                 </div>
-                <button class="btn btn-action btn-large" id="open-leaderboard-btn" data-i18n="leaderboard-title">Reytinq</button>
             </div>
-            <section id="daily-bonus-card" class="daily-bonus-card is-hidden">
-                <div class="daily-bonus-header">
-                    <div class="daily-bonus-copy">
-                        <div class="daily-bonus-title" data-i18n="daily-bonus-title">Gündəlik Bonus</div>
-                        <div class="daily-bonus-meta" id="daily-bonus-meta"></div>
-                    </div>
-                    <div class="daily-bonus-reward">
-                        <strong id="daily-bonus-amount"></strong>
-                    </div>
-                </div>
-                <div class="daily-bonus-body">
-                    <div class="daily-bonus-actions">
-                        <button id="daily-bonus-claim-btn" class="btn btn-primary daily-bonus-action-btn" type="button"></button>
-                    </div>
-                </div>
-                <div class="daily-bonus-streak-row" id="daily-bonus-streak-row"></div>
-            </section>
 
-            <details class="audio-settings">
-                <summary data-i18n="audio-settings">Səs ayarları</summary>
-                <div class="audio-settings-fields">
-                    <label class="audio-setting-toggle">
-                        <input type="checkbox" data-audio-pref="effects">
-                        <span data-i18n="audio-effects">Oyun səsləri</span>
-                    </label>
-                    <label class="audio-setting-volume">
-                        <span data-i18n="audio-effects-volume">Oyun səslərinin səviyyəsi</span>
-                        <input type="range" min="0" max="100" step="5" value="55" data-audio-pref="effectsVolume">
-                        <output aria-hidden="true">55%</output>
-                    </label>
-                    <label class="audio-setting-toggle">
-                        <input type="checkbox" id="start-sound-reaction-enabled" data-sound-reaction-enabled checked>
-                        <span data-sound-reaction-enabled-label>Rəqiblərin səsli reaksiyaları</span>
-                    </label>
-                    <label class="audio-setting-toggle">
-                        <input type="checkbox" data-audio-pref="music">
-                        <span data-i18n="audio-music">Fon musiqisi</span>
-                    </label>
-                    <label class="audio-setting-volume">
-                        <span data-i18n="audio-music-volume">Musiqinin səs səviyyəsi</span>
-                        <input type="range" min="0" max="100" step="5" value="25" data-audio-pref="musicVolume">
-                        <output aria-hidden="true">25%</output>
-                    </label>
-                    <p class="audio-settings-note" data-i18n="audio-voice-independent">Bu ayarlar səsli çata aid deyil.</p>
-                    <p class="audio-settings-note" data-audio-unavailable data-i18n="audio-unavailable" hidden>Bu cihazda oyun səsi əlçatan deyil.</p>
-                </div>
-            </details>
+            <nav class="home-shortcuts" aria-label="More">
+                <button class="btn btn-menu start-social-btn home-shortcut" id="open-social-btn" type="button">
+                    <span class="home-shortcut-icon start-social-icon" data-social-icon="messages" aria-hidden="true"></span>
+                    <span class="start-compact-label" data-i18n="social-open">Mesajlar</span>
+                    <span class="start-social-badge is-hidden" aria-hidden="true"></span>
+                </button>
+                <button class="btn btn-menu-shop start-top-shop-btn start-cosmetics-shop-btn home-shortcut" id="start-cosmetics-shop-btn" type="button">
+                    <svg class="home-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M6.5 12h11"/><circle cx="12" cy="7.5" r=".9"/><circle cx="10" cy="15.7" r=".9"/><circle cx="14" cy="18" r=".9"/></svg>
+                    <span class="start-top-shop-label" data-i18n="start-skin-shop">Skinlər</span>
+                </button>
+                <button class="btn btn-action home-shortcut" id="open-leaderboard-btn" type="button">
+                    <svg class="home-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 21V12h6v9m0 0V4h6v17m0 0v-9h6v9M2 21h20"/></svg>
+                    <span data-home-shortcut-label data-i18n="leaderboard-title">Reytinq</span>
+                </button>
+                <button class="btn btn-menu-shop start-top-shop-btn home-shortcut" id="start-coin-shop-btn" type="button">
+                    <svg class="home-shortcut-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.1" stroke-dasharray="1 1.7"/></svg>
+                    <span class="start-top-shop-label" data-i18n="start-coin-shop">Coinlər</span>
+                </button>
+            </nav>
 
             <div class="auth-checking-loader" aria-hidden="true">
                 <span class="auth-checking-spinner"></span>
@@ -531,6 +465,24 @@
                     <div id="coin-shop-status" class="room-summary"></div>
                 </div>
 
+                <section id="daily-bonus-card" class="daily-bonus-card is-hidden">
+                    <div class="daily-bonus-header">
+                        <div class="daily-bonus-copy">
+                            <div class="daily-bonus-title" data-i18n="daily-bonus-title">Gündəlik Bonus</div>
+                            <div class="daily-bonus-meta" id="daily-bonus-meta"></div>
+                        </div>
+                        <div class="daily-bonus-reward">
+                            <strong id="daily-bonus-amount"></strong>
+                        </div>
+                    </div>
+                    <div class="daily-bonus-body">
+                        <div class="daily-bonus-actions">
+                            <button id="daily-bonus-claim-btn" class="btn btn-primary daily-bonus-action-btn" type="button"></button>
+                        </div>
+                    </div>
+                    <div class="daily-bonus-streak-row" id="daily-bonus-streak-row"></div>
+                </section>
+
                 <div class="coin-shop-grid">
                     <section class="coin-shop-panel coin-shop-video-panel is-hidden">
                         <div class="section-kicker" data-i18n="coin-shop-video-kicker">Free coins</div>
@@ -579,6 +531,7 @@
                     <div id="cosmetics-shop-categories" class="shop-category-switch" role="group" aria-label="Cosmetic category">
                         <button type="button" class="btn btn-menu" data-cosmetic-category="table" data-i18n="cosmetic-category-tables" aria-pressed="true">Tables</button>
                         <button type="button" class="btn btn-menu" data-cosmetic-category="tile" data-i18n="cosmetic-category-tiles" aria-pressed="false">Tile sets</button>
+                        <button type="button" class="btn btn-menu" id="cosmetics-gifts-open" data-i18n="gift-studio-shop-label" aria-haspopup="dialog">Gifts</button>
                     </div>
                     <div class="coin-shop-section-copy">
                         <p id="cosmetics-shop-category-description" class="modal-desc"></p>
@@ -591,95 +544,124 @@
         </div>
     </div>
 
-    <div id="account-modal" class="screen">
-        <section class="modal-card modal-card-wide">
-            <div class="modal-header account-modal-header">
+    <div id="account-modal" class="screen" aria-labelledby="account-modal-title">
+        <section class="modal-card modal-card-wide profile-page">
+            <header class="modal-header account-modal-header">
                 <div class="account-modal-title-wrap">
-                    <h2 id="account-modal-title" data-i18n="account-profile-title">Hesab</h2>
+                    <h2 id="account-modal-title" data-i18n="account-profile">Profil</h2>
                 </div>
                 <button class="btn btn-menu modal-close-btn account-modal-close-btn" id="account-modal-close" type="button" aria-label="Close">×</button>
-            </div>
+            </header>
 
             <div class="account-cabinet">
                 <section class="account-panel account-profile-panel" id="account-profile-panel">
-                    <div class="account-profile-card">
+                    <div class="account-profile-card" id="account-profile-identity">
                         <div class="account-avatar-shell">
-                            <div class="account-avatar" id="account-avatar">D</div>
-                            <button class="icon-btn account-avatar-edit-btn" id="account-edit-avatar-btn" type="button" aria-label="Edit avatar">
-                                <span class="auth-icon auth-icon-camera" data-auth-icon="camera" aria-hidden="true"></span>
-                            </button>
+                            <div class="account-avatar" id="account-avatar" aria-hidden="true">D</div>
                         </div>
                         <div class="account-profile-copy">
                             <div class="account-profile-name" id="account-profile-name">Domino Player</div>
                             <div class="account-profile-meta" id="account-profile-meta" data-i18n="account-guest-profile">Qonaq profil</div>
                         </div>
                     </div>
-                    <div class="account-profile-tabs" id="account-profile-tabs">
-                        <button type="button" class="account-profile-tab" data-profile-tab="skins" data-i18n="account-skins-vault">Table skins</button>
-                        <button type="button" class="account-profile-tab" data-profile-tab="gifts" data-i18n="account-gift-vault">Gift vault</button>
+                    <div class="account-profile-tabs" id="account-profile-tabs" role="group" aria-label="Profile">
+                        <button type="button" class="account-profile-tab" data-profile-tab="overview" aria-controls="account-overview-panel" aria-pressed="true" data-i18n="account-overview">Statistika</button>
+                        <button type="button" class="account-profile-tab" data-profile-tab="skins" aria-controls="account-skins-panel" aria-pressed="false" data-i18n="account-collection">Kolleksiya</button>
+                        <button type="button" class="account-profile-tab" data-profile-tab="gifts" aria-controls="account-gifts-panel" aria-pressed="false" data-i18n="account-gifts-tab">Hədiyyələr</button>
+                        <button type="button" class="account-profile-tab" data-profile-tab="settings" aria-controls="account-settings-panel" aria-pressed="false" data-i18n="account-settings">Ayarlar</button>
                     </div>
-                    <div class="account-stats-grid" id="account-stats-grid">
-                        <div class="account-stat-card">
-                            <span data-i18n="account-rating">Reyting</span>
-                            <strong id="account-rating-value">1000</strong>
+                    <section class="profile-tab-panel" id="account-overview-panel">
+                        <div class="account-stats-grid" id="account-stats-grid">
+                            <div class="account-stat-card"><span data-i18n="account-rating">Reyting</span><strong id="account-rating-value">1000</strong></div>
+                            <div class="account-stat-card"><span data-i18n="account-coins">Coin</span><strong id="account-coins-value">0</strong></div>
+                            <div class="account-stat-card"><span data-i18n="account-matches">Oyunlar</span><strong id="account-matches-value">0</strong></div>
+                            <div class="account-stat-card"><span data-i18n="account-wins">Qələbələr</span><strong id="account-wins-value">0</strong></div>
                         </div>
-                        <div class="account-stat-card">
-                            <span data-i18n="account-coins">Coin</span>
-                            <strong id="account-coins-value">0</strong>
-                        </div>
-                        <div class="account-stat-card">
-                            <span data-i18n="account-matches">Oyunlar</span>
-                            <strong id="account-matches-value">0</strong>
-                        </div>
-                        <div class="account-stat-card">
-                            <span data-i18n="account-wins">Qələbələr</span>
-                            <strong id="account-wins-value">0</strong>
-                        </div>
-                    </div>
-                    <div class="account-gifts is-hidden" id="account-gifts-panel">
-                        <div class="section-kicker" data-i18n="account-gift-vault">Gift vault</div>
-                        <div id="account-gifts-list" class="gift-inventory-grid"></div>
-                    </div>
-                    <div class="account-skins is-hidden" id="account-skins-panel">
-                        <div class="section-kicker" data-i18n="account-skins-vault">Table skins</div>
-                        <p class="modal-desc" data-i18n="account-skins-desc">Owned table skins appear here. Pick one to apply it to the table.</p>
+                        <div class="account-mode-stats" id="account-mode-stats"></div>
+                        <section class="account-history" id="account-history-panel">
+                            <h3 data-i18n="account-history">Son oyunlar</h3>
+                            <div id="account-history-list" class="room-player-list"></div>
+                        </section>
+                    </section>
+                    <section class="profile-tab-panel account-skins is-hidden" id="account-skins-panel">
+                        <h3 data-i18n="cosmetic-category-tables">Masalar</h3>
                         <div id="account-skins-list" class="table-skin-grid account-skins-grid"></div>
-                    </div>
-                    <div class="settings-grid compact-grid">
-                        <div class="settings-group field-span-2">
-                            <label data-i18n="account-name">Ad</label>
-                            <input type="text" id="account-display-name-input" data-i18n="placeholder-player-name" maxlength="24" placeholder="Player">
+                        <h3 data-i18n="cosmetic-category-tiles">Daşlar</h3>
+                        <div id="account-tile-skins-list" class="table-skin-grid account-skins-grid"></div>
+                        <p id="account-cosmetics-status" class="profile-settings-notice" role="status"></p>
+                        <button class="btn btn-menu profile-shop-link" id="account-cosmetics-open-btn" type="button" data-i18n="account-skins-open-shop">Mağazaya keç</button>
+                    </section>
+                    <section class="profile-tab-panel account-gifts is-hidden" id="account-gifts-panel">
+                        <h3 data-i18n="account-gift-vault">Hədiyyə anbarı</h3>
+                        <div id="account-gifts-list" class="gift-inventory-grid"></div>
+                    </section>
+                    <section class="profile-tab-panel is-hidden" id="account-settings-panel">
+                        <div class="profile-settings-section">
+                            <h3 data-i18n="account-settings-game">Oyun</h3>
+                            <div class="profile-settings-row">
+                                <label for="start-lang-select" data-i18n="account-settings-language">Dil</label>
+                                <select id="start-lang-select" class="profile-select">
+                                    <option value="az">Azərbaycan dili</option>
+                                    <option value="ru">Русский</option>
+                                    <option value="en">English</option>
+                                </select>
+                            </div>
+                            <details class="audio-settings">
+                                <summary data-i18n="audio-settings">Səs ayarları</summary>
+                                <div class="audio-settings-fields">
+                                    <label class="audio-setting-toggle">
+                                        <input type="checkbox" data-audio-pref="effects">
+                                        <span data-i18n="audio-effects">Oyun səsləri</span>
+                                    </label>
+                                    <label class="audio-setting-volume">
+                                        <span data-i18n="audio-effects-volume">Oyun səslərinin səviyyəsi</span>
+                                        <input type="range" min="0" max="100" step="5" value="55" data-audio-pref="effectsVolume">
+                                        <output aria-hidden="true">55%</output>
+                                    </label>
+                                    <label class="audio-setting-toggle">
+                                        <input type="checkbox" id="start-sound-reaction-enabled" data-sound-reaction-enabled checked>
+                                        <span data-sound-reaction-enabled-label>Rəqiblərin səsli reaksiyaları</span>
+                                    </label>
+                                    <label class="audio-setting-toggle">
+                                        <input type="checkbox" data-audio-pref="music">
+                                        <span data-i18n="audio-music">Fon musiqisi</span>
+                                    </label>
+                                    <label class="audio-setting-volume">
+                                        <span data-i18n="audio-music-volume">Musiqinin səs səviyyəsi</span>
+                                        <input type="range" min="0" max="100" step="5" value="25" data-audio-pref="musicVolume">
+                                        <output aria-hidden="true">25%</output>
+                                    </label>
+                                    <p class="audio-settings-note" data-i18n="audio-voice-independent">Bu ayarlar səsli çata aid deyil.</p>
+                                    <p class="audio-settings-note" data-audio-unavailable data-i18n="audio-unavailable" hidden>Bu cihazda oyun səsi əlçatan deyil.</p>
+                                </div>
+                            </details>
+                            <div id="account-practice-settings-mount"></div>
+                            <button class="profile-settings-action" id="open-solo-modal-btn" type="button" data-i18n="account-settings-custom-match">Fərdi oyun</button>
                         </div>
-                    </div>
+                        <div class="profile-settings-section" id="account-studio-settings"></div>
+                        <section class="profile-settings-section" id="account-personal-settings">
+                            <h3 data-i18n="account-settings-account">Hesab</h3>
+                            <button class="profile-settings-action" id="account-edit-name-btn" type="button"><span data-i18n="account-edit-name">Adı dəyiş</span></button>
+                            <button class="profile-settings-action" id="account-edit-avatar-btn" type="button"><span data-i18n="account-change-avatar-title">Avatarı yenilə</span></button>
+                            <button class="profile-settings-action profile-settings-signout" id="account-logout-btn" type="button"><span data-i18n="account-logout">Çıxış</span></button>
+                        </section>
+                        <section class="profile-settings-section" id="account-auth-panel">
+                            <h3 data-i18n="account-auth-title">Hesaba daxil ol</h3>
+                            <p class="profile-settings-notice" data-i18n="account-auth-desc">Reytinqini və oyun tarixçəni saxla.</p>
+                            <div class="account-auth-actions">
+                                <button class="btn btn-social" id="google-login-btn" type="button"><span data-i18n="account-google">Google ilə giriş</span></button>
+                                <button class="btn btn-social" id="apple-login-btn" type="button"><span data-i18n="account-apple">Apple ID ilə giriş</span></button>
+                                <div id="account-status" class="room-summary" role="status"></div>
+                            </div>
+                        </section>
+                        <section class="profile-settings-section">
+                            <h3 data-i18n="account-settings-legal">Məlumat</h3>
+                            <a class="profile-settings-action" href="terms.html" target="_blank" rel="noopener noreferrer" data-i18n="account-settings-terms">İstifadə şərtləri</a>
+                            <a class="profile-settings-action" href="privacy.html" target="_blank" rel="noopener noreferrer" data-i18n="account-privacy-link">Məxfilik siyasəti</a>
+                            <a class="profile-settings-action" href="terms.html#conduct" target="_blank" rel="noopener noreferrer" data-i18n="account-conduct-link">Davranış qaydaları</a>
+                        </section>
+                    </section>
                 </section>
-
-                <section class="account-panel account-auth-panel" id="account-auth-panel">
-                    <div class="account-auth-hero">
-                        <p class="section-kicker" data-i18n="account-auth-kicker">Giriş</p>
-                        <h3 data-i18n="account-auth-title">Hesaba daxil ol</h3>
-                        <p class="account-auth-copy" data-i18n="account-auth-desc">Reytinqin, oyun tarixçən və Google girişi üçün hesabına daxil ol.</p>
-                    </div>
-
-                    <div class="account-auth-actions">
-                        <button class="btn btn-social" id="google-login-btn" type="button" data-i18n="account-google">Google ilə giriş</button>
-                        <button class="btn btn-social" id="apple-login-btn" type="button" data-i18n="account-apple">Apple ID ilə giriş</button>
-                        <div id="account-status" class="room-summary"></div>
-                    </div>
-                    <p class="account-legal-copy">
-                        <span data-i18n="account-legal-prefix">Davam etməklə siz</span>
-                        <a href="terms.html" target="_blank" rel="noopener noreferrer" data-i18n="account-legal-link">İstifadəçi razılaşmasını</a>
-                        <span data-i18n="account-legal-and">və</span>
-                        <a href="privacy.html" target="_blank" rel="noopener noreferrer" data-i18n="account-privacy-link">Privacy Policy</a>
-                        <span data-i18n="account-legal-and">və</span>
-                        <a href="terms.html#conduct" target="_blank" rel="noopener noreferrer" data-i18n="account-conduct-link">Davranış qaydaları</a>
-                        <span data-i18n="account-legal-suffix">qəbul edirsiniz.</span>
-                    </p>
-                </section>
-            </div>
-
-            <div class="account-history is-hidden" id="account-history-panel">
-                <div class="section-kicker" data-i18n="account-history">Son oyunlar</div>
-                <div id="account-history-list" class="room-player-list"></div>
             </div>
         </section>
     </div>
@@ -786,17 +768,17 @@
 
     <div id="round-end-screen" class="screen overlay result-overlay-test">
         <div class="overlay-content">
-            <button class="btn-review-toggle">👁️</button>
+            <button class="btn-review-toggle" type="button" aria-label="Show board"><span aria-hidden="true">👁️</span></button>
             <h2 id="round-end-title"></h2>
             <div id="round-end-details"></div>
             <button class="btn btn-primary" id="next-round-btn" data-i18n="round-end-next">Davam et</button>
         </div>
-        <div class="review-mode-tip" data-i18n="review-mode-tip"></div>
+        <button class="review-mode-tip" type="button" data-i18n="review-mode-return">Back to results</button>
     </div>
 
     <div id="game-over-screen" class="screen overlay result-overlay-test">
         <div class="overlay-content">
-            <button class="btn-review-toggle">👁️</button>
+            <button class="btn-review-toggle" type="button" aria-label="Show board"><span aria-hidden="true">👁️</span></button>
             <h2 id="game-over-title"></h2>
             <div id="game-over-details"></div>
             <div class="game-over-actions">
@@ -804,7 +786,7 @@
                 <button class="btn btn-menu" id="game-over-quit-btn" data-i18n="game-over-quit">Çıxış</button>
             </div>
         </div>
-        <div class="review-mode-tip" data-i18n="review-mode-tip"></div>
+        <button class="review-mode-tip" type="button" data-i18n="review-mode-return">Back to results</button>
     </div>
 
     <script src="js/vendor/colyseus.js" defer></script>
@@ -816,7 +798,7 @@
     <script src="shared/domino-board-core.cjs" defer></script>
     <script src="shared/domino-rulesets.cjs" defer></script>
     <script src="js/network.js?v=baku-reactions-1" defer></script>
-    <script type="module" src="js/app.js?v=baku-6" defer></script>
+    <script type="module" src="js/app.js?v=baku-8" defer></script>
     <script>
         (() => {
             const SW_VERSION = 'browser-baku-offline-v6';

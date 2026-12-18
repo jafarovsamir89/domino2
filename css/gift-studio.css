@@ -99,3 +99,117 @@
     flex: 0 0 44px; width: 44px; min-width: 44px; max-width: 44px; min-height: 44px;
     padding: 0; display: grid; place-items: center; border-radius: 50%;
 }
+
+/* The shop gallery is a modal sheet; the same picker stays nonmodal during a match. */
+#gift-shop-dialog {
+    box-sizing: border-box;
+    width: min(520px, calc(100vw - 20px));
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+    color: #f8f1e4;
+}
+#gift-shop-dialog::backdrop { background: #08101acc; }
+#gift-shop-dialog #gift-picker {
+    box-sizing: border-box;
+    position: relative;
+    width: 100%;
+    max-height: min(700px, calc(100vh - 32px), calc(100dvh - 32px));
+    inset: auto;
+    transform: none;
+    margin: 0;
+    padding: 13px;
+    gap: 12px;
+    overflow: hidden;
+    border-radius: 17px;
+    --gift-card-art-size: clamp(62px, 18vw, 92px);
+    border-color: #746751;
+    background: #171f27;
+    backdrop-filter: none;
+    box-shadow: 0 16px 54px #000a;
+}
+#gift-shop-dialog .gift-picker-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    grid-auto-rows: max-content;
+    overscroll-behavior: contain;
+}
+#gift-shop-dialog .gift-choice-visual {
+    position: relative;
+    height: var(--gift-card-art-size);
+    flex: 0 0 var(--gift-card-art-size);
+    aspect-ratio: auto;
+}
+#gift-shop-dialog .gift-choice-visual .gift-art {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+}
+#gift-shop-dialog .gift-choice-visual .gift-art-object {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 77%;
+    height: 88%;
+    object-fit: contain;
+}
+#gift-shop-dialog .gift-picker-title { font-size: clamp(1.15rem, 4vw, 1.45rem); }
+#gift-shop-dialog .gift-picker-menubar {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px !important;
+    padding: 3px;
+    border-radius: 12px;
+    background: #10161c;
+}
+#gift-shop-dialog .gift-picker-menubar button {
+    min-width: 0;
+    display: grid;
+    place-items: center;
+    padding: 4px 2px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    box-shadow: none;
+    font-size: .81rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+#gift-shop-dialog .gift-picker-menubar button[aria-pressed="true"] {
+    background: #e8d3a7;
+    color: #1b1a17;
+    border-color: #e8d3a7;
+    font-weight: 750;
+}
+#gift-shop-dialog .gift-picker-menubar #gift-shop-inbox { color: #f3d9a7; }
+#gift-shop-dialog .gift-recipient-chip { background: #1b2d29; color: #e5f1ed; border: 1px solid #5d8075; }
+#gift-shop-dialog .gift-choice {
+    min-height: calc(var(--gift-card-art-size) + 78px);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    background: #212b34;
+    border-color: #46525d;
+    box-shadow: none;
+}
+#gift-shop-dialog .gift-choice-cost { margin-top: auto; }
+#gift-shop-dialog .gift-choice[aria-pressed="true"] { background: #30312e; border-color: #efd19a; }
+#gift-shop-dialog .gift-choice-meta { display: none; }
+#gift-shop-dialog .gift-confirm {
+    z-index: 2;
+    grid-template-columns: minmax(0,1fr);
+    background: #1c252d;
+    box-shadow: 0 5px 13px #0b111cbb;
+}
+.gift-shop-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gift-shop-actions button { min-height: 44px; min-width: 0; padding: 5px 9px; white-space: normal; }
+#cosmetics-gifts-open { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+
+.gift-art--animated[data-motif="bubbles"] .gift-art-motif { animation-name: gift-studio-steam; }

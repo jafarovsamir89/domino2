@@ -157,8 +157,9 @@
 }
 
 #game-screen {
-    /* Preserve the selected table skin at the border, not behind the pips. */
-    background-image: radial-gradient(ellipse at center, #20374C 0%, #20374Cf7 55%, #152638e8 86%, #101A26d9 100%), var(--table-skin-image), linear-gradient(#2C4760, #142536);
+    /* Leave the chosen material visible; the neutral vignette keeps tiles and HUD legible. */
+    --table-skin-image: url("/assets/cosmetics/table/club-olive.svg");
+    background-image: var(--table-skin-overlay), var(--table-skin-image), linear-gradient(#2a3d35, #16241f);
 }
 #game-screen .game-header {
     background: #142536e8;

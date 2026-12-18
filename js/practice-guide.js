@@ -61,7 +61,7 @@ function localized(tag, id, t, attributes = {}) {
 }
 
 export function mountPracticeGuide(app) {
-    const mount = document.querySelector('.baku-quick-play');
+    const mount = document.getElementById('account-practice-settings-mount');
     if (!mount || document.getElementById('practice-options')) return;
     const t = (id) => app.t(id);
     let storage;

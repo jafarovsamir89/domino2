@@ -1,0 +1,254 @@
+/* Profile is a page, not a stack of dialogs. One selected section at a time. */
+#account-modal.screen {
+    --profile-base: #181f1b;
+    --profile-ink: #f2ead8;
+    --profile-muted: #b3c2b9;
+    --profile-rule: #526054;
+    --profile-accent: #e1c394;
+    background: var(--profile-base);
+    color: var(--profile-ink);
+}
+#account-modal .profile-page {
+    width: min(100%, 650px);
+    padding: 0 0 max(24px, env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+}
+#account-modal .account-modal-header {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    height: auto;
+    min-height: 57px;
+    padding: max(6px, env(safe-area-inset-top)) clamp(14px, 4vw, 24px) 6px;
+    border-bottom: 1px solid var(--profile-rule);
+    background: var(--profile-base);
+    backdrop-filter: none;
+}
+#account-modal .account-modal-title-wrap h2 { font-size: 1.075rem; font-weight: 700; color: var(--profile-ink); }
+#account-modal #account-modal-close {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    border-color: var(--profile-rule);
+    background: transparent;
+    color: var(--profile-muted);
+}
+#account-modal #account-modal-close:hover { background: #1b2b28; color: var(--profile-ink); border-color: var(--profile-rule); }
+#account-modal .account-cabinet { display: block; padding: 0 clamp(14px, 4vw, 24px); }
+#account-modal .account-profile-panel {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+#account-modal .account-profile-card {
+    padding: 22px 0 18px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    align-items: center;
+}
+#account-modal .account-avatar-shell,
+#account-modal .account-avatar {
+    flex: 0 0 54px;
+    width: 54px;
+    height: 54px;
+}
+#account-modal .account-avatar {
+    background: #293832;
+    border: 1px solid #5b6857;
+    color: var(--profile-accent);
+    border-radius: 12px;
+    box-shadow: none;
+    font-size: 1.25rem;
+}
+#account-modal .account-profile-name { color: var(--profile-ink); font-size: 1.38rem; font-weight: 700; }
+#account-modal .account-profile-meta { color: var(--profile-muted); font-size: .76rem; overflow-wrap: anywhere; }
+#account-modal .account-profile-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    border: 0;
+    border-bottom: 1px solid var(--profile-rule);
+    background: none;
+    border-radius: 0;
+    margin: 0 0 20px;
+    padding: 0;
+}
+#account-modal .account-profile-tab {
+    height: auto;
+    min-height: 44px;
+    min-width: 0;
+    padding: 5px 2px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    transition: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: var(--profile-muted);
+    font-size: clamp(.74rem, 2.3vw, .85rem);
+    font-weight: 600;
+}
+#account-modal .account-profile-tab.is-active {
+    background: none;
+    border: 0;
+    border-bottom: 2px solid var(--profile-accent);
+    color: var(--profile-accent);
+    box-shadow: none;
+}
+#account-modal .profile-tab-panel { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+#account-modal h3 { color: var(--profile-ink); margin: 0; font-size: 1rem; font-weight: 650; }
+#account-modal .account-stats-grid,
+#account-modal .account-mode-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    border-top: 1px solid var(--profile-rule);
+    border-bottom: 1px solid var(--profile-rule);
+}
+#account-modal .account-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#account-modal .account-mode-stats { margin-top: 20px; }
+#account-modal .account-stat-card {
+    min-width: 0;
+    padding: 11px 6px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow-wrap: anywhere;
+}
+#account-modal .account-stat-card + .account-stat-card { border-left: 1px solid var(--profile-rule); }
+#account-modal .account-stats-grid .account-stat-card { text-align: center; white-space: normal; }
+#account-modal .account-stat-card span {
+    color: var(--profile-muted);
+    font-size: .72rem;
+    line-height: 1.3;
+    letter-spacing: 0;
+    text-transform: none;
+}
+#account-modal .account-stat-card strong {
+    color: var(--profile-ink);
+    font-size: 1.05rem;
+    font-variant-numeric: tabular-nums;
+}
+#account-modal .account-mode-stat-card { padding-inline: 11px; }
+#account-modal .account-mode-stat-meta { color: var(--profile-muted); line-height: 1.5; }
+#account-modal .account-history {
+    margin: 22px 0 0;
+    padding: 0;
+    color: var(--profile-muted);
+    text-align: start;
+}
+#account-modal .account-history h3,
+#account-modal :is(#account-gifts-panel, #account-skins-panel) h3 { margin-bottom: 12px; }
+#account-modal #account-skins-panel h3:not(:first-child) { margin-top: 20px; }
+#account-modal .account-history .room-summary { margin-top: 10px; text-align: start; }
+#account-modal .profile-settings-section { margin: 0 0 22px; border-bottom: 1px solid var(--profile-rule); }
+#account-modal .profile-settings-section:empty { display: none; }
+#account-modal .profile-settings-section h3 {
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--profile-rule);
+}
+#account-modal .account-profile-panel:has(#account-profile-tabs.is-hidden) { padding-top: 18px; }
+#account-modal .profile-settings-section .account-auth-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    padding-bottom: 10px;
+}
+#account-modal .profile-settings-section .account-auth-actions button { min-height: 44px; }
+#account-modal #account-status:empty { display: none; }
+#account-modal :is(.profile-settings-row, .profile-settings-action, .audio-settings > summary, #practice-options > summary, #practice-rules-open) {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 48px;
+    padding: 7px 2px;
+    text-align: start;
+    background: none;
+    color: var(--profile-ink);
+    border: 0;
+    border-radius: 0;
+    border-bottom: 1px solid var(--profile-rule);
+    font: inherit;
+    font-size: .92rem;
+    font-weight: 550;
+    text-decoration: none;
+    box-shadow: none;
+}
+#account-modal .profile-settings-section > :last-child { border-bottom: 0; }
+#account-modal :is(.profile-settings-action, #practice-rules-open):hover { color: var(--profile-accent); }
+#account-modal :is(.profile-settings-action, #practice-rules-open)::after,
+#account-modal :is(.audio-settings, #practice-options) > summary::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    margin-inline: 0 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+    color: var(--profile-muted);
+}
+#account-modal :is(.audio-settings, #practice-options)[open] > summary::after { transform: rotate(45deg); }
+#account-modal :is(.audio-settings, #practice-options) > summary::marker { content: ""; }
+#account-modal :is(.audio-settings, #practice-options) > summary::-webkit-details-marker { display: none; }
+#account-modal :is(.audio-settings, #practice-options) {
+    padding: 0;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    background: none;
+}
+#account-modal :is(.audio-settings-fields, .practice-options-row) {
+    padding: 4px 8px 10px;
+    border-bottom: 1px solid var(--profile-rule);
+}
+#account-modal .audio-setting-volume > span,
+#account-modal .audio-setting-toggle span { font-size: .85rem; overflow-wrap: anywhere; }
+#account-modal .practice-help-bar { display: block; }
+#account-modal .practice-options-row { color: var(--profile-muted); }
+#account-modal :is(.profile-select, #practice-difficulty) {
+    background: #1c2d29;
+    border: 1px solid var(--profile-rule);
+    border-radius: 8px;
+    color: var(--profile-ink);
+    max-width: 72%;
+    min-height: 38px;
+    padding: 4px 8px;
+    font: inherit;
+    color-scheme: dark;
+}
+#account-modal .profile-settings-action > .auth-icon { display: none; }
+#account-modal .profile-settings-signout { color: #f3b5a4; }
+#account-modal .profile-settings-notice { color: var(--profile-muted); font-size: .85rem; line-height: 1.48; margin: 9px 0; }
+#account-modal #account-cosmetics-status:empty { display: none; }
+#account-modal .profile-shop-link { min-height: 44px; margin-top: 12px; }
+#account-modal .gift-inventory-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+#account-modal .gift-inventory-card { min-width: 0; border-radius: 10px; background: #1a2825; border: 1px solid var(--profile-rule); }
+#account-modal .gift-inventory-top { min-width: 0; }
+#account-modal .gift-inventory-copy { overflow-wrap: anywhere; }
+#account-modal .gift-inventory-actions { flex-wrap: wrap; }
+#account-modal .gift-inventory-actions .btn { min-height: 44px; width: auto; max-width: 100%; white-space: normal; }
+#account-modal :is(button, a, select, input, summary):focus-visible { outline: 2px solid var(--profile-accent); outline-offset: 2px; }
+#account-modal :is(.profile-tab-panel,.account-profile-tabs,.profile-settings-section,.account-profile-card,.profile-settings-action).is-hidden { display: none; }
+
+@media (max-width: 360px) {
+    #account-modal .account-stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    #account-modal .account-stats-grid .account-stat-card:nth-child(3) { border-left: 0; }
+    #account-modal .account-stats-grid .account-stat-card:nth-child(n+3) { border-top: 1px solid var(--profile-rule); }
+}
+
+#start-screen.auth-required .start-topbar .start-profile-group { display: flex !important; }
+.profile-avatar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-avatar-actions .btn { min-height: 44px; }

@@ -127,7 +127,12 @@ const TABLE_SKIN_COIN_PRICE = 1500;
 const DEFAULT_TILE_SKINS = [
   { key: "tiles_default", name: "Classic Ivory", description: "The original ivory dominoes." },
   { key: "tiles_onyx", name: "Baku Onyx", description: "Black dominoes with pale pips and gold trim." },
-  { key: "tiles_ocean", name: "Caspian Ocean", description: "Ocean-blue dominoes with bright pips." }
+  { key: "tiles_ocean", name: "Caspian Ocean", description: "Ocean-blue dominoes with bright pips." },
+  { key: "tiles_travertine", name: "Travertine", description: "Warm limestone dominoes with dark pips." },
+  { key: "tiles_celadon", name: "Celadon", description: "Pale green ceramic with dark pips." },
+  { key: "tiles_garnet", name: "Garnet", description: "Garnet enamel with light pips." },
+  { key: "tiles_amethyst", name: "Amethyst", description: "Dark violet with light pips." },
+  { key: "tiles_amber", name: "Amber", description: "Honey resin with dark pips." }
 ] as const;
 const DEFAULT_TILE_SKIN_KEY = DEFAULT_TILE_SKINS[0].key;
 const PAID_TILE_SKINS = DEFAULT_TILE_SKINS.slice(1);

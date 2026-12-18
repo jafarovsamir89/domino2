@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640">
+  <defs>
+    <linearGradient id="material" x2=".15" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#275471"/><stop offset="1" stop-color="#173745"/>
+    </linearGradient>
+    <pattern id="grain" width="5" height="5" patternUnits="userSpaceOnUse">
+      <path d="M0 1h2m1 3h2M1 0v1m3 1v2" stroke="#ffffff" opacity=".10" stroke-width="1"/>
+      <path d="M1 3h2m1-2h1" stroke="#060d0c" opacity=".14" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <path fill="#17272d" d="M0 0h960v640H0z"/>
+  <rect x="10" y="10" width="940" height="620" rx="30" fill="url(#material)"/>
+  <rect x="10" y="10" width="940" height="620" rx="30" fill="url(#grain)"/>
+
+  <rect x="14" y="14" width="932" height="612" rx="26" fill="none" stroke="#17272d" stroke-opacity=".80" stroke-width="8"/>
+  <path d="M22 310V42q0-20 20-20h280m316 0h280q20 0 20 20v268m0 20v268q0 20-20 20H638m-316 0H42q-20 0-20-20V330" fill="none" stroke="#7da3a6" stroke-opacity=".54" stroke-width="1.75"/>
+  <path d="M27 320h48m810 0h48" fill="none" stroke="#7da3a6" stroke-opacity=".44" stroke-width="2"/>
+</svg>

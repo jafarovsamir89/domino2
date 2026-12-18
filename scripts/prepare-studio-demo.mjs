@@ -1,6 +1,7 @@
 import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { studioCatalogSource } from "./studio-demo/cosmetics-catalog.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const original = resolve(root, "www");
@@ -27,6 +28,7 @@ const policy = [
 html = html.replace(charset, charset + `
     <meta name="domino-studio-build" content="offline-tester">
     <meta http-equiv="Content-Security-Policy" content="${policy}">
+    <script src="studio-demo/catalog.js"></script>
     <script src="studio-demo/fixture.js"></script>
     <script src="studio-demo/bootstrap.js"></script>`)
   .replace("</head>", '    <link rel="stylesheet" href="studio-demo/demo.css">\n</head>');
@@ -38,5 +40,6 @@ for (const name of modules) {
   const src = resolve(root, "scripts/studio-demo", name);
   await copyFile(src, resolve(out, "studio-demo", name));
 }
+await writeFile(resolve(out, "studio-demo/catalog.js"), studioCatalogSource);
 await writeFile(resolve(out, "index.html"), html);
 console.log("Prepared isolated Studio tester web bundle.");

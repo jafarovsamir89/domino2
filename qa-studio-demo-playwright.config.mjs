@@ -5,10 +5,10 @@ export default defineConfig({
     use: {
         serviceWorkers: "block",
         actionTimeout: 9000,
-        trace: "retain-on-failure",
+        trace: process.env.DOMINO_STUDIO_QA_TRACE === "off" ? "off" : "retain-on-failure",
         launchOptions: {
             executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
-            args: ["--host-resolver-rules=MAP *.simplesoft.az ~NOTFOUND"],
+            args: ["--disable-gpu", "--host-resolver-rules=MAP *.simplesoft.az ~NOTFOUND"],
         },
     },
 });

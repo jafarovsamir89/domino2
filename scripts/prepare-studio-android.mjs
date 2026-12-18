@@ -4,7 +4,7 @@ import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const [dir, version = "27"] = process.argv.slice(2);
+const [dir, version = "28"] = process.argv.slice(2);
 if (!dir || !/^[1-9][0-9]{0,7}$/.test(version) || Number(version) <= 26) {
   throw Error("Usage: node scripts/prepare-studio-android.mjs <new-output-dir> [version-code>26]");
 }
@@ -44,7 +44,7 @@ await mutate("app/build.gradle", text => {
   const oldName = /versionName\s+"[^"]+"/;
   if (!oldApplication.test(text) || !oldVersion.test(text) || !oldName.test(text)) throw Error("Android application defaults changed");
   return text.replace(oldApplication, 'applicationId "az.simplesoft.dominotelefon.studio"')
-    .replace(oldVersion, "versionCode " + version).replace(oldName, 'versionName "1.20-studio-test"')
+    .replace(oldVersion, "versionCode " + version).replace(oldName, 'versionName "1.21-studio-test"')
     .replace(/^\s*implementation "com\.google\.android\.gms:play-services-auth:[^"]+"\s*$/m, "");
 });
 await mutate("app/src/main/AndroidManifest.xml", text => {

@@ -61,7 +61,7 @@ for (const width of [390, 320]) {
         await page.goto(origin + "/index.html");
         await expect(tester).toBeVisible();
         await expect(page.getByTestId("guest-play")).toBeVisible();
-        await expect(page.locator("#studio-demo-status")).toBeVisible();
+        await expect(page.locator("#studio-demo-status")).toBeHidden();
         await noOverflow();
         await screenshot("guest");
         await tester.click();
@@ -128,7 +128,9 @@ for (const width of [390, 320]) {
         await page.locator('[data-cosmetic-category="table"]').click();
         await expect(buyTable).toHaveClass(/is-selected/);
         await page.locator("#cosmetics-shop-modal-close").click();
-        await page.locator("#studio-demo-status > summary").click();
+        await page.locator("#account-btn").click();
+        await page.locator("[data-profile-tab=settings]").click();
+        await expect(page.locator("#studio-demo-status")).toBeVisible();
         await page.locator("#studio-reset-data").click();
         await page.locator("#studio-reset-confirm").click();
         await expect(tester).toBeVisible();
@@ -150,3 +152,136 @@ for (const width of [390, 320]) {
         expect(localApiNetwork).toEqual([]);
     });
 }
+
+test("Studio profile tabs and settings work at 320px including local name, avatar, and policy links", async ({ page }, info) => {
+    test.skip(!enabled, "opt-in QA for separately generated local preview");
+    test.setTimeout(110000);
+    const origin = loopback(process.env.DOMINO_STUDIO_DEMO_URL);
+    await page.setViewportSize({ width: 320, height: 620 });
+    const outbound = await isolate(page, origin);
+    const profile = page.locator("#account-modal");
+    const tab = key => page.locator(`[data-profile-tab="${key}"]`);
+    const afterLoad = () => page.waitForFunction(() => window.game?.authResolved && window.game?.accountOnline);
+    const screenshot = name => page.screenshot({ path: info.outputPath(name + ".png") });
+
+    await page.goto(origin + "/index.html");
+    await page.locator("#account-btn").click();
+    await expect(page.locator("#account-settings-panel")).toBeVisible();
+    await expect(page.locator("#account-personal-settings")).toBeHidden();
+    await expect(tab("overview")).toBeHidden();
+    await expect(page.locator("#google-login-btn, #apple-login-btn")).toHaveCount(2);
+    await expect(page.locator("#google-login-btn")).toBeHidden();
+    await page.locator("#start-lang-select").selectOption("en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.locator("#practice-options summary").click();
+    await page.locator("#practice-difficulty").selectOption("hard");
+    await page.locator("#practice-rules-open").click();
+    await expect(page.locator("#practice-rules-dialog")).toBeVisible();
+    await expect(page.locator("#practice-rules-heading")).toContainText("365");
+    await screenshot("04-rules");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#practice-rules-open")).toBeFocused();
+    await page.locator("#account-settings-panel .audio-settings summary").click();
+    await page.locator('#account-settings-panel [data-audio-pref="music"]').check();
+    await page.locator('#account-settings-panel [data-audio-pref="effects"]').uncheck();
+    await page.locator("#start-sound-reaction-enabled").uncheck();
+    await expect(page.locator("#start-sound-reaction-enabled")).not.toBeChecked();
+    await page.locator("#start-lang-select").selectOption("ru");
+    await page.locator("#studio-profile-login").click();
+    await afterLoad();
+    await page.locator("#account-btn").click();
+    await expect(profile).toBeVisible();
+    await expect(tab("overview")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#account-rating-value")).toHaveText("1248");
+    await expect(page.locator("#account-history-list .account-history-chip")).toHaveCount(2);
+    await expect(page.locator("#account-coins-value")).toHaveText("25000");
+    await screenshot("03-overview");
+    await tab("skins").click();
+    await expect(page.locator("#account-overview-panel")).toBeHidden();
+    await expect(page.locator("#account-skins-list [data-skin-key]")).toHaveCount(1);
+    await expect(page.locator("#account-tile-skins-list [data-skin-key]")).toHaveCount(1);
+    await screenshot("05-collection");
+
+    await tab("gifts").click();
+    await expect(page.locator("#account-gifts-list .gift-inventory-card").first()).toBeVisible();
+    await expect(page.locator("#account-skins-list")).toBeHidden();
+    const giftContainment = await page.locator("#account-gifts-list .gift-inventory-card").evaluateAll(cards =>
+        cards.every(card => {
+            const cardRight = card.getBoundingClientRect().right;
+            return [...card.querySelectorAll("button")].every(button => button.getBoundingClientRect().right <= cardRight);
+        }));
+    expect(giftContainment).toBe(true);
+    await screenshot("06-gifts");
+
+    await tab("settings").click();
+    await expect(page.locator("#start-lang-select")).toHaveValue("ru");
+    await page.locator("#practice-options summary").click();
+    await expect(page.locator("#practice-difficulty")).toHaveValue("hard");
+    await page.locator("#practice-options summary").click();
+    await expect(page.locator('#account-settings-panel [data-audio-pref="music"]')).toBeChecked();
+    await expect(page.locator('#account-settings-panel [data-audio-pref="effects"]')).not.toBeChecked();
+    await expect(page.locator("#start-sound-reaction-enabled")).not.toBeChecked();
+    await screenshot("07-settings");
+    await page.locator("#open-solo-modal-btn").click();
+    await expect(page.locator("#solo-modal")).toBeVisible();
+    await page.locator("#solo-modal-close").click();
+    await expect(tab("settings")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#open-solo-modal-btn")).toBeFocused();
+
+    const name = page.locator("#account-edit-name-btn");
+    await name.click();
+    await page.locator("#account-name-modal-input").fill(" ");
+    await page.locator("#account-name-modal-save").click();
+    await expect(page.locator("#account-name-modal-status")).not.toBeEmpty();
+    await page.locator("#account-name-modal-cancel").click();
+    await expect(name).toBeFocused();
+    await name.click();
+    await page.locator("#account-name-modal-input").fill("Baku QA");
+    await page.locator("#account-name-modal-save").click();
+    await expect(page.locator("#account-profile-name")).toHaveText("Baku QA");
+
+    const avatar = page.locator("#account-edit-avatar-btn");
+    await avatar.click();
+    await page.locator("#account-avatar-modal-close").click();
+    await expect(avatar).toBeFocused();
+    await avatar.click();
+    await page.locator("#account-avatar-modal-cancel").click();
+    await expect(avatar).toBeFocused();
+    await avatar.click();
+    await page.locator("#account-avatar-modal-input").setInputFiles({
+        name: "local-profile-test.png", mimeType: "image/png",
+        buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jU3sAAAAASUVORK5CYII=", "base64")
+    });
+    await expect(page.locator("#account-avatar-modal-preview img")).toBeVisible();
+    await page.locator("#account-avatar-modal-save").click();
+    await expect(page.locator("#account-avatar img")).toBeVisible();
+    await avatar.click();
+    await page.locator("#account-avatar-modal-clear").click();
+    await expect(page.locator("#account-avatar-modal-preview img")).toHaveCount(0);
+    await page.locator("#account-avatar-modal-save").click();
+    await expect(page.locator("#account-avatar img")).toHaveCount(0);
+
+    for (const [file, heading] of [["terms.html", "Terms of Service"], ["privacy.html", "Privacy Policy - Domino Telefon"],
+        ["terms.html#conduct", "Rules of Conduct"]]) {
+        const popupReady = page.waitForEvent("popup");
+        await profile.locator(`a[href="${file}"]`).click();
+        const policy = await popupReady;
+        await expect(policy.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
+        await policy.close();
+    }
+    await page.locator("#studio-reset-data").click();
+    await expect(page.locator("#studio-reset-dialog")).toBeVisible();
+    await page.locator("#studio-reset-cancel").click();
+    await expect(page.locator("#studio-reset-data")).toBeFocused();
+    await page.locator("#account-logout-btn").click();
+    await expect(page.locator("#account-personal-settings")).toBeHidden();
+    const reentry = page.locator("#studio-profile-login");
+    await expect(reentry).toBeVisible();
+    await reentry.click();
+    await afterLoad();
+    await page.locator("#account-btn").click();
+    await expect(page.locator("#account-profile-name")).toHaveText("Baku QA");
+    await page.locator("#account-modal-close").click();
+    await expect(page.locator("#account-btn")).toBeFocused();
+    expect(outbound).toEqual([]);
+});

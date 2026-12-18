@@ -1,5 +1,7 @@
 import { KonvaBoardRenderer } from './konvaBoardRenderer.js?v=baku-toss-2';
 
+import { isEquippableTileSkin } from './cosmetics-catalog.js';
+
 const gsap = window.gsap;
 const ARROW_BUTTON_SIZE = 38;
 const ARROW_BUTTON_SIZE_SMALL = 36;
@@ -143,7 +145,7 @@ export class Renderer {
 
     setTileSkin(skin) {
         const root = document.documentElement;
-        const key = skin === 'tiles_onyx' || skin === 'tiles_ocean' ? skin : '';
+        const key = isEquippableTileSkin(skin) ? skin : '';
         if (key === (root.dataset.dominoTileSkin || '')) return key;
         if (key) root.dataset.dominoTileSkin = key;
         else delete root.dataset.dominoTileSkin;

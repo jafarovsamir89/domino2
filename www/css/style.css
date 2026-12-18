@@ -6206,37 +6206,32 @@ body.is-solo-game .voice-roster-panel {
     transform: scale(1.08);
 }
 
-.screen.overlay.result-overlay-test .overlay-content {
-    transition: opacity 0.25s ease;
-}
-
 .screen.overlay.result-overlay-test.review-mode .overlay-content {
-    opacity: 0.08;
-    pointer-events: none;
+    display: none;
 }
 
 .review-mode-tip {
+    display: none;
     position: absolute;
-    bottom: 24px;
+    bottom: max(24px, env(safe-area-inset-bottom));
     left: 50%;
-    transform: translateX(-50%);
-    background: rgba(15, 25, 35, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: #fff;
-    padding: 8px 16px;
-    border-radius: 20px;
-    font-size: 0.8rem;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.25s ease, transform 0.25s ease;
     z-index: 105;
-    white-space: nowrap;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    transform: translateX(-50%);
+    max-width: calc(100% - 32px);
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid var(--studio-edge, #536e82);
+    border-radius: 22px;
+    background: var(--studio-panel, #182b3d);
+    color: var(--studio-ink, #fff1d7);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
 }
 
 .screen.overlay.result-overlay-test.review-mode .review-mode-tip {
-    opacity: 1;
-    transform: translateX(-50%) translateY(-5px);
+    display: block;
 }
 
 .menu-panel {
@@ -9010,3 +9005,131 @@ body.is-reconnecting .hand-container {
 
 
 
+/* Mobile social polish: keep the title, contact and active controls legible. */
+#coin-shop-modal.screen.is-over-social {
+    position: fixed;
+    inset: 0;
+    z-index: 90020;
+}
+
+.social-hub-screen {
+    height: 100dvh;
+}
+
+.social-hub-header {
+    gap: 10px;
+    padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+}
+
+.social-hub-header-left h1 {
+    font-size: clamp(1.03rem, 4.3vw, 1.2rem);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.social-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.social-hub-header-right .coins-chip {
+    min-height: 40px;
+    border-radius: 22px;
+    padding-inline: 8px 5px;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+}
+
+.social-hub-header-right :is(.social-feedback-trigger, .social-close-btn) {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+}
+
+.friends-sort-label {
+    color: #a6b3c1;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.chat-header-status {
+    white-space: nowrap;
+}
+
+.chat-header-actions :is(.chat-action-btn, .chat-header-profile-action),
+.chat-back-btn {
+    min-width: 40px;
+    min-height: 40px;
+}
+
+.chat-compose-input-wrapper {
+    min-width: 0;
+}
+
+.chat-message-input {
+    min-width: 0;
+    min-height: 44px;
+    padding-inline-end: 48px;
+    font-size: 1rem;
+}
+
+.chat-compose-area :is(.composer-attach-btn, .composer-voice-btn, .chat-send-btn, .composer-emoji-btn) {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.chat-compose-area .composer-emoji-btn {
+    right: 2px;
+    border-radius: 999px;
+}
+
+.chat-compose-area .chat-emoji-picker {
+    bottom: calc(100% + 8px);
+}
+
+#social-center-modal button:focus-visible,
+#social-chats-panel button:focus-visible {
+    outline: 2px solid #a7d2fa;
+    outline-offset: 2px;
+}
+
+@media (max-width: 440px) {
+    /* Profile and leaderboard already show rating. Keep the wallet action. */
+    .social-hub-header-right .rating-chip {
+        display: none;
+    }
+
+    .social-hub-header-right {
+        gap: 6px;
+    }
+
+    .chat-header {
+        display: grid;
+        height: auto;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas: "back person" "actions actions";
+        column-gap: 10px;
+        row-gap: 6px;
+        padding: 8px 12px;
+    }
+
+    .chat-header .chat-back-btn { grid-area: back; }
+    .chat-header .chat-header-profile { grid-area: person; }
+
+    .chat-header .chat-header-actions {
+        grid-area: actions;
+        justify-content: end;
+    }
+
+    .chat-compose-area {
+        gap: 6px;
+        padding-inline: 8px;
+    }
+}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import { studioCatalogSource } from './cosmetics-catalog.mjs';
 
 const source = await readFile(new URL('./fixture.js', import.meta.url), 'utf8');
 
@@ -18,7 +19,7 @@ function boot(origin = 'https://studio-domino.localhost', storage = new Map()) {
             return new Response('unchanged', { status: 202 });
         }
     };
-    vm.runInNewContext(source, { window: fakeWindow, URL, Request, Response, Headers, DOMException });
+    vm.runInNewContext(studioCatalogSource + source, { window: fakeWindow, URL, Request, Response, Headers, DOMException });
     return { w: fakeWindow, fixture: fakeWindow.DominoStudioFixture, outsideCalls, storage };
 }
 
@@ -66,9 +67,14 @@ test('charges virtual coins once, keeps tile and table equip separate, persists 
     const t0 = await req(tiles);
     assert.equal(t0.wallet.spendableBalance, 25000);
     assert.deepEqual(t0.tileSkins.map(x => [x.key, x.price, x.owned, x.equipped]), [
-        ['tiles_default', 0, true, true], ['tiles_onyx', 450, false, false], ['tiles_ocean', 600, false, false]
+        ['tiles_default', 0, true, true], ['tiles_onyx', 450, false, false], ['tiles_ocean', 600, false, false],
+        ['tiles_travertine', 750, false, false], ['tiles_celadon', 850, false, false], ['tiles_garnet', 950, false, false],
+        ['tiles_amethyst', 1100, false, false], ['tiles_amber', 1250, false, false]
     ]);
-    assert.equal((await req(tables)).tableSkins.length, 9);
+    const shelf = (await req(tables)).tableSkins;
+    assert.equal(shelf.length, 6);
+    assert.ok(shelf.every(item => item.assetUrl.includes('/club-')));
+    await req(tables + '/purchase', 'POST', { key: 'table_skin_06' }, 400);
     await req(tiles + '/equip', 'POST', { key: 'tiles_ocean' }, 400);
     await req(tables + '/purchase', 'POST', { key: 'tiles_onyx' }, 400);
     const receipts = await Promise.all([1, 2].map(() => req(tiles + '/purchase', 'POST', { key: 'tiles_onyx' }, 201)));
@@ -94,7 +100,7 @@ test('gifts use a synthetic recipient and never leave the fixture; blocked chang
     const { fixture, req, outsideCalls } = setup();
     const recipient = (await req('/social/friends')).accepted[0].friend.id;
     const initial = await req('/social/gifts/inventory');
-    assert.equal(initial.summary.quantity, 3);
+    assert.equal(initial.summary.quantity, 4);
     const catalog = (await req('/social/gifts/catalog')).items;
     assert.equal(catalog.length, 12);
     await req('/social/gifts/send', 'POST', { giftKey: 'gift_001', recipientPlayerId: 'outside-account' }, 400);
@@ -103,13 +109,74 @@ test('gifts use a synthetic recipient and never leave the fixture; blocked chang
     const receipt = await req('/social/gifts/send', 'POST', { giftKey: 'gift_001', recipientPlayerId: recipient, contextType: 'social' }, 201);
     assert.deepEqual([receipt.ok, receipt.gift.recipientPlayerId, receipt.wallet.balance], [true, recipient, 24000]);
     await req('/social/gifts/send', 'POST', { giftKey: 'gift_001', recipientPlayerId: recipient, fromInventory: true, contextType: 'chat' }, 201);
-    assert.equal((await req('/social/gifts/inventory')).summary.quantity, 2);
+    assert.equal((await req('/social/gifts/inventory')).summary.quantity, 3);
     assert.equal((await req('/social/gifts/history')).sent.length, 2);
     await req('/social/gifts/exchange', 'POST', { giftKey: 'gift_001', quantity: 2 }, 400);
     assert.equal((await req('/social/gifts/exchange', 'POST', { giftKey: 'gift_001', quantity: 1 }, 201)).wallet.balance, 24500);
-    assert.equal((await req('/social/gifts/inventory')).summary.quantity, 1);
+    assert.equal((await req('/social/gifts/inventory')).summary.quantity, 2);
+    const inbox = await req('/social/inbox');
+    assert.equal(inbox.unreadCount, 1);
+    const incoming = inbox.items[0];
+    assert.equal(incoming.payloadJson.senderPlayerId, recipient);
+    assert.equal(incoming.payloadJson.giftKey, 'gift_003');
+    assert.equal((await req('/social/gifts/history')).received.length, 1);
+    await req('/social/inbox/not-yours/read', 'POST', undefined, 404);
+    await req('/social/inbox/' + incoming.id + '/read', 'POST');
+    await req('/social/inbox/' + incoming.id + '/read', 'POST');
+    assert.equal((await req('/social/inbox')).unreadCount, 0);
+    assert.equal((await req('/social/inbox')).items[0].status, 'read');
+    assert.equal((await req('/social/gifts/inventory')).summary.quantity, 2);
+    await req('/social/inbox/' + incoming.id + '/delete', 'POST');
+    assert.equal((await req('/social/inbox')).items.length, 0);
     fixture.reset();
-    assert.equal((await req('/social/gifts/inventory')).summary.quantity, 3);
+    assert.equal((await req('/social/gifts/inventory')).summary.quantity, 4);
     assert.equal((await req('/social/gifts/history')).sent.length, 0);
+    assert.equal((await req('/social/inbox')).unreadCount, 1);
     assert.equal(outsideCalls.length, 0);
+});
+
+test('sample bonus is claimable once, survives relaunch, never emulates an ad and resets with the test save', async () => {
+    const { fixture, req, storage, outsideCalls } = setup();
+    const path = '/economy/daily-bonus';
+    const state = async () => (await req(path + '/status')).dailyBonus;
+    assert.equal((await state()).canClaim, true);
+    assert.equal((await state()).todayReward.amount, 250);
+    assert.equal((await state()).doubleClaimAvailable, false);
+    await req(path + '/claim', 'POST', { claimMode: 'rewarded_x2' }, 400);
+    const result = await req(path + '/claim', 'POST', { claimMode: 'normal' });
+    assert.equal(result.wallet.balance, 25250);
+    assert.equal(result.dailyBonus.claimedToday, true);
+    await req(path + '/claim', 'POST', { claimMode: 'normal' }, 409);
+    assert.equal(boot('https://studio-domino.localhost', storage).fixture.install().profile.wallet.balance, 25250);
+    fixture.reset();
+    assert.equal((await state()).canClaim, true);
+    assert.equal(fixture.profile.wallet.balance, 25000);
+    assert.equal(outsideCalls.length, 0);
+});
+
+test('an upgraded Beta 7 wallet keeps owned/equipped archived tables and adds the new shelf', async () => {
+    const tables = '/economy/cosmetics/table-skins', tiles = '/economy/cosmetics/tile-skins';
+    const { storage, fixture, req } = setup();
+    // Same persisted state shape and storage key as the installed Beta 7 APK.
+    storage.set('domino-studio-demo-v1', JSON.stringify({
+        balance: 23050, owned: ['table_skin_08', 'tiles_onyx'],
+        tableSkinKey: 'table_skin_08', tileSkinKey: 'tiles_onyx',
+        inventory: { gift_001: 2, gift_004: 1 }, history: [], ledgerSequence: 0, name: 'Upgrade'
+    }));
+    const prior = await req(tables);
+    assert.equal(prior.equippedKey, 'table_skin_08');
+    assert.equal(prior.wallet.balance, 23050);
+    assert.equal(prior.tableSkins.filter(x => x.assetUrl.includes('/club-')).length, 6);
+    assert.deepEqual(prior.tableSkins.filter(x => x.legacy).map(x => [x.key, x.owned, x.equipped]), [
+        ['table_skin_08', true, true]
+    ]);
+    await req(tables + '/equip-default', 'POST');
+    await req(tables + '/equip', 'POST', { key: 'table_skin_08' });
+    assert.equal((await req(tiles)).tileSkins.find(x => x.equipped).key, 'tiles_onyx');
+    await req(tiles + '/purchase', 'POST', { key: 'tiles_celadon' }, 201);
+    assert.equal((await req(tiles + '/equip', 'POST', { key: 'tiles_celadon' })).equippedKey, 'tiles_celadon');
+    assert.equal((await req(tiles)).wallet.balance, 22200);
+    assert.equal(fixture.reset().wallet.balance, 25000);
+    assert.equal((await req(tables)).tableSkins.length, 6);
+    assert.equal((await req(tiles)).equippedKey, null);
 });

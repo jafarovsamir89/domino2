@@ -35,7 +35,7 @@ try {
   await request(tables, A, { key: "tiles_onyx", action: "purchase", expected: 400 });
   const t0 = await request(tiles, A);
   assert.equal(t0.equippedKey, null);
-  assert.deepEqual(t0.tileSkins.map(x => [x.key, x.price, x.owned, x.equipped, x.isActive]), [
+  assert.deepEqual(t0.tileSkins.slice(0, 3).map(x => [x.key, x.price, x.owned, x.equipped, x.isActive]), [
     ["tiles_default", 0, true, true, true], ["tiles_onyx", 450, false, false, true],
     ["tiles_ocean", 600, false, false, true]
   ]);

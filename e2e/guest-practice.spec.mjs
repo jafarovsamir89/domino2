@@ -166,6 +166,7 @@ test("quick rules follow selected mode and restore keyboard focus", async ({ pag
   const opener = page.locator("#practice-rules-open");
   const dialog = page.locator("#practice-rules-dialog");
   await page.getByTestId("guest-mode-telefon").click();
+  await page.locator("#account-btn").click();
   await opener.focus();
   await page.keyboard.press("Enter");
   await expect(dialog).toBeVisible();
@@ -175,7 +176,10 @@ test("quick rules follow selected mode and restore keyboard focus", async ({ pag
   await expect(dialog).not.toBeVisible();
   await expect(opener).toBeFocused();
 
+  await page.locator("#account-modal-close").click();
   await page.getByTestId("guest-mode-101").click();
+  await page.waitForFunction(() => !window.game?.startModeFlipLocked);
+  await page.locator("#account-btn").click();
   await opener.click();
   await expect(dialog.locator("h2")).toContainText("101");
   await expect(dialog).toContainText("13");
@@ -187,11 +191,14 @@ test("quick rules follow selected mode and restore keyboard focus", async ({ pag
 test("practice difficulty persists and starts the same real bot mode", async ({ page }) => {
   await enterUnauthenticatedApp(page);
   const details = page.locator("#practice-options");
+  await page.locator("#account-btn").click();
   await details.locator("summary").click();
   await details.locator("select").selectOption("hard");
   await page.reload();
+  await page.locator("#account-btn").click();
   await details.locator("summary").click();
   await expect(details.locator("select")).toHaveValue("hard");
+  await page.locator("#account-modal-close").click();
   await page.getByTestId("guest-play").click();
   await expect(page.locator("#game-screen")).toHaveClass(/\bactive\b/);
   await expect.poll(() => page.evaluate(() => ({ difficulty: window.game?.difficulty, offline: window.game?.offlinePractice })))
@@ -271,6 +278,7 @@ for (const lang of ["az", "ru"]) {
     await page.addInitScript((value) => window.localStorage.setItem("domino-lang", value), lang);
     await enterUnauthenticatedApp(page);
     await page.addStyleTag({ content: "html { font-size:200%; }" });
+    await page.locator("#account-btn").click();
     await page.locator("#practice-options summary").click();
     const picker = page.locator("#practice-difficulty");
     await expect(picker).toBeVisible();
@@ -305,7 +313,8 @@ test("practice score cue stays still when reduced motion is enabled", async ({ p
 
 test("guest music and effects are independent and shared with the pause menu", async ({ page }) => {
   await enterUnauthenticatedApp(page);
-  const startAudio = page.locator(".audio-settings").first();
+  const startAudio = page.locator("#account-settings-panel .audio-settings");
+  await page.locator("#account-btn").click();
   await startAudio.locator("summary").click();
   const effects = startAudio.locator("[data-audio-pref='effects']");
   const music = startAudio.locator("[data-audio-pref='music']");
@@ -321,6 +330,8 @@ test("guest music and effects are independent and shared with the pause menu", a
   await expect(pauseAudio.locator("[data-audio-pref='effects']")).not.toBeChecked();
 
   await page.reload();
+  await page.locator("#account-btn").click();
+  await startAudio.locator("summary").click();
   await expect(music).toBeChecked();
   await expect(effects).not.toBeChecked();
 });
