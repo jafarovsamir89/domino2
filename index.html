@@ -154,6 +154,11 @@
                 </div>
             </div>
 
+            <div id="casual-session-lost-notice" class="resume-session-banner is-hidden">
+                <p id="casual-session-lost-description" data-i18n="casual-session-lost">Bu bot partiyası artıq əlçatan deyil. Server yenidən başladıqda bot partiyaları saxlanılmır.</p>
+                <button type="button" id="casual-session-new-game" class="btn btn-action resume-session-btn-solo" aria-describedby="casual-session-lost-description" data-i18n="casual-session-open-lobby">Masa siyahısını aç</button>
+            </div>
+
             <nav class="home-shortcuts" aria-label="More">
                 <button class="btn btn-menu start-social-btn home-shortcut" id="open-social-btn" type="button">
                     <span class="home-shortcut-icon start-social-icon" data-social-icon="messages" aria-hidden="true"></span>
@@ -540,6 +545,7 @@
                         </div>
                     </div>
                     <div id="cosmetics-shop-status" class="room-summary"></div>
+                    <button type="button" id="cosmetics-shop-retry" class="btn btn-menu is-hidden" data-i18n="cosmetic-catalog-retry">Yenidən cəhd et</button>
                 </div>
 
                 <section class="coin-shop-panel cosmetics-shop-panel">

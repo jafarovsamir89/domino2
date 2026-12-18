@@ -979,6 +979,10 @@ class DominoGame {
         const landingGoogleBtn = document.getElementById('landing-google-login-btn');
         const landingAppleBtn = document.getElementById('landing-apple-login-btn');
         const resumeSessionBtn = document.getElementById('resume-session-btn');
+        document.getElementById('casual-session-new-game')?.addEventListener('click', () => {
+            document.getElementById('casual-session-lost-notice')?.classList.add('is-hidden');
+            this.showOpenRoomsMenu();
+        });
         const soloModalClose = document.getElementById('solo-modal-close');
         const onlineModalClose = document.getElementById('online-modal-close');
         const accountModalClose = document.getElementById('account-modal-close');
@@ -1140,6 +1144,9 @@ class DominoGame {
         if (coinShopModalClose) coinShopModalClose.addEventListener('click', () => this.closeCoinShopModal());
         if (cosmeticsShopModalClose) cosmeticsShopModalClose.addEventListener('click', () => this.closeCosmeticsShopModal());
         document.getElementById('cosmetics-gifts-open')?.addEventListener('click', () => this.openGiftShop());
+        document.getElementById('cosmetics-shop-retry')?.addEventListener('click', event => {
+            void this.retryCosmeticCatalog(event.currentTarget);
+        });
         document.querySelectorAll('[data-cosmetic-category]').forEach((button) => {
             button.addEventListener('click', () => {
                 const category = button.dataset.cosmeticCategory === 'tile' ? 'tile' : 'table';
@@ -7407,13 +7414,48 @@ class DominoGame {
         this.ensureShopIconMarkup();
     }
 
+    async retryCosmeticCatalog(button) {
+        const modal = document.getElementById('cosmetics-shop-modal');
+        const category = this.cosmeticCategory === 'tile' ? 'tile' : 'table';
+        const failed = category === 'tile' ? this.tileSkinError : this.tableSkinShopError;
+        const loading = category === 'tile' ? this.tileSkinLoading : this.tableSkinLoading;
+        if (!modal?.classList.contains('active') || !this.hasAuthenticatedAccount() ||
+            !failed || loading || this.cosmeticsCatalogRetryCategory) return;
+
+        this.cosmeticsCatalogRetryCategory = category;
+        if (category === 'tile') this.tileSkinActionStatus = '';
+        else this.tableSkinActionStatus = '';
+        const pending = category === 'tile' ? this.loadTileSkinShop() : this.loadTableSkinShop();
+        this.renderCosmeticsShopModal();
+        try {
+            await pending;
+        } finally {
+            this.cosmeticsCatalogRetryCategory = '';
+            if (modal.classList.contains('active')) {
+                const stillFailed = category === 'tile' ? this.tileSkinError : this.tableSkinShopError;
+                const moveFocus = document.activeElement === button && this.cosmeticCategory === category && !stillFailed;
+                this.renderCosmeticsShopModal();
+                if (moveFocus) modal.querySelector(`[data-cosmetic-category="${category}"]`)?.focus({ preventScroll: true });
+            }
+        }
+    }
+
     renderCosmeticsShopModal() {
         const balanceValue = document.getElementById('cosmetics-shop-balance-value');
         const statusEl = document.getElementById('cosmetics-shop-status');
         const skinsGrid = document.getElementById('cosmetics-shop-table-skins-grid');
+        const retry = document.getElementById('cosmetics-shop-retry');
         const note = document.getElementById('cosmetics-shop-footnote');
         const category = this.cosmeticCategory === 'tile' ? 'tile' : 'table';
         const isTile = category === 'tile';
+        const catalogLoading = Boolean(isTile ? this.tileSkinLoading : this.tableSkinLoading);
+        const catalogFailed = Boolean(isTile ? this.tileSkinError : this.tableSkinShopError);
+        const isRetrying = this.cosmeticsCatalogRetryCategory === category;
+        if (retry) {
+            // Keep this control focused during a request; move focus to the tab only after a successful retry.
+            retry.classList.toggle('is-hidden', !catalogFailed && !isRetrying);
+            retry.setAttribute('aria-disabled', String(catalogLoading || Boolean(this.cosmeticsCatalogRetryCategory)));
+        }
         const tableItems = this.getTableSkinCatalogEntries();
         const showInShop = (skin) => skin.owned || skin.equipped || skin.isActive === true;
         const localizeTile = (skin) => {
@@ -7446,8 +7488,8 @@ class DominoGame {
             statusEl.setAttribute('role', 'status');
             statusEl.setAttribute('aria-live', 'polite');
             const key = (isTile ? this.tileSkinActionStatus : this.tableSkinActionStatus) ||
-                ((isTile ? this.tileSkinLoading : this.tableSkinLoading) ? 'account-profile-loading'
-                    : (isTile ? this.tileSkinError : this.tableSkinShopError) ? 'cosmetic-catalog-error'
+                (catalogLoading ? 'account-profile-loading'
+                    : catalogFailed ? 'cosmetic-catalog-error'
                     : (isTile ? this.tileSkinShop : this.tableSkinShop) && !hasPaidItems ? 'cosmetic-catalog-empty' : '');
             statusEl.textContent = key ? this.t(key) : '';
             statusEl.classList.toggle('is-hidden', !key);
@@ -11510,7 +11552,10 @@ class DominoGame {
         this._nextDealAdvanceTimeout = setTimeout(() => {
             this._nextDealAdvanceTimeout = null;
             if (this.matchOver) return;
-            void this.startDeal();
+            // The automatic path must match Next and cold restore: a round
+            // result starts a fresh round, not another deal with the old tally.
+            if (this.roundOver) void this.startRound();
+            else this.startDeal();
         }, delay);
     }
 
@@ -14063,6 +14108,9 @@ class DominoGame {
 
     buildGameResumeSnapshot() {
         const isOnline = this.network.isMultiplayer;
+        const activeRoomId = this.network.room?.roomId || this.network.room?.id || '';
+        const casualBotTable = isOnline && (this.network.room?.name === 'casual_bots'
+            || (activeRoomId && this.currentRoomState?.roomId === activeRoomId && this.currentRoomState?.casualBotTable === true));
         const boardState = this.board ? this.board.toJSON() : null;
         const hands = Array.isArray(this.hands)
             ? this.hands.map((hand) => Array.isArray(hand) ? hand.map((tile) => tile ? { a: tile.a, b: tile.b } : null).filter(Boolean) : [])
@@ -14074,8 +14122,9 @@ class DominoGame {
         return {
             kind: isOnline ? 'online' : 'solo',
             offlinePractice: !isOnline && this.offlinePractice,
+            ...(casualBotTable ? { casualBotTable: true } : {}),
             sessionId: isOnline ? (this.network.room?.sessionId || '') : (this.currentMatchSessionId || ''),
-            roomId: isOnline ? (this.network.room?.roomId || this.network.room?.id || '') : null,
+            roomId: isOnline ? activeRoomId : null,
             roomCode: isOnline ? (this.currentRoomState?.roomCode || document.getElementById('room-code-display')?.textContent?.trim() || null) : null,
             reconnectionToken: isOnline ? (this.network.room?.reconnectionToken || this.network.getStoredReconnectionToken?.() || '') : '',
             playerName: this.playerName || '',
@@ -14149,6 +14198,7 @@ class DominoGame {
             }
             if (snapshot.kind === 'online') snapshot.accountPlayerId = this.getOnlineResumeAccountId();
             this.account?.setStoredGameResumeState?.(snapshot);
+            document.getElementById('casual-session-lost-notice')?.classList.add('is-hidden');
             this.refreshResumeBanner(snapshot);
             return snapshot;
         } catch (error) {
@@ -14328,6 +14378,10 @@ class DominoGame {
                 return true;
             } catch (error) {
                 if (error?.code === 'RECONNECT_CANCELLED' || !this.isCurrentResumeSnapshot(snapshot)) return false;
+                if (error?.code === 'CASUAL_SESSION_UNAVAILABLE') {
+                    await this.showCasualSessionUnavailable();
+                    return false;
+                }
                 console.warn('[Resume] Online session restore failed', error);
                 if (this.network.isResumeFailureTerminal?.(error, snapshot)) this.clearGameResumeSnapshot();
                 else this.refreshResumeBanner(snapshot);
@@ -14338,6 +14392,13 @@ class DominoGame {
         }
 
         return this.restoreSoloSnapshot(snapshot);
+    }
+
+    async showCasualSessionUnavailable() {
+        await this.returnToMainMenu({ settleForfeit: false });
+        this.resumeLastError = 'casual-session-unavailable';
+        document.getElementById('casual-session-lost-notice')?.classList.remove('is-hidden');
+        document.getElementById('casual-session-new-game')?.focus({ preventScroll: true });
     }
 
     restoreSoloSnapshot(snapshot) {
@@ -14428,10 +14489,11 @@ class DominoGame {
                 && Array.isArray(ids) && ids.length >= 2 && ids.length <= 4
                 && this.board.nodes.length >= ids.length && new Set(ids).size === ids.length
                 && this.board.nodes.slice(-ids.length).every((n,i) => n.tile.isDouble && n.tile.id === ids[i]);
-            if (this.offlinePractice && !this.matchOver && this.roundOver) {
-                // The old result modal and its JS timer are gone after Android recreates the WebView.
+            if (!this.matchOver && this.roundOver) {
+                // A fresh document has neither result countdown. Resume both
+                // guest practice and signed-in solo on their playable round.
                 void this.startRound();
-            } else if (this.offlinePractice && !this.matchOver && !this.gameActive) {
+            } else if (!this.matchOver && !this.gameActive) {
                 this.startDeal();
             } else if (canFinishHandoff) {
                 this._resumeComboHandoff = { board: this.board, actor: this.currentPlayer, tileIds: ids.slice() };
@@ -16953,6 +17015,10 @@ class DominoGame {
 
     onNetworkReconnectFailed(error, expectedSnapshot = null) {
         if (expectedSnapshot && !this.isCurrentResumeSnapshot(expectedSnapshot)) return;
+        if (error?.code === 'CASUAL_SESSION_UNAVAILABLE') {
+            void this.showCasualSessionUnavailable();
+            return;
+        }
         console.warn('[Network] Reconnect failed permanently', error);
         this.resumeLastError = String(error?.message || error || 'reconnect-failed');
         const snapshot = this.account?.getStoredGameResumeState?.();
@@ -17480,7 +17546,12 @@ class DominoGame {
         const status = receiptIsCurrent && priorReceipt ? priorReceipt : document.createElement('p');
         if (!receiptIsCurrent) status.className = 'modal-desc gift-picker-status';
         status.setAttribute('role', 'status');
-        if (!receiptIsCurrent) status.textContent = this.giftPickerStatus ? this.t(this.giftPickerStatus) : '';
+        // The empty-state already explains a failed load when there are no cards.
+        // Cached cards also become read-only, so show the reason above them.
+        const hasCachedGifts = mode === 'inventory' ? inventory.length > 0 : this.giftCatalog.length > 0;
+        const refreshStatus = hasCachedGifts && (this.giftHubError ? 'gift-catalog-error' : this.giftHubLoading ? 'gift-loading' : '');
+        const statusKey = this.giftPickerStatus || refreshStatus;
+        if (!receiptIsCurrent) status.textContent = statusKey ? this.t(statusKey) : '';
         status.hidden = !status.textContent;
         if (!receiptIsCurrent && this.giftPickerReceipt && this.giftPickerStatus === 'gift-sent') {
             status.dataset.receiptId = String(this.giftPickerReceipt.id);
@@ -18669,6 +18740,11 @@ class DominoGame {
         debugLog('[startRound] playerCount:', this.playerCount);
         this.clearRoundStage();
         this.roundOver=false; this.scores=new Array(this.playerCount).fill(0); if(this.isTeamMode) this.teamScores=[0,0]; this.deal=1; 
+        if (this.mode === 'classic101') {
+            // Reset the scoring source as well as its HUD arrays. Otherwise
+            // the first 101 deal result can restore points from the old round.
+            this.matchRuleState = this.ruleset.createMatchState?.(this.playerCount, this.isTeamMode) || null;
+        }
         this.clearNextDealAdvanceTimeout();
         await this.pendingSoloSettlement.catch(() => {});
         this.currentRoundStakeKey = 'free';
@@ -19117,7 +19193,6 @@ class DominoGame {
             "online-bot-slot": { az: "AI {index}", en: "AI {index}" },
             "resume-session-kicker": { az: "Yarımçıq sessiya", en: "Unfinished session", ru: "Незавершённая сессия" },
             "resume-session": { az: "Davam et", en: "Resume", ru: "Продолжить" },
-            "resume-session-return": { az: "Oyuna qayt", en: "Return to game", ru: "Вернуться в игру" },
             "resume-session-title": { az: "Yarımçıq sessiyanı davam etdir", en: "Continue your unfinished session", ru: "Продолжить незавершённую сессию" },
             "resume-session-desc": { az: "Yarımda qalan oyunu eyni yerdən davam etdirə bilərsiniz.", en: "You can pick up the game from where you left off.", ru: "Можно продолжить игру с того же места." },
             "resume-session-online-title": { az: "Onlayn sessiyanız yarımçıq qalıb", en: "Your online session is unfinished", ru: "Ваша онлайн-сессия не завершена" },
@@ -21590,16 +21665,17 @@ class DominoGame {
                 return;
             }
             let displayEntities;
+            const hasDealWinner = !roundResult.tie;
             if (this.isTeamMode) {
                 const wt = this.getTeam(wi);
                 displayEntities = [
-                    {name: this.getTeamDisplayName(0), isWinner: wt===0, score: this.teamScores[0], handPoints: this.getTeamHandPoints(0), leftoverHands: this.getTeamLeftoverHands(0)},
-                    {name: this.getTeamDisplayName(1), isWinner: wt===1, score: this.teamScores[1], handPoints: this.getTeamHandPoints(1), leftoverHands: this.getTeamLeftoverHands(1)}
+                    {name: this.getTeamDisplayName(0), isWinner: hasDealWinner && wt===0, score: this.teamScores[0], handPoints: this.getTeamHandPoints(0), leftoverHands: this.getTeamLeftoverHands(0)},
+                    {name: this.getTeamDisplayName(1), isWinner: hasDealWinner && wt===1, score: this.teamScores[1], handPoints: this.getTeamHandPoints(1), leftoverHands: this.getTeamLeftoverHands(1)}
                 ];
             } else {
-                displayEntities = this.playerNames.map((n,i)=>({name:n,isWinner:i===wi,handPoints:this.ruleset.handPoints(this.hands[i]),score:this.scores[i], leftoverHands: [this.hands[i]]}));
+                displayEntities = this.playerNames.map((n,i)=>({name:n,isWinner:hasDealWinner && i===wi,handPoints:this.ruleset.handPoints(this.hands[i]),score:this.scores[i], leftoverHands: [this.hands[i]]}));
             }
-            this.renderer.renderDealEnd(this.playerNames[wi],displayEntities,Boolean(fish),bonus);
+            this.renderer.renderDealEnd(hasDealWinner ? this.playerNames[wi] : '',displayEntities,Boolean(fish),bonus);
             this.deal++;
             this.persistGameResumeSnapshot();
             void this.syncLocalPresence();

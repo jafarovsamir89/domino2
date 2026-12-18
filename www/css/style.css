@@ -6646,6 +6646,11 @@ body.is-solo-game .voice-roster-panel {
     width: 100%;
 }
 
+#casual-session-lost-description {
+    margin: 0 0 10px;
+    line-height: 1.4;
+}
+
 .connection-banner {
     position: fixed;
     top: calc(14px + env(safe-area-inset-top));

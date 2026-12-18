@@ -177,6 +177,7 @@
     color: var(--shop-paper);
 }
 #cosmetics-shop-modal #cosmetics-shop-modal-close:focus-visible,
+#cosmetics-shop-modal #cosmetics-shop-retry:focus-visible,
 #cosmetics-shop-modal .shop-category-switch button:focus-visible,
 #cosmetics-shop-modal .table-skin-action:focus-visible {
     outline: 2px solid #e9cb8f;
@@ -224,6 +225,14 @@
     font-variant-numeric: tabular-nums;
 }
 #cosmetics-shop-modal #cosmetics-shop-status { margin: 0; color: var(--shop-muted); }
+#cosmetics-shop-modal #cosmetics-shop-retry {
+    align-self: flex-start;
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#cosmetics-shop-modal #cosmetics-shop-retry[aria-disabled="true"] { opacity: .68; }
 #cosmetics-shop-modal .cosmetics-shop-panel {
     flex: 0 0 auto;
     display: grid;

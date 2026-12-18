@@ -291,3 +291,35 @@ test("closing the join flow before the SDK returns cannot open the late table", 
     assert.equal(f.manager.getStoredReconnectionToken(),"previous-table");
     assert.deepEqual(f.next.leaves,[false]);assert.equal(f.next.sent.length,0);
 });
+
+test("a disposed casual seat is terminal without calling the ranked restore path", async () => {
+    const manager = loadManager();
+    const snapshot = { casualBotTable: true, roomId: "test-casual", roomCode: "QACD", sessionId: "seat" };
+    let rankedRestores = 0;
+    manager.client = { http: {}, reconnect: async () => {
+        throw Object.assign(new Error('room "test-casual" has been disposed.'), { code: 522 });
+    } };
+    manager.restoreRoomFromSnapshot = async () => { rankedRestores++; return null; };
+    await assert.rejects(manager.resumeRoom("test-casual:reconnect", snapshot), error => {
+        assert.equal(error.code, "CASUAL_SESSION_UNAVAILABLE");
+        assert.equal(manager.isResumeFailureTerminal(error, snapshot), true);
+        return true;
+    });
+    assert.equal(rankedRestores, 0);
+});
+
+test("a temporary network failure keeps the casual seat but never uses ranked restore", async () => {
+    const manager = loadManager();
+    const snapshot = { casualBotTable: true, roomId: "test-casual", roomCode: "QACD", sessionId: "seat" };
+    const temporary = new Error("Gateway timeout");
+    temporary.code = 524;
+    let rankedRestores = 0;
+    manager.client = { http: {}, reconnect: async () => { throw temporary; } };
+    manager.restoreRoomFromSnapshot = async () => { rankedRestores++; return null; };
+    await assert.rejects(manager.resumeRoom("test-casual:reconnect", snapshot), error => {
+        assert.equal(error, temporary);
+        assert.equal(manager.isResumeFailureTerminal(error, snapshot), false);
+        return true;
+    });
+    assert.equal(rankedRestores, 0);
+});

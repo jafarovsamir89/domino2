@@ -1,5 +1,7 @@
 export const translations = {
     az: {
+        "casual-session-lost": "Bu bot partiyası artıq əlçatan deyil. Server yenidən başladıqda bot partiyaları saxlanılmır.",
+        "casual-session-open-lobby": "Masa siyahısını aç",
         "casual-bot-label": "Bot",
         "casual-bots-table": "Botlarla masa",
         "casual-bots-table-count": "Bot masaları: {count}",
@@ -756,6 +758,8 @@ export const translations = {
         ,"stage-kicker-counting": "Hesab"
     },
     en: {
+        "casual-session-lost": "This bot match is no longer available. Bot matches aren’t saved when the game server restarts.",
+        "casual-session-open-lobby": "Open table list",
         "casual-bot-label": "Bot",
         "casual-bots-table": "Table with bots",
         "casual-bots-table-count": "Bot tables: {count}",
@@ -1526,6 +1530,8 @@ export const translations = {
         ,"stage-kicker-counting": "Counting"
     },
     ru: {
+        "casual-session-lost": "Эта партия с ботами больше недоступна. При перезапуске сервера партии с ботами не сохраняются.",
+        "casual-session-open-lobby": "Открыть список столов",
         "casual-bot-label": "Бот",
         "casual-bots-table": "Стол с ботами",
         "casual-bots-table-count": "Столы с ботами: {count}",
@@ -1533,7 +1539,7 @@ export const translations = {
         "casual-bots-seats": "Ботов за столом: {min}–{max}",
         "casual-bots-no-live-tables": "В списке нет живых столов. Можно потренироваться без ставки и рейтинга.",
         "casual-bots-description": "Тренировка без ставок и рейтинга. Боты обозначены отдельно.",
-        "casual-bots-waiting": "Людей: {humans}. При старте боты займут {bots} свободных мест.",
+        "casual-bots-waiting": "Людей: {humans}. Ботов при старте: {bots}.",
         "casual-bots-start": "Начать с ботами",
         "casual-bots-join": "{mode}: войти за стол с ботами",
         "casual-bots-unavailable": "Стол с ботами недоступен. Попробуйте ещё раз.",
@@ -2309,6 +2315,7 @@ for (const [key, az, en, ru] of bakiMasasiCopy) {
 }
 
 const studioCopy = [
+    ['resume-session-return', 'Oyuna qayıt', 'Return to game', 'Вернуться в игру'],
     ['domino-practice-bot-seat', 'Bot {index}', 'Bot {index}', 'Бот {index}'],
     ['domino-score-points', '{count} xal', '{count} points', 'Очки: {count}'],
     ['domino-score-wins', '{count} qələbə', 'Wins: {count}', 'Победы: {count}'],
@@ -2335,6 +2342,7 @@ const cosmeticCopy = [
     ['cosmetic-tile-applied', 'Daş dəsti seçildi', 'Tile set equipped', 'Набор костей применён'],
     ['cosmetic-tile-reset', 'Klassik daşlar seçildi', 'Classic tiles restored', 'Классические кости восстановлены'],
     ['cosmetic-catalog-error', 'Görünüş siyahısı yüklənmədi', 'Could not load appearance options', 'Не удалось загрузить варианты оформления'],
+    ['cosmetic-catalog-retry', 'Yenidən cəhd et', 'Try again', 'Попробовать снова'],
     ['cosmetic-catalog-empty', 'Hazırda seçim yoxdur', 'No appearance options available', 'Пока нет вариантов оформления'],
     ['cosmetics-shop-wallet-label', 'Mövcud coinlər', 'Spendable coins', 'Доступно монет'],
     ['inbox-open-gifts', 'Hədiyyələrimə bax', 'View my gifts', 'Мои подарки'],

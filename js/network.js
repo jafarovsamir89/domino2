@@ -232,7 +232,18 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             || (code === 524 && /^(reconnection token invalid or expired\.?|failed to reconnect|already consumed)$/.test(text));
     }
 
+    isCasualSeatUnavailable(error, snapshot) {
+        const code = Number(error?.code || 0);
+        const message = String(error?.message || '').trim();
+        const roomId = String(snapshot?.roomId || '').trim();
+        // Only a definite response from matchmaking is terminal. The same
+        // HTTP numbers are also used by gateways during transient outages.
+        return (code === 522 && roomId && message === `room "${roomId}" has been disposed.`)
+            || (code === 524 && /^(reconnection token invalid or expired|seat reservation expired)\.?$/i.test(message));
+    }
+
     isResumeFailureTerminal(error, snapshot) {
+        if (snapshot?.casualBotTable === true && error?.code === 'CASUAL_SESSION_UNAVAILABLE') return true;
         const message = String(error?.message || '').trim().toLowerCase();
         // HTTP 525 is also used by gateways; only the room's explicit denial is terminal.
         if (message === 'auth_required') return true;
@@ -804,6 +815,14 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             room = await this.client.reconnect(token);
         } catch (reconnectError) {
             this.assertReconnectCurrent(epoch, null, snapshot);
+            if (snapshot?.casualBotTable === true) {
+                // Casual games are live-only: never restore them as a normal,
+                // potentially ranked match and never discard them for a transient outage.
+                if (this.isCasualSeatUnavailable(reconnectError, snapshot)) {
+                    throw Object.assign(new Error('casual-session-unavailable'), { code: 'CASUAL_SESSION_UNAVAILABLE' });
+                }
+                throw reconnectError;
+            }
             const expired = this.isSeatReservationExpired(reconnectError);
             // A short-lived seat can expire while the durable room is still restorable.
             const restoredRoom = await this.restoreRoomFromSnapshot(snapshot, expired ? '' : token, epoch).catch((error) => {
@@ -827,6 +846,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
     }
 
     async restoreRoomFromSnapshot(snapshot, reconnectionToken, epoch = this.reconnectEpoch) {
+        if (snapshot?.casualBotTable === true) return null;
         const roomCode = String(snapshot?.roomCode || '').trim().toUpperCase();
         const restoreSessionId = String(snapshot?.sessionId || '').trim();
         if (!roomCode || !restoreSessionId) return null;

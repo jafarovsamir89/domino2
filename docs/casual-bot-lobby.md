@@ -52,3 +52,25 @@ The current scope is four-seat FFA practice for both rulesets, not a new
 two-seat or team practice mode. The live same-process Colyseus reconnect
 flow can resume seats, but a complete game-process restart does not
 restore an unranked practice match into the regular room factory.
+
+
+## Resume boundary
+
+The authenticated client keeps a casual marker with the saved seat. A live
+process can return the same seat through the normal Colyseus reconnect.
+A definite missing room or expired seat ends casual resume without
+calling the ranked restore factory. Temporary network or gateway failures
+do not clear the saved seat. The home screen explains why the prior
+match is unavailable and links back to the normal table list. A legacy
+snapshot without a room-type marker cannot be classified after the server
+has gone; the normal restore endpoint still requires a durable server
+snapshot and will not recreate an old casual match.
+
+`qa-live/casual-bot-resume.mjs` uses the same loopback environment as the
+other QA scripts. Additionally provide `DOMINO_QA_GAME_RESTART_DIR`, a
+disposable run directory named `domino-loopback.<random>`. The test
+supervisor watches for `restart-game.request` in that directory and
+restarts **only** its already launched game worker on the same address.
+After that worker passes `/health`, the supervisor writes
+`restart-game.complete`. Leave Nest, PostgreSQL and Redis running and
+use no external microphone or voice services.
