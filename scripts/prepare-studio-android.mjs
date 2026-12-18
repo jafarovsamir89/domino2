@@ -3,14 +3,15 @@ import { execFileSync } from "node:child_process";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { studioVersion } from "./studio-demo/version.mjs";
+
 const root = fileURLToPath(new URL("../", import.meta.url));
-const [dir, version = "31"] = process.argv.slice(2);
-if (!dir || !/^[1-9][0-9]{0,7}$/.test(version) || Number(version) <= 26) {
-  throw Error("Usage: node scripts/prepare-studio-android.mjs <new-output-dir> [version-code>26]");
-}
+const [dir, overrideCode] = process.argv.slice(2);
+if (!dir || process.argv.length > 4) throw Error("Usage: node scripts/prepare-studio-android.mjs <new-output-dir> [version-code>26]");
+const version = studioVersion(overrideCode);
 const out = resolve(dir);
 await mkdir(out); // No modifying an existing checkout or previous Android build.
-await execFileSync(process.execPath, [resolve(root, "scripts/prepare-studio-demo.mjs"), resolve(out, "www")], { stdio: "inherit" });
+await execFileSync(process.execPath, [resolve(root, "scripts/prepare-studio-demo.mjs"), resolve(out, "www"), String(version.code)], { stdio: "inherit" });
 const originalAndroid = resolve(root, "android");
 await cp(originalAndroid, resolve(out, "android"), { recursive: true, filter: source => {
   const ignore = new Set(["build", ".gradle", ".idea", "assets", "local.properties", "keystore.properties",
@@ -44,7 +45,7 @@ await mutate("app/build.gradle", text => {
   const oldName = /versionName\s+"[^"]+"/;
   if (!oldApplication.test(text) || !oldVersion.test(text) || !oldName.test(text)) throw Error("Android application defaults changed");
   return text.replace(oldApplication, 'applicationId "az.simplesoft.dominotelefon.studio"')
-    .replace(oldVersion, "versionCode " + version).replace(oldName, 'versionName "1.22.2-studio-test"')
+    .replace(oldVersion, "versionCode " + version.code).replace(oldName, `versionName "${version.name}"`)
     .replace(/^\s*implementation "com\.google\.android\.gms:play-services-auth:[^"]+"\s*$/m, "");
 });
 await mutate("app/src/main/AndroidManifest.xml", text => {
