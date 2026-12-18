@@ -38,11 +38,19 @@ jobs:
       - name: Run Android system on KVM
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          command -v adb
-          command -v emulator
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKM="$(find "$SDK/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -1)"
+          if [[ -z "$SDKM" ]]; then SDKM="$(command -v sdkmanager)"; fi
+          test -x "$SDKM"
           IMAGE="system-images;android-$API;google_apis;x86_64"
-          sdkmanager --install "platform-tools" "emulator" "$IMAGE"
-          echo no | avdmanager create avd --force --name smoke --package "$IMAGE" --device pixel_6
+          "$SDKM" --sdk_root="$SDK" --install "platform-tools" "emulator" "$IMAGE"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$(dirname "$SDKM"):$PATH"
+          printf '%s\n' "$SDK/platform-tools" "$SDK/emulator" "$(dirname "$SDKM")" >> "$GITHUB_PATH"
+          adb version
+          emulator -accel-check
+          avdmanager create avd --force --name smoke --package "$IMAGE" --device pixel_6 <<< no
           adb start-server
           emulator -avd smoke -port 5554 -accel on -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo ANDROID_SERIAL=emulator-5554 >> "$GITHUB_ENV"
