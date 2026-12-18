@@ -167,6 +167,7 @@ export const translations = {
         "summary-won": "Qazanılan",
         "summary-lost": "İtirilən",
         "summary-net": "Fərq",
+        "summary-coins-pending": "Coin hesablaşması gözlənilir",
         "next-deal": "Növbəti əl",
         "next-round": "Növbəti raund",
         "summary-title": "Nəticə",
@@ -381,12 +382,13 @@ export const translations = {
         "leaderboard-tab-overall": "Ümumi",
         "leaderboard-tab-weekly": "Həftəlik",
         "leaderboard-tab-friends": "Dostlar",
+        "leaderboard-mode-group": "Oyun rejimi",
         "leaderboard-mode-telefon": "Telefon",
         "leaderboard-mode-101": "101",
         "filter-all": "Hamısı",
         "stake-table-all": "Bütün mərc masaları",
         "room-visibility-open": "Açıq otaq",
-        "search-name-hint": "Ad yazın və axtarın",
+        "search-name-hint": "Oyunçu adı və ya ID-si ilə axtarın",
         "search-no-results": "Nəticə tapılmadı",
         "friends-title": "Dostlar",
         "friends-desc": "Dostlarını idarə et, sorğuları yoxla və oyunçu axtar.",
@@ -394,7 +396,7 @@ export const translations = {
         "friends-empty": "Hələ dost yoxdur",
         "friends-requests": "Sorğular",
         "friends-search": "Axtar",
-        "friends-search-placeholder": "Oyunçu axtar",
+        "friends-search-placeholder": "Oyunçu adı və ya ID-si",
         "friends-search-empty": "Nəticə tapılmadı",
         "friends-load-failed": "Dostlar yüklənmədi",
         "friends-add": "Əlavə et",
@@ -497,7 +499,7 @@ export const translations = {
         ,"bot-takeover-you-back": "Yenidən oyundasınız."
         ,"bot_takeover": "{name} ayrıldı, indi onun yerinə bot oynayır"
         ,"bot_resume": "{name} qayıtdı, bot oyundan çıxdı"
-        ,"bot-takeover-all-absent": "Bütün oyunçular oyundan ayrıldı. Matç heç-heçə bağlandı və stavkalar qaytarıldı."
+        ,"bot-takeover-all-absent": "Bütün oyunçular oyundan ayrıldı. Matç heç-heçə başa çatdı."
         ,"account-btn": "Hesab"
         ,"account-kicker": "Profil"
         ,"account-title": "Hesab"
@@ -852,6 +854,7 @@ export const translations = {
         "summary-won": "Won",
         "summary-lost": "Lost",
         "summary-net": "Net",
+        "summary-coins-pending": "Coin settlement pending",
         "next-deal": "Next deal",
         "next-round": "Next round",
         "summary-title": "Summary",
@@ -989,12 +992,13 @@ export const translations = {
         "leaderboard-tab-overall": "Overall",
         "leaderboard-tab-weekly": "Weekly",
         "leaderboard-tab-friends": "Friends",
-        "leaderboard-mode-telefon": "Muggins",
-        "leaderboard-mode-101": "Classic",
+        "leaderboard-mode-group": "Game mode",
+        "leaderboard-mode-telefon": "Telefon",
+        "leaderboard-mode-101": "101",
         "filter-all": "All",
         "stake-table-all": "All stake tables",
         "room-visibility-open": "Open room",
-        "search-name-hint": "Type a name to search",
+        "search-name-hint": "Search by player name or ID",
         "search-no-results": "No players found",
         "friends-title": "Friends",
         "friends-desc": "Manage friends, review requests, and search players.",
@@ -1078,7 +1082,7 @@ export const translations = {
         "invites-accept": "Accept",
         "invites-decline": "Decline",
         "friends-search": "Search",
-        "friends-search-placeholder": "Search players",
+        "friends-search-placeholder": "Player name or ID",
         "friends-search-empty": "No players found",
         "friends-load-failed": "Could not load friends",
         "friends-add": "Add",
@@ -1182,7 +1186,7 @@ export const translations = {
         ,"bot-takeover-you-back": "You are back in the game."
         ,"bot_takeover": "{name} left, a bot is now playing"
         ,"bot_resume": "{name} returned, the bot stepped away"
-        ,"bot-takeover-all-absent": "All players were absent. The match ended in a draw and stakes were refunded."
+        ,"bot-takeover-all-absent": "All players were absent. The match ended in a draw."
         ,"account-btn": "Account"
         ,"account-kicker": "Profile"
         ,"account-title": "Account"
@@ -1547,6 +1551,7 @@ export const translations = {
         "summary-won": "Выиграно",
         "summary-lost": "Потеряно",
         "summary-net": "Итог",
+        "summary-coins-pending": "Расчёт монет ещё не завершён",
         "next-deal": "Следующая сдача",
         "next-round": "Следующий раунд",
         "summary-title": "Итоги",
@@ -1677,12 +1682,13 @@ export const translations = {
         "leaderboard-tab-overall": "Общий",
         "leaderboard-tab-weekly": "Недельный",
         "leaderboard-tab-friends": "Друзья",
-        "leaderboard-mode-telefon": "Пятёрочка",
-        "leaderboard-mode-101": "Классик",
+        "leaderboard-mode-group": "Режим игры",
+        "leaderboard-mode-telefon": "Телефон",
+        "leaderboard-mode-101": "101",
         "filter-all": "Все",
         "stake-table-all": "Все столы ставок",
         "room-visibility-open": "Открытая комната",
-        "search-name-hint": "Введите имя для поиска",
+        "search-name-hint": "Поиск по имени или ID игрока",
         "search-no-results": "Игроки не найдены",
         "friends-title": "Друзья",
         "friends-desc": "Управляйте друзьями, заявками и поиском игроков.",
@@ -1776,7 +1782,7 @@ export const translations = {
         "invite-status-cancelled": "Отменено",
         "invite-sent-empty": "Отправленных приглашений нет",
         "friends-search": "Поиск",
-        "friends-search-placeholder": "Поиск игроков",
+        "friends-search-placeholder": "Имя или ID игрока",
         "friends-search-empty": "Игроки не найдены",
         "friends-load-failed": "Не удалось загрузить друзей",
         "friends-add": "Добавить",
@@ -1880,7 +1886,7 @@ export const translations = {
         ,"bot-takeover-you-back": "Вы снова в игре."
         ,"bot_takeover": "{name} выбыл, теперь за него играет бот"
         ,"bot_resume": "{name} вернулся, бот уступил место"
-        ,"bot-takeover-all-absent": "Все игроки отсутствовали. Матч завершён вничью, ставки возвращены."
+        ,"bot-takeover-all-absent": "Все игроки отсутствовали. Матч завершён вничью."
         ,"account-btn": "Аккаунт"
         ,"account-kicker": "Профиль"
         ,"account-title": "Аккаунт"
@@ -2112,3 +2118,29 @@ for (const [id, az, en, ru] of studioCopy) {
 }
 translations.ru['mode-switch-telefon'] = 'Телефон';
 translations.ru['mode-switch-101'] = '101';
+
+const cosmeticCopy = [
+    ['cosmetics-shop-wallet-label', 'Mövcud coinlər', 'Spendable coins', 'Доступно монет'],
+    ['inbox-open-gifts', 'Hədiyyələrimə bax', 'View my gifts', 'Мои подарки'],
+    ['gift-rarity-common', 'Adi', 'Common', 'Обычный'],
+    ['gift-rarity-rare', 'Nadir', 'Rare', 'Редкий'],
+    ['gift-rarity-epic', 'Epik', 'Epic', 'Эпический'],
+    ['cosmetic-not-enough', 'Coin çatmır', 'Not enough coins', 'Недостаточно монет'],
+    ['cosmetic-unavailable', 'Əlçatan deyil', 'Unavailable', 'Недоступно'],
+    ['cosmetic-item-available', 'Satışda', 'Available', 'В наличии'],
+    ['cosmetic-catalog-error', 'Masa görünüşlərini yükləyə bilmədik', 'Could not load table skins', 'Не удалось загрузить оформления стола'],
+    ['cosmetic-catalog-empty', 'Hazırda masa görünüşü yoxdur', 'No table skins available', 'Сейчас нет оформлений стола'],
+    ['gift-catalog-open', 'Hədiyyə seç', 'Browse gifts', 'Выбрать подарок'],
+    ['gift-inventory-open', 'Hədiyyələrim', 'My gifts', 'Мои подарки'],
+    ['gift-inventory-empty', 'Hələ hədiyyə almamısınız', 'You have not received any gifts yet', 'У вас пока нет полученных подарков'],
+    ['gift-catalog-error', 'Hədiyyələri yükləyə bilmədik', 'Could not load gifts', 'Не удалось загрузить подарки'],
+    ['gift-catalog-empty', 'Hazırda göndərmək üçün hədiyyə yoxdur', 'No gifts available to send', 'Сейчас нет подарков для отправки'],
+    ['gift-quantity', 'Say: {value}', 'Quantity: {value}', 'Количество: {value}'],
+    ['gift-sending', 'Hədiyyə göndərilir…', 'Sending gift…', 'Отправляем подарок…'],
+    ['gift-received-copy', 'Aldığınız hədiyyə: {name}', 'Gift received: {name}', 'Получен подарок: {name}'],
+];
+for (const [key, az, en, ru] of cosmeticCopy) {
+    translations.az[key] = az;
+    translations.en[key] = en;
+    translations.ru[key] = ru;
+}

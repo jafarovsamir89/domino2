@@ -1484,25 +1484,32 @@ export class SocialService {
 
   async searchPlayers(headers: IncomingHttpHeaders, query?: string) {
     const currentPlayer = await this.getCurrentPlayer(headers);
-    const search = String(query || "").trim();
-    if (!search) {
+    const raw = String(query || "").trim();
+    const exactOnly = raw.startsWith("#");
+    const search = exactOnly ? raw.slice(1).trim() : raw;
+    if (!search || search.length > 128) {
       return { items: [] };
     }
 
-    const players = await this.prisma.player.findMany({
-      where: {
-        isGuest: false,
-        displayName: {
-          contains: search,
-          mode: "insensitive"
-        }
-      },
-      select: this.playerSelect(),
-      orderBy: [
-        { displayName: "asc" }
-      ],
-      take: 12
-    });
+    const [exact, nameMatches] = await Promise.all([
+      this.prisma.player.findUnique({
+        where: { id: search },
+        select: this.playerSelect()
+      }),
+      exactOnly ? Promise.resolve([]) : this.prisma.player.findMany({
+        where: {
+          isGuest: false,
+          displayName: { contains: search, mode: "insensitive" }
+        },
+        select: this.playerSelect(),
+        orderBy: [{ displayName: "asc" }],
+        take: 12
+      })
+    ]);
+    const players = [
+      ...(exact && !exact.isGuest ? [exact] : []),
+      ...nameMatches.filter((player) => player.id !== exact?.id)
+    ].slice(0, 12);
 
     const playerIds = players.map((player) => String(player.id || "").trim()).filter(Boolean);
     const relationRows = playerIds.length

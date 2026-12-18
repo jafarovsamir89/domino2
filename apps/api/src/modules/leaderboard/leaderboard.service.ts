@@ -166,10 +166,12 @@ export class LeaderboardService {
         gameMode: normalizedGameMode
       },
       select: {
+        result: true,
         participants: {
           select: {
             playerId: true,
             displayNameSnapshot: true,
+            isBot: true,
             result: true,
             ratingDelta: true
           }
@@ -186,7 +188,11 @@ export class LeaderboardService {
     }>();
 
     for (const match of matches) {
+      // Refunds represent settlements without a completed result; preserve completed draws.
+      const result = String(match.result || "").trim().toLowerCase();
+      if (result === "refund") continue;
       for (const participant of match.participants || []) {
+        if (participant.isBot === true) continue;
         const playerId = String(participant.playerId || "").trim();
         if (!playerId) continue;
         const current = aggregate.get(playerId) || {

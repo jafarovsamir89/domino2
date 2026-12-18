@@ -404,7 +404,8 @@ test("human vs bot stays unranked and does not create player stats", async () =>
     result: "win",
     stakeKey: "free",
     participants: [
-      { playerId: "player-a", userId: "user-a", name: "Alpha", winnerKey: "player:0", points: 10, roundWins: 1, result: "win" }
+      { playerId: "player-a", userId: "user-a", name: "Alpha", winnerKey: "player:0", points: 10, roundWins: 1, result: "win" },
+      { userId: "test-bot-id", name: "Practice bot", isBot: true, winnerKey: "player:1", points: 0, roundWins: 0, result: "loss" }
     ],
     totalPoints: 10
   }, "platform.match"));

@@ -1,0 +1,26 @@
+# Loopback multiplayer acceptance
+
+Run after installing repository and server dependencies, with Node.js 22 or later:
+
+    node qa-live/online-sdk.mjs classic101 telefon
+
+This launches the actual Colyseus game service from the working tree on a loopback-only ephemeral HTTP/WebSocket port. The scripts use temporary identities signed with a newly generated, isolated secret. The match API in this mode is a loopback acknowledgement fixture, not verification of database writes.
+
+For a separately running isolated game and real Nest/Postgres test stack, supply `DOMINO_LOOPBACK_GAME`, `DOMINO_LOOPBACK_API` (includes /api), `DOMINO_LOOPBACK_WEB`, and the two disposable session tokens in `DOMINO_SESSION_A` and `DOMINO_SESSION_B`. All origins must be on 127.0.0.1. This mode obtains genuine game tokens from the API and does not start the acknowledgement fixture. Verify the resulting database match and turn-side ratings independently. Keep disposable session tokens out of logs.
+
+For each selected mode, the fixture creates a free two-player private room, resolves the invite code through the game-server route, joins a second player, verifies automatic start, waits for the other client to see a simulated drop, and reconnects with the actual SDK. It verifies original seat, private hand, board and turn, continues with ordinary legal moves until both clients see the same winner, and verifies a newly created second table starts with deal 1 and zero scores. This is not the same as testing visual controls, invitations through the social API, same-room rematch behavior, a physical phone or long-running network conditions.
+
+No production authentication, services or accounts are used. Final legal moves can be confirmed by the authoritative final board event rather than a separate successful action acknowledgment.
+
+## Run the complete isolated stack
+
+Set `DOMINO_PG_BIN` to a directory containing `initdb` and `pg_ctl` (or have them on `PATH`). Run as a non-root user, with loopback ports 45432 and 4560–4562 available. Install Prisma clients and build the API for the current checkout first (`npm run build -w @domino2/api`). Keep each command on a separate newly generated test database:
+
+    bash qa-live/run-real-stack.sh "$PWD" node scripts/online-beta5-api-smoke.mjs
+    bash qa-live/run-real-stack.sh "$PWD" npx playwright test --config=qa-beta5-playwright-loopback.config.mjs
+
+To check game results against database records before the isolated database stops:
+
+    bash qa-live/run-real-stack.sh "$PWD" bash -c 'set -o pipefail; f=$(mktemp); node qa-live/online-sdk.mjs classic101 telefon | tee "$f" && node scripts/online-beta5-match-receipt.mjs "$f"; rc=$?; rm -f "$f"; exit "$rc"'
+
+For the synthetic 200-coin forfeit check, add `DOMINO_FIXTURE_STAKE=stake_200 DOMINO_FIXTURE_FORFEIT=1` before the same command and run only the `classic101` mode. These scenarios never use real purchases.

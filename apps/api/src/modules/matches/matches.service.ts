@@ -235,7 +235,7 @@ function buildRankedMatchContext({
     };
   }
 
-  const humanParticipants = participants.filter(({ participant }) => Boolean(normalizeText(participant.userId)));
+  const humanParticipants = participants.filter(({ participant }) => participant.isBot !== true && Boolean(normalizeText(participant.userId)));
   if (humanParticipants.length < 2) {
     return {
       ranked: false,
@@ -495,8 +495,9 @@ export class MatchesService {
           ? (winnerSideKey === "team:0" ? "team:1" : "team:0")
           : "loss";
         const classic101DryWin = gameMode === "classic101" && Boolean(payload.classic101DryWin);
+        const ratedParticipants = rankingContext.humanParticipants || [];
         const sidePlayers = collectSidePlayers(
-          resolvedParticipants,
+          ratedParticipants,
           isTeamMode,
           (entry) => entry.participant,
           (entry) => entry.player.playerId
@@ -516,7 +517,7 @@ export class MatchesService {
           return Number(opponentEntry?.player.matchesPlayed ?? 0) >= MIN_OPPONENT_MATCHES;
         });
 
-        for (const entry of resolvedParticipants) {
+        for (const entry of ratedParticipants) {
           const userId = String(entry.participant.userId || "").trim();
           if (!userId) {
             continue;

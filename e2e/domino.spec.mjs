@@ -2839,14 +2839,15 @@ test("team score names open the player profile modal above the table", async ({ 
     return {
       buttonCount: buttons.length,
       modalActive: Boolean(modal?.classList.contains("active")),
-      modalZ: window.getComputedStyle(modal || document.body).zIndex
+      profileZ: Number(window.getComputedStyle(modal || document.body).zIndex),
+      socialZ: Number(window.getComputedStyle(document.getElementById("friends-modal") || document.body).zIndex) || 0
     };
   });
 
   expect(result).toBeTruthy();
   expect(result.buttonCount).toBe(2);
   expect(result.modalActive).toBe(true);
-  expect(result.modalZ).toBe("32000");
+  expect(result.profileZ).toBeGreaterThan(Math.max(32000, result.socialZ));
 });
 
 test("game invite attaches the resolved room code instead of the room id", async ({ page }) => {

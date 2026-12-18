@@ -627,7 +627,7 @@ test("settleEconomyRoundForRoom sends the correct winnerUserIds in team mode", a
     }
 });
 
-test("settleEconomyRoundForRoom returns refund summary when response is not ok", async () => {
+test("settleEconomyRoundForRoom returns pending summary when response is not ok", async () => {
     const room = createSettleRoom({
         currentStakeKey: "stake_500",
         currentDealStakeKey: "stake_200",
@@ -652,7 +652,7 @@ test("settleEconomyRoundForRoom returns refund summary when response is not ok",
             commission: 0,
             payout: 0,
             winners: 0,
-            result: "refund",
+            result: "pending",
             reservations: []
         });
         assert.deepEqual(room.lastRoundEconomySummary, result);
@@ -689,7 +689,7 @@ test("settleEconomyRoundForRoom stores a retry state when settlement fails", asy
             commission: 0,
             payout: 0,
             winners: 0,
-            result: "refund",
+            result: "pending",
             reservations: []
         });
         assert.equal(room.pendingEconomySettlementState?.kind, "round");
@@ -702,7 +702,7 @@ test("settleEconomyRoundForRoom stores a retry state when settlement fails", asy
     }
 });
 
-test("settleEconomyRoundForRoom returns refund summary when the response body is rejected", async () => {
+test("settleEconomyRoundForRoom returns pending summary when the response body is rejected", async () => {
     const room = createSettleRoom({
         currentStakeKey: "stake_500",
         currentDealStakeKey: "stake_200",
@@ -727,19 +727,20 @@ test("settleEconomyRoundForRoom returns refund summary when the response body is
             commission: 0,
             payout: 0,
             winners: 0,
-            result: "refund",
+            result: "pending",
             reservations: []
         });
-        assert.equal(room.currentDealBankAmount, 0);
-        assert.equal(room.currentDealStakeAmount, 0);
-        assert.equal(room.currentDealStakeKey, "stake_500");
+        assert.equal(room.currentDealBankAmount, 500);
+        assert.equal(room.currentDealStakeAmount, 250);
+        assert.equal(room.currentDealStakeKey, "stake_200");
+        assert.equal(room.pendingEconomySettlementState?.matchId, "match-record-1");
         assert.deepEqual(room.lastRoundEconomySummary, result);
     } finally {
         global.fetch = originalFetch;
     }
 });
 
-test("settleEconomyRoundForRoom returns refund summary on transport failure", async () => {
+test("settleEconomyRoundForRoom returns pending summary on transport failure", async () => {
     const room = createSettleRoom({
         currentStakeKey: "stake_500",
         currentDealStakeKey: "stake_200",
@@ -761,7 +762,7 @@ test("settleEconomyRoundForRoom returns refund summary on transport failure", as
             commission: 0,
             payout: 0,
             winners: 0,
-            result: "refund",
+            result: "pending",
             reservations: []
         });
         assert.deepEqual(room.lastRoundEconomySummary, result);

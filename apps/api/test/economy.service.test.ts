@@ -16,6 +16,7 @@ test("bootstrap prices every paid table skin at 1500 coins", async () => {
     coinEconomyConfig: { upsert: async () => ({ key: "default" }) },
     coinStakeTable: { upsert: async () => null },
     catalogProduct: {
+      findUnique: async () => null,
       upsert: async ({ where }: any) => ({ id: `catalog:${where.key}`, key: where.key })
     },
     catalogPrice: {
@@ -52,6 +53,7 @@ test("getPublicConfig hides the free table from the public stake list", async ()
       ])
     },
     catalogProduct: {
+      findUnique: async () => null,
       upsert: async ({ create, update }: any) => ({
         id: `catalog:${create?.key || update?.key || "skin"}`,
         key: create?.key || update?.key || "skin",
@@ -103,6 +105,7 @@ test("getPublicConfig exposes the new coin shop reward and packs", async () => {
       ])
     },
     catalogProduct: {
+      findUnique: async () => null,
       upsert: async ({ create, update }: any) => ({
         id: `catalog:${create?.key || update?.key || "skin"}`,
         key: create?.key || update?.key || "skin",
@@ -220,6 +223,7 @@ class MockDb {
   };
 
   catalogProduct = {
+    findUnique: async () => null,
     upsert: async ({ create, update }: any) => ({
       id: `catalog:${create?.key || update?.key || "skin"}`,
       key: create?.key || update?.key || "skin",
@@ -797,4 +801,63 @@ test("reconcileStaleReservedStakes treats an existing refund idempotency key as 
   assert.equal(mockDb.wallets.player_1.reserved, 200);
   assert.equal(mockDb.matchStakes.find((row: any) => row.id === "stake-collision")?.status, "refunded");
   assert.equal(mockDb.ledger.filter((entry: any) => entry.idempotencyKey === idempotencyKey).length, 1);
+});
+
+test("Daily bonus still settles once with no optional login quest on a new database", async () => {
+  const mockDb = new MockDb() as any;
+  mockDb.coinQuest.findUnique = async () => null;
+  const auth = { getCurrentProfile: async () => ({ player: { id: "player_1" } }) } as any;
+  const service = new EconomyService(mockDb, auth);
+  const now = new Date("2024-03-01T18:30:00.000Z");
+  const first = await service.claimDailyBonus({}, now);
+  const second = await service.claimDailyBonus({}, now);
+  assert.equal(first.claimed, true);
+  assert.equal(first.wallet.balance, 200);
+  assert.equal(second.claimed, false);
+  assert.equal(mockDb.ledger.length, 1);
+  await assert.rejects(service.advanceQuest({}, "missing"), /Quest not found/i);
+});
+
+test('skin shop keeps disabled, missing and unpriced products unavailable without resetting operator prices', async () => {
+  const updates: unknown[] = [];
+  const products = [
+    { id: 'p02', key: 'table_skin_02', isActive: true, prices: [{ amountMinor: 75, currency: 'COIN', isActive: true }] },
+    { id: 'p03', key: 'table_skin_03', isActive: false, prices: [{ amountMinor: 90, currency: 'COIN', isActive: true }] },
+    { id: 'p04', key: 'table_skin_04', isActive: true, prices: [] },
+  ];
+  const db = {
+    coinEconomyConfig: { upsert: async () => null },
+    coinStakeTable: { upsert: async () => null },
+    player: { findUnique: async () => ({ tableSkinKey: 'table_skin_03' }) },
+    catalogProduct: {
+      // Treat other keys as already seeded in this fixture, then simulate one omitted
+      // catalog row after bootstrap (a deletion/race must be represented as unavailable).
+      findUnique: async ({ where }: any) => ({ id: where.key }),
+      upsert: async (args: any) => { updates.push(args); },
+      findMany: async ({ where, include }: any) => {
+        assert.equal(where.isActive, undefined);
+        assert.equal(include.prices.where.isActive, true);
+        return products;
+      },
+    },
+    catalogPrice: {
+      update: async (args: any) => { updates.push(args); },
+      create: async (args: any) => { updates.push(args); },
+    },
+    playerEntitlement: { findMany: async () => [{ productKey: 'table_skin_03', quantity: 1 }] },
+    coinWallet: { upsert: async () => ({ balance: 100, reserved: 10 }) },
+  } as any;
+  const auth = { getCurrentProfile: async () => ({ player: { id: 'player' } }) } as any;
+  const service = new EconomyService(db, auth);
+  const { tableSkins } = await service.listTableSkins({});
+  const skin = (key: string) => tableSkins.find((item) => item.key === key);
+  assert.deepEqual(updates, []);
+  assert.equal(skin('table_skin_02')?.price, 75);
+  assert.equal(skin('table_skin_02')?.isActive, true);
+  assert.equal(skin('table_skin_03')?.isActive, false);
+  assert.equal(skin('table_skin_03')?.owned, true);
+  assert.equal(skin('table_skin_03')?.equipped, true);
+  assert.equal(skin('table_skin_04')?.isActive, false);
+  assert.equal(skin('table_skin_04')?.price, null);
+  assert.equal(skin('table_skin_05')?.isActive, false);
 });

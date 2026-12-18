@@ -2,7 +2,7 @@ const { buildSignedRequestBody } = require("./signedRequest");
 const { postReserveEconomyMatch, postSettleEconomyMatch } = require("./economyClient");
 const { getSessionIdentities, hasUnlinkedHuman, buildReserveParticipants, buildWinnerUserIds, buildForfeitWinnerUserIds } = require("./economyParticipants");
 
-function buildRefundLikeSummary(room) {
+function buildPendingSettlementSummary(room) {
     return {
         stakeKey: room.currentDealStakeKey,
         stakeAmount: room.currentDealStakeAmount,
@@ -10,7 +10,7 @@ function buildRefundLikeSummary(room) {
         commission: 0,
         payout: 0,
         winners: 0,
-        result: "refund",
+        result: "pending",
         reservations: []
     };
 }
@@ -306,7 +306,10 @@ async function settleEconomyRoundForRoom(room, winnerIndex, options = {}) {
         }
 
         const settlement = economyResponse.json;
-        const summary = settlement?.ok ? {
+        if (!settlement?.ok) {
+            throw new Error("Economy response did not confirm settlement");
+        }
+        const summary = {
             stakeKey: room.currentDealStakeKey,
             stakeAmount: room.currentDealStakeAmount,
             bankAmount: Math.max(0, settlement.bank || room.currentDealBankAmount || 0),
@@ -315,7 +318,7 @@ async function settleEconomyRoundForRoom(room, winnerIndex, options = {}) {
             winners: Math.max(0, settlement.winners || 0),
             result: settlement.result || "win",
             reservations: Array.isArray(settlement.reservations) ? settlement.reservations : []
-        } : buildRefundLikeSummary(room);
+        };
 
         room.currentDealBankAmount = 0;
         room.currentDealStakeAmount = 0;
@@ -352,7 +355,7 @@ async function settleEconomyRoundForRoom(room, winnerIndex, options = {}) {
         if (typeof room.scheduleEconomySettlementRetry === "function") {
             room.scheduleEconomySettlementRetry();
         }
-        room.lastRoundEconomySummary = buildRefundLikeSummary(room);
+        room.lastRoundEconomySummary = buildPendingSettlementSummary(room);
         return room.lastRoundEconomySummary;
     }
 }

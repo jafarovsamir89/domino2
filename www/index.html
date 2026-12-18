@@ -428,12 +428,16 @@
                     <button class="btn btn-menu modal-close-btn account-modal-close-btn" id="leaderboard-modal-close" type="button" aria-label="Close">×</button>
                 </div>
                 <p class="modal-desc page-description" id="leaderboard-modal-desc" data-i18n="leaderboard-desc">Oyuncular reytinqə görə sıralanır.</p>
+                <div class="leaderboard-tabs" id="leaderboard-mode-tabs" role="group" aria-label="Game mode">
+                    <button type="button" class="leaderboard-tab is-active" data-leaderboard-mode="telefon" data-i18n="leaderboard-mode-telefon" aria-pressed="true">Telefon</button>
+                    <button type="button" class="leaderboard-tab" data-leaderboard-mode="classic101" data-i18n="leaderboard-mode-101" aria-pressed="false">101</button>
+                </div>
                 <div class="leaderboard-tabs" id="leaderboard-tabs">
                     <button type="button" class="leaderboard-tab is-active" data-leaderboard-scope="overall" data-i18n="leaderboard-tab-overall">Overall</button>
                     <button type="button" class="leaderboard-tab" data-leaderboard-scope="weekly" data-i18n="leaderboard-tab-weekly">Weekly</button>
                     <button type="button" class="leaderboard-tab" data-leaderboard-scope="friends" data-i18n="leaderboard-tab-friends">Friends</button>
                 </div>
-                <div id="leaderboard-list" class="leaderboard-list"></div>
+                <div id="leaderboard-list" class="leaderboard-list" aria-live="polite"></div>
             </section>
         </div>
 
@@ -790,10 +794,10 @@
     <script src="shared/domino-board-core.cjs" defer></script>
     <script src="shared/domino-rulesets.cjs" defer></script>
     <script src="js/network.js?v=round-stage-68-gift-center-fix" defer></script>
-    <script type="module" src="js/app.js?v=baku-4" defer></script>
+    <script type="module" src="js/app.js?v=baku-5" defer></script>
     <script>
         (() => {
-            const SW_VERSION = 'browser-baku-offline-v4';
+            const SW_VERSION = 'browser-baku-offline-v5';
             const SW_RELOAD_FLAG = 'dominoSwReloadedForVersion';
             let pendingSwReload = false;
 

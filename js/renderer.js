@@ -1399,7 +1399,7 @@ export class Renderer {
             label.textContent = this.app.t('summary-coins');
             const value = document.createElement('span');
             value.className = 'detail-value';
-            value.textContent = `${this.app.t('summary-won')}: ${won} · ${this.app.t('summary-lost')}: ${spent} · ${this.app.t('summary-net')}: ${net >= 0 ? '+' : ''}${net}`;
+            value.textContent = economySummary.pending ? this.app.t('summary-coins-pending') : `${this.app.t('summary-won')}: ${won} · ${this.app.t('summary-lost')}: ${spent} · ${this.app.t('summary-net')}: ${net >= 0 ? '+' : ''}${net}`;
             summary.appendChild(label);
             summary.appendChild(value);
             d.appendChild(summary);

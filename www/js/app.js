@@ -2,7 +2,7 @@ import './endpoints.js';
 import { Tile, createFullSet, shuffle, getHandSize, determineFirstPlayer, handPoints, getOpeningPlayScore, hasInvalidOpeningHand, roundTo5 } from './model.js';
 import { Board, cloneBoard, reconstructBoard } from './board.js';
 import { AIPlayer } from './ai.js';
-import { Renderer } from './renderer.js?v=baku-toss-1';
+import { Renderer } from './renderer.js?v=baku-online-1';
 import { translations } from './translations.js';
 import { mountPracticeGuide } from './practice-guide.js';
 import { AccountClient } from './account.js';
@@ -1064,7 +1064,12 @@ class DominoGame {
         });
         document.querySelectorAll('[data-leaderboard-scope]').forEach((button) => {
             button.addEventListener('click', () => {
-                void this.loadLeaderboard(button.dataset.leaderboardScope || 'overall', this.getSelectedGameMode());
+                void this.loadLeaderboard(button.dataset.leaderboardScope || 'overall', this.leaderboardGameMode);
+            });
+        });
+        document.querySelectorAll('[data-leaderboard-mode]').forEach((button) => {
+            button.addEventListener('click', () => {
+                void this.loadLeaderboard(this.leaderboardScope, button.dataset.leaderboardMode);
             });
         });
         if (openFriendsBtn) openFriendsBtn.addEventListener('click', async () => {
@@ -1631,6 +1636,7 @@ class DominoGame {
     }
 
     closeLeaderboardModal() {
+        this._leaderboardRequest = null;
         document.getElementById('leaderboard-modal')?.classList.remove('active');
         const prevScreenId = this.leaderboardPrevScreen || 'start-screen';
         const gameActive = document.getElementById('game-screen')?.classList.contains('active');
@@ -2114,7 +2120,7 @@ class DominoGame {
         this._lastProfileOpenAt = Date.now();
 
         document.body.appendChild(modal);
-        modal.style.zIndex = '32000';
+        modal.style.zIndex = '90010';
         modal.style.position = 'fixed';
         modal.classList.add('active');
         this.playerProfileState = {
@@ -5499,7 +5505,9 @@ class DominoGame {
 
             const preview = document.createElement('div');
             preview.className = 'friend-card-desc';
-            preview.textContent = String(item.body || item.title || '');
+            preview.textContent = item.type === 'gift_received' && item.payloadJson?.giftName
+                ? this.format('gift-received-copy', { name: item.payloadJson.giftName })
+                : String(item.body || item.title || '');
 
             copy.appendChild(top);
             copy.appendChild(preview);
@@ -5566,7 +5574,7 @@ class DominoGame {
                 actions.appendChild(readBtn);
             }
 
-            if (item.isClaimable) {
+            if (item.type === 'gift_received' || item.isClaimable) {
                 const claimBtn = document.createElement('button');
                 claimBtn.className = 'btn btn-menu';
                 claimBtn.type = 'button';
@@ -5575,6 +5583,14 @@ class DominoGame {
                     e.stopPropagation();
                     claimBtn.disabled = true;
                     try {
+                        if (item.type === 'gift_received') {
+                            if (item.status === 'unread') await this.account.markInboxRead(item.id);
+                            this.closeSocialCenterModal();
+                            await this.openAccountModal();
+                            this.setAccountProfileTab('gifts');
+                            this.renderGiftInventory();
+                            return;
+                        }
                         const result = await this.account.claimInboxMessage(item.id);
                         if (result?.ok === false && result?.reason === 'claim_not_available') {
                             this.renderer.showMessage(this.t('inbox-claim-failed'), 1800);
@@ -6792,7 +6808,10 @@ class DominoGame {
         if (modal) if (modal.parentElement !== document.body) document.body.appendChild(modal);
         modal.style.zIndex = '';
         modal.classList.add('active');
-        await Promise.all([this.loadCoinShopStatus(), this.loadTableSkinShop()]);
+        this.tableSkinActionStatus = '';
+        const loading = Promise.all([this.loadCoinShopStatus(), this.loadTableSkinShop()]);
+        this.renderCosmeticsShopModal();
+        await loading;
         this.renderCosmeticsShopModal();
     }
 
@@ -6907,17 +6926,25 @@ class DominoGame {
     }
 
     getTableSkinCatalogEntries() {
-        const remote = Array.isArray(this.tableSkinShop?.tableSkins) ? this.tableSkinShop.tableSkins : [];
-        if (remote.length) {
-            return remote;
-        }
-        return DEFAULT_TABLE_SKINS.map((skin) => ({
-            ...skin,
-            owned: false,
-            equipped: this.accountProfile?.tableSkinKey === skin.key,
-            price: TABLE_SKIN_COIN_PRICE,
-            isActive: true
-        }));
+        return Array.isArray(this.tableSkinShop?.tableSkins) ? this.tableSkinShop.tableSkins : [];
+    }
+
+    cosmeticSpendableBalance(wallet) {
+        const value = wallet?.spendableBalance ?? wallet?.availableBalance ?? wallet?.balance;
+        return value != null && Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : null;
+    }
+
+    localizedCoinAmount(value) {
+        return this.format('gift-coins', {
+            value: Number(value).toLocaleString({ az: 'az-AZ', en: 'en-US', ru: 'ru-RU' }[this.currentLang] || 'en-US')
+        });
+    }
+
+    cosmeticActionError(err, fallback) {
+        const error = String(err?.message || '');
+        if (/insufficient (balance|coins)|not enough coins|insufficient_balance/i.test(error)) return 'cosmetic-not-enough';
+        if (/gift not found|table skin not found|catalog product unavailable|product is unavailable|not have this gift/i.test(error)) return 'cosmetic-unavailable';
+        return fallback;
     }
 
     getProfileTableSkinEntries() {
@@ -6965,7 +6992,7 @@ class DominoGame {
         if (selectedKey === 'standard' || selectedKey === 'null' || !selectedKey) {
             selectedKey = DEFAULT_TABLE_SKIN_KEY;
         }
-        const skin = this.getTableSkinEntry(selectedKey) || DEFAULT_TABLE_SKIN;
+        const skin = this.getTableSkinEntry(selectedKey) || DEFAULT_TABLE_SKINS.find((entry) => entry.key === selectedKey) || DEFAULT_TABLE_SKIN;
         const url = skin.assetUrl || '/assets/cosmetics/table/table_skin_01.webp';
         this.renderer.setTableSkin(url);
     }
@@ -6979,9 +7006,11 @@ class DominoGame {
             return this.tableSkinShop;
         }
         this.tableSkinLoading = true;
+        this.tableSkinShopError = false;
         try {
             const data = await this.account.getTableSkinShop();
-            this.tableSkinShop = data || null;
+            if (!Array.isArray(data?.tableSkins)) throw new Error('Invalid table skin catalog');
+            this.tableSkinShop = data;
             this.applyActiveTableSkin();
             if (document.getElementById('account-modal')?.classList.contains('active')) {
                 this.renderAccountModal();
@@ -6994,16 +7023,7 @@ class DominoGame {
             return this.tableSkinShop;
         } catch (err) {
             debugLog('Table skin shop load failed:', err);
-            this.tableSkinShop = {
-                equippedKey: this.accountProfile?.tableSkinKey || null,
-                tableSkins: DEFAULT_TABLE_SKINS.map((skin) => ({
-                    ...skin,
-                    price: TABLE_SKIN_COIN_PRICE,
-                    owned: false,
-                    equipped: this.accountProfile?.tableSkinKey === skin.key,
-                    isActive: true
-                }))
-            };
+            this.tableSkinShopError = true;
             this.applyActiveTableSkin();
             if (document.getElementById('account-modal')?.classList.contains('active')) {
                 this.renderAccountModal();
@@ -7016,6 +7036,7 @@ class DominoGame {
             return this.tableSkinShop;
         } finally {
             this.tableSkinLoading = false;
+            if (document.getElementById('cosmetics-shop-modal')?.classList.contains('active')) this.renderCosmeticsShopModal();
         }
     }
 
@@ -7143,18 +7164,24 @@ class DominoGame {
         const statusEl = document.getElementById('cosmetics-shop-status');
         const skinsGrid = document.getElementById('cosmetics-shop-table-skins-grid');
         const note = document.getElementById('cosmetics-shop-footnote');
-        const wallet = this.coinShopStatus?.wallet || this.accountDetails?.wallet || this.accountProfile?.wallet || null;
-        const balance = Number(wallet?.balance ?? this.accountProfile?.coins ?? 0);
-
-        if (balanceValue) balanceValue.textContent = String(balance);
+        const balance = this.cosmeticSpendableBalance(this.getCosmeticShopWallet());
+        if (balanceValue) balanceValue.textContent = balance == null ? '–' : this.localizedCoinAmount(balance);
         if (statusEl) {
-            const errorText = String(this.coinShopStatus?.error || '').trim();
-            statusEl.textContent = errorText;
-            statusEl.classList.toggle('is-hidden', !errorText);
+            statusEl.setAttribute('role', 'status');
+            statusEl.setAttribute('aria-live', 'polite');
+            const key = this.tableSkinActionStatus || (this.tableSkinLoading ? 'account-profile-loading'
+                : this.tableSkinShopError ? 'cosmetic-catalog-error'
+                    : this.tableSkinShop && !this.getTableSkinCatalogEntries().length ? 'cosmetic-catalog-empty' : '');
+            statusEl.textContent = key ? this.t(key) : '';
+            statusEl.classList.toggle('is-hidden', !key);
         }
         if (note) note.textContent = this.t('cosmetics-shop-footnote');
         if (skinsGrid) this.renderTableSkinCards(skinsGrid, 'shop');
         this.ensureShopIconMarkup();
+    }
+
+    getCosmeticShopWallet() {
+        return this.tableSkinShop?.wallet || this.accountDetails?.wallet || this.coinShopStatus?.wallet || this.accountProfile?.wallet || null;
     }
 
     renderTableSkinInventory() {
@@ -7195,10 +7222,18 @@ class DominoGame {
         if (!skin) return null;
         const isProfile = context === 'profile';
         const isDefaultSkin = skin.key === DEFAULT_TABLE_SKIN_KEY;
+        const balance = this.cosmeticSpendableBalance(this.getCosmeticShopWallet());
+        const cost = Number(skin.price);
+        const canBuy = !this.tableSkinShopError && skin.isActive === true && skin.price != null
+            && Number.isFinite(cost) && cost >= 0 && balance != null;
+        const insufficient = canBuy && !skin.owned && cost > balance;
+        const stateKey = skin.equipped ? 'coin-shop-skin-equipped' : skin.owned ? 'coin-shop-skin-owned'
+            : !canBuy ? 'cosmetic-unavailable' : insufficient ? 'cosmetic-not-enough' : '';
         if (isProfile && !skin.owned && !isDefaultSkin) {
             return null;
         }
         const card = document.createElement('article');
+        card.dataset.skinKey = skin.key;
         card.className = `table-skin-card${skin.equipped ? ' is-selected' : ''}${skin.owned ? ' is-owned' : ''}`;
         const preview = document.createElement('div');
         preview.className = 'table-skin-preview';
@@ -7216,11 +7251,7 @@ class DominoGame {
         title.textContent = skin.name;
         const badge = document.createElement('span');
         badge.className = `table-skin-badge${skin.equipped ? ' is-equipped' : skin.owned ? ' is-owned' : ''}`;
-        badge.textContent = skin.equipped
-            ? this.t('coin-shop-skin-equipped')
-            : skin.owned
-                ? this.t('coin-shop-skin-owned')
-                : this.t('coin-shop-skin-price');
+        badge.textContent = stateKey ? this.t(stateKey) : this.t('cosmetic-item-available');
         topRow.appendChild(title);
         topRow.appendChild(badge);
 
@@ -7228,15 +7259,11 @@ class DominoGame {
         footer.className = 'table-skin-footer';
         const price = document.createElement('div');
         price.className = 'table-skin-price';
-        price.textContent = skin.equipped
-            ? this.t('coin-shop-skin-equipped')
-            : skin.owned
-                ? this.t('coin-shop-skin-owned')
-                : `${Number(skin.price ?? TABLE_SKIN_COIN_PRICE).toLocaleString('en-US')} coins`;
+        price.textContent = !skin.owned && skin.price != null && Number.isFinite(cost) ? this.localizedCoinAmount(cost) : '';
         const action = document.createElement('button');
         action.type = 'button';
         action.className = `btn btn-menu table-skin-action${skin.equipped ? ' is-selected' : ''}`;
-        action.disabled = this.tableSkinBusy;
+        action.disabled = Boolean(this.tableSkinBusy || this.tableSkinLoading || skin.equipped || (!skin.owned && (!canBuy || insufficient)));
         action.style.touchAction = 'manipulation';
         action.textContent = skin.equipped
             ? this.t('coin-shop-skin-equipped')
@@ -7244,10 +7271,11 @@ class DominoGame {
                 ? this.t('coin-shop-skin-use')
                 : this.t('coin-shop-skin-buy');
         action.addEventListener('click', async () => {
-            if (this.tableSkinBusy || this.tableSkinLoading) return;
+            if (action.disabled || this.tableSkinBusy || this.tableSkinLoading) return;
+            this.tableSkinActionStatus = '';
             try {
                 if (skin.equipped) return;
-                if (isProfile && isDefaultSkin) {
+                if (isDefaultSkin) {
                     await this.equipDefaultTableSkin();
                 } else if (skin.owned) {
                     await this.equipTableSkin(skin.key);
@@ -7779,10 +7807,16 @@ class DominoGame {
         if (this.tableSkinBusy) return;
         const skinKey = String(key || '').trim();
         if (!skinKey) return;
+        const skin = this.getTableSkinEntry(skinKey);
+        const balance = this.cosmeticSpendableBalance(this.getCosmeticShopWallet());
+        const cost = Number(skin?.price);
+        if (this.tableSkinShopError || skin?.owned || skin?.isActive !== true || skin.price == null || !Number.isFinite(cost) || balance == null || balance < cost) return;
         this.tableSkinBusy = true;
         try {
             const result = await this.account.purchaseTableSkin(skinKey);
+            if (result?.ok === false) throw new Error(result.reason || 'Purchase rejected');
             if (result?.wallet) {
+                this.coinShopStatus = { ...(this.coinShopStatus || {}), wallet: result.wallet };
                 this.accountDetails = {
                     ...(this.accountDetails || {}),
                     wallet: result.wallet,
@@ -7810,12 +7844,11 @@ class DominoGame {
             if (document.getElementById('cosmetics-shop-modal')?.classList.contains('active')) {
                 this.renderCosmeticsShopModal();
             }
-            this.renderer.showMessage(
-                result?.alreadyOwned ? this.t('coin-shop-skin-applied') : this.t('coin-shop-skin-purchased'),
-                1800
-            );
+            this.tableSkinActionStatus = result?.alreadyOwned ? 'coin-shop-skin-owned' : 'coin-shop-skin-purchased';
+            this.renderer.showMessage(this.t(this.tableSkinActionStatus), 1800);
         } catch (err) {
-            this.renderer.showMessage(err.message || this.t('coin-shop-skin-buy-failed'), 2000);
+            this.tableSkinActionStatus = this.cosmeticActionError(err, 'coin-shop-skin-buy-failed');
+            this.renderer.showMessage(this.t(this.tableSkinActionStatus), 2000);
         } finally {
             this.tableSkinBusy = false;
             this.renderCoinShopModal();
@@ -7853,9 +7886,11 @@ class DominoGame {
             if (document.getElementById('cosmetics-shop-modal')?.classList.contains('active')) {
                 this.renderCosmeticsShopModal();
             }
-            this.renderer.showMessage(this.t('coin-shop-skin-applied'), 1800);
+            this.tableSkinActionStatus = 'coin-shop-skin-applied';
+            this.renderer.showMessage(this.t(this.tableSkinActionStatus), 1800);
         } catch (err) {
-            this.renderer.showMessage(err.message || this.t('coin-shop-skin-equip-failed'), 2000);
+            this.tableSkinActionStatus = this.cosmeticActionError(err, 'coin-shop-skin-equip-failed');
+            this.renderer.showMessage(this.t(this.tableSkinActionStatus), 2000);
         } finally {
             this.tableSkinBusy = false;
             this.renderCoinShopModal();
@@ -8677,6 +8712,14 @@ class DominoGame {
     syncLeaderboardModeUI(mode = this.leaderboardGameMode || this.getSelectedGameMode()) {
         const modal = document.getElementById('leaderboard-modal');
         if (!modal) return;
+        const modeTabs = modal.querySelector('#leaderboard-mode-tabs');
+        modeTabs?.setAttribute('aria-label', this.t('leaderboard-mode-group'));
+        modeTabs?.querySelectorAll('[data-leaderboard-mode]').forEach((button) => {
+            const selected = button.dataset.leaderboardMode === mode;
+            button.classList.toggle('is-active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
+        modal.querySelector('#leaderboard-modal-close')?.setAttribute('aria-label', this.t('open-rooms-close'));
         const titleButton = document.getElementById('open-leaderboard-btn');
         if (titleButton) {
             const label = this.t('leaderboard-title');
@@ -8730,8 +8773,12 @@ class DominoGame {
         const list = document.getElementById('leaderboard-list');
         const tabs = document.getElementById('leaderboard-tabs');
         if (!list) return;
-        this.leaderboardScope = scope === 'weekly' || scope === 'friends' ? scope : 'overall';
-        this.leaderboardGameMode = gameMode === 'classic101' ? 'classic101' : 'telefon';
+        const request = {};
+        this._leaderboardRequest = request;
+        const activeScope = scope === 'weekly' || scope === 'friends' ? scope : 'overall';
+        const activeMode = gameMode === 'classic101' ? 'classic101' : 'telefon';
+        this.leaderboardScope = activeScope;
+        this.leaderboardGameMode = activeMode;
         this.syncLeaderboardModeUI(this.leaderboardGameMode);
         if (tabs) {
             tabs.querySelectorAll('[data-leaderboard-scope]').forEach((button) => {
@@ -8742,11 +8789,12 @@ class DominoGame {
         }
         this.setSummaryMessage(list, this.t('account-profile-loading'));
         try {
-            if (this.leaderboardScope === 'friends' && !this.hasAuthenticatedAccount()) {
+            if (activeScope === 'friends' && !this.hasAuthenticatedAccount()) {
                 this.setSummaryMessage(list, this.t('friends-login-required'));
                 return;
             }
-            const rows = await this.account.getLeaderboard(20, this.leaderboardScope, this.leaderboardGameMode);
+            const rows = await this.account.getLeaderboard(20, activeScope, activeMode);
+            if (this._leaderboardRequest !== request) return;
             this.accountOnline = true;
             if (!rows.length) {
                 this.setSummaryMessage(list, this.t('leaderboard-empty'));
@@ -8778,18 +8826,19 @@ class DominoGame {
                 const rating = document.createElement('span');
                 rating.className = 'leaderboard-card-rating';
                 rating.textContent = `${this.t('leaderboard-rating')}: ${String(row.rating ?? 1000)}`;
-                if (this.leaderboardScope === 'weekly' && Number(row.weeklyRatingDelta || 0)) {
+                if (activeScope === 'weekly') {
                     const week = document.createElement('span');
                     week.className = 'leaderboard-card-week';
                     const delta = Number(row.weeklyRatingDelta || 0);
                     week.textContent = `${delta >= 0 ? '+' : ''}${delta} ${this.t('leaderboard-week-delta')}`;
                     meta.appendChild(week);
+                    meta.appendChild(document.createTextNode(' · '));
                 }
                 copy.appendChild(nameBtn);
                 const games = document.createElement('span');
-                games.textContent = `${this.t('leaderboard-games')}: ${String(row.matchesPlayed ?? 0)}`;
+                games.textContent = `${this.t('leaderboard-games')}: ${String((activeScope === 'weekly' ? row.weeklyMatchesPlayed : row.matchesPlayed) ?? 0)}`;
                 const wins = document.createElement('span');
-                wins.textContent = `${this.t('leaderboard-wins')}: ${String(row.wins ?? 0)}`;
+                wins.textContent = `${this.t('leaderboard-wins')}: ${String((activeScope === 'weekly' ? row.weeklyWins : row.wins) ?? 0)}`;
                 meta.appendChild(games);
                 meta.appendChild(document.createTextNode(' · '));
                 meta.appendChild(wins);
@@ -8800,15 +8849,17 @@ class DominoGame {
                     meta.appendChild(document.createTextNode(' · '));
                     meta.appendChild(selfTag);
                 }
+                copy.appendChild(meta);
                 top.appendChild(rank);
                 top.appendChild(copy);
                 top.appendChild(rating);
                 item.appendChild(top);
                 list.appendChild(item);
             });
-        } catch (err) {
+        } catch {
+            if (this._leaderboardRequest !== request) return;
             this.accountOnline = false;
-            this.setSummaryMessage(list, err?.message || this.t('leaderboard-load-failed'));
+            this.setSummaryMessage(list, this.t('leaderboard-load-failed'));
         }
     }
 
@@ -9680,8 +9731,13 @@ class DominoGame {
         if (!searchInput || !resultsList) return;
 
         const query = String(searchInput.value || '').trim();
+        const searchVersion = (this.friendSearchVersion || 0) + 1;
+        this.friendSearchVersion = searchVersion;
+        const isCurrent = () => this.friendSearchVersion === searchVersion
+            && String(searchInput.value || '').trim() === query;
         const searchSection = document.getElementById('social-search-results-section');
         if (query.length < 2) {
+            this.friendSearchResults = [];
             resultsList.innerHTML = '';
             if (searchSection) searchSection.classList.add('is-hidden');
             return;
@@ -9695,6 +9751,7 @@ class DominoGame {
             const items = await this.account.searchPlayers(query);
             const presenceMap = this.friendPresenceMap instanceof Map ? this.friendPresenceMap : await this.loadFriendPresenceMap().catch(() => new Map());
 
+            if (!isCurrent()) return;
             this.friendSearchResults = Array.isArray(items) ? items : [];
             resultsList.innerHTML = '';
             if (!this.friendSearchResults.length) {
@@ -9711,9 +9768,7 @@ class DominoGame {
 
                 const copy = document.createElement('div');
                 copy.className = 'friend-card-copy';
-                const name = document.createElement('strong');
-                name.className = 'friend-card-name';
-                name.textContent = player.displayName || 'Player';
+                const name = this.createPlayerNameButton(player.displayName || this.t('domino-practice-player'), player, 'friend-card-name');
                 const status = document.createElement('div');
                 const presenceStatus = this.getFriendPresenceStatus(player, presenceMap);
                 status.className = `friend-card-status${presenceStatus === 'online' ? ' is-online' : presenceStatus === 'in_game' ? ' is-in-game' : ' is-offline'}`;
@@ -9727,7 +9782,12 @@ class DominoGame {
                 action.className = 'friend-card-actions';
                 const playerId = String(player.id || '');
                 const statusKey = String(player.friendshipStatus || (playerId && this.friendHub?.accepted?.some((item) => String(item.friend?.id || '') === playerId) ? 'accepted' : '') || 'none').trim();
-                if (statusKey === 'self') {
+                if (player.blockStatus && player.blockStatus !== 'none' && player.blockStatus !== 'self') {
+                    const blocked = document.createElement('span');
+                    blocked.className = 'friend-card-status';
+                    blocked.textContent = this.t('player-profile-blocked');
+                    action.appendChild(blocked);
+                } else if (statusKey === 'self') {
                     const selfBtn = document.createElement('button');
                     selfBtn.className = 'btn btn-menu';
                     selfBtn.disabled = true;
@@ -9776,7 +9836,7 @@ class DominoGame {
                 } else if (statusKey === 'pending_outgoing') {
                     const cancelBtn = document.createElement('button');
                     cancelBtn.className = 'btn btn-menu pending-btn';
-                    cancelBtn.textContent = 'Cancel';
+                    cancelBtn.textContent = this.t('online-room-cancel');
                     cancelBtn.addEventListener('click', async () => {
                         cancelBtn.disabled = true;
                         try {
@@ -9852,7 +9912,10 @@ class DominoGame {
                 resultsList.appendChild(card);
             });
         } catch (err) {
-            this.setSummaryMessage(resultsList, err.message || this.t('friends-load-failed'));
+            if (!isCurrent()) return;
+            debugLog('[Friends] Player search failed', err);
+            this.friendSearchResults = [];
+            this.setSummaryMessage(resultsList, this.t('account-server-unavailable'));
         }
     }
 
@@ -9874,7 +9937,8 @@ class DominoGame {
         const blockStatus = String(profile?.blockStatus || profile?.moderation?.blockStatus || 'none').trim() || 'none';
         const isBlocked = blockStatus !== 'none' && blockStatus !== 'self';
         const loading = Boolean(this.playerProfileState?.loading);
-        const canInvite = Boolean(isAuthed && !isSelf && profile?.id && !isBlocked);
+        const canInvite = Boolean(isAuthed && profile?.id && profile.friendshipStatus === 'accepted'
+            && !isBlocked && !this.gameActive && !this.getCurrentRoomSnapshot());
 
         if (name) name.textContent = profile?.displayName || this.playerProfileState?.error || this.t('account-profile-loading');
         if (status) {
@@ -9989,10 +10053,30 @@ class DominoGame {
         if (inviteBtn) {
             const profileId = String(profile?.id || '').trim();
             const outgoingInvite = this.findOutgoingPlayInviteForPlayer(profileId);
-            inviteBtn.hidden = true;
-            inviteBtn.disabled = true;
-            inviteBtn.title = this.t('friend-invite');
-            inviteBtn.textContent = this.t('friend-invite');
+            const sending = this._profileInviteSending === profileId;
+            const label = this.t(outgoingInvite ? 'invite-pending-accept' : 'friend-invite');
+            inviteBtn.hidden = !canInvite;
+            inviteBtn.disabled = !canInvite || loading || Boolean(outgoingInvite) || sending;
+            inviteBtn.title = label;
+            inviteBtn.textContent = label;
+            inviteBtn.onclick = async () => {
+                if (!canInvite || this._profileInviteSending || this.findOutgoingPlayInviteForPlayer(profileId)) return;
+                this._profileInviteSending = profileId;
+                this.renderPlayerProfileModal();
+                try {
+                    const item = await this.sendGameInviteToPlayer(profile, { source: 'player-profile' });
+                    if (!item?.id) throw new Error('Invite response did not include an ID');
+                    this._lastInviteEventAt = Date.now();
+                    this.roomInvitations = this.mergeRoomInvitations(this.roomInvitations, { sent: [item] });
+                    this.renderer.showMessage(this.t('invite-sent'), 1500);
+                } catch (err) {
+                    debugLog('[Friends] Profile invite failed', err);
+                    this.renderer.showMessage(this.t('friends-load-failed'), 1800);
+                } finally {
+                    this._profileInviteSending = null;
+                    this.renderPlayerProfileModal();
+                }
+            };
         }
 
         if (messageBtn) {
@@ -10006,6 +10090,7 @@ class DominoGame {
             messageBtn.setAttribute('aria-label', label);
             messageBtn.onclick = async () => {
                 if (!canMessage || !profile?.id) return;
+                this.closePlayerProfileModal();
                 await this.openConversationWithPlayer(profile.id);
             };
         }
@@ -14178,7 +14263,7 @@ class DominoGame {
     getCurrentRoomSnapshot() {
         const roomState = this.currentRoomState || {};
         const room = this.network?.room;
-        const roomCode = String(roomState.roomCode || document.getElementById('room-code-display')?.textContent?.trim() || room?.roomCode || room?.id || '').trim();
+        const roomCode = String(roomState.roomCode || this.getCurrentRoomCode() || room?.roomCode || room?.id || '').trim();
         const roomId = String(roomState.roomId || room?.roomId || room?.id || '').trim();
         if (!roomCode && !roomId) return null;
 
@@ -14503,6 +14588,10 @@ class DominoGame {
         const query = String(searchInput?.value || '').trim();
         const resultsList = document.getElementById('friend-search-results');
         if (!resultsList) return;
+        const searchVersion = (this.legacyFriendSearchVersion || 0) + 1;
+        this.legacyFriendSearchVersion = searchVersion;
+        const isCurrent = () => this.legacyFriendSearchVersion === searchVersion
+            && String(searchInput?.value || '').trim() === query;
         if (!query) {
             this.setSummaryMessage(resultsList, this.t('search-name-hint'));
             return;
@@ -14511,6 +14600,7 @@ class DominoGame {
         try {
             const presenceMap = this.friendPresenceMap instanceof Map ? this.friendPresenceMap : await this.loadFriendPresenceMap().catch(() => new Map());
             const items = await this.account.searchPlayers(query);
+            if (!isCurrent()) return;
             this.friendSearchResults = Array.isArray(items) ? items : [];
             if (!this.friendSearchResults.length) {
                 this.setSummaryMessage(resultsList, this.t('search-no-results'));
@@ -14532,7 +14622,12 @@ class DominoGame {
                 const action = document.createElement('div');
                 action.className = 'friend-card-actions';
                 const statusKey = String(player.friendshipStatus || 'none').trim();
-                if (statusKey === 'self') {
+                if (player.blockStatus && player.blockStatus !== 'none' && player.blockStatus !== 'self') {
+                    const blocked = document.createElement('span');
+                    blocked.className = 'friend-card-status';
+                    blocked.textContent = this.t('player-profile-blocked');
+                    action.appendChild(blocked);
+                } else if (statusKey === 'self') {
                     const selfBtn = document.createElement('button');
                     selfBtn.className = 'btn btn-menu';
                     selfBtn.disabled = true;
@@ -14541,7 +14636,7 @@ class DominoGame {
                 } else if (statusKey === 'accepted') {
                     const messageBtn = document.createElement('button');
                     messageBtn.className = 'btn btn-menu';
-                    messageBtn.textContent = 'Message';
+                    messageBtn.textContent = this.t('messages-open');
                     messageBtn.addEventListener('click', async () => {
                         await this.openConversationWithPlayer(player);
                     });
@@ -14549,7 +14644,7 @@ class DominoGame {
                 } else if (statusKey === 'pending_outgoing') {
                     const cancelBtn = document.createElement('button');
                     cancelBtn.className = 'btn btn-menu';
-                    cancelBtn.textContent = 'Cancel';
+                    cancelBtn.textContent = this.t('online-room-cancel');
                     cancelBtn.addEventListener('click', async () => {
                         cancelBtn.disabled = true;
                         try {
@@ -14602,7 +14697,10 @@ class DominoGame {
                 resultsList.appendChild(card);
             });
         } catch (err) {
-            this.setSummaryMessage(resultsList, err.message || this.t('account-server-unavailable'));
+            if (!isCurrent()) return;
+            debugLog('[Friends] Legacy player search failed', err);
+            this.friendSearchResults = [];
+            this.setSummaryMessage(resultsList, this.t('account-server-unavailable'));
         }
     }
 
@@ -16286,7 +16384,7 @@ class DominoGame {
         this.showReactionBurst(reactionId, payload.name || '');
     }
     onNetworkGift(payload) {
-        if (!payload) return;
+        if (!payload || (payload.contextType && !['room', 'match'].includes(payload.contextType))) return;
         const gift = this.giftCatalog.find((item) => item.key === payload.giftKey || item.assetKey === payload.assetKey) || {
             key: payload.giftKey || payload.assetKey || 'gift_001',
             name: payload.giftName || 'Gift',
@@ -16335,6 +16433,7 @@ class DominoGame {
     setupGiftUI() {
         this.giftBtn = document.getElementById('gift-btn');
         const giftPicker = document.getElementById('gift-picker');
+        if (giftPicker) giftPicker.inert = !giftPicker.classList.contains('open');
         if (!giftPicker) return;
 
         if (this.giftBtn) {
@@ -16444,7 +16543,25 @@ class DominoGame {
         if (context.source === 'room') title.textContent = this.t('gift-picker-room-title');
         else if (context.source === 'chat') title.textContent = this.t('gift-picker-chat-title');
         else title.textContent = this.t('gift-picker-social-title');
-        header.appendChild(title);
+        const titleRow = document.createElement('div');
+        titleRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn btn-menu gift-picker-close';
+        close.style.cssText = 'min-width:44px;min-height:44px';
+        close.textContent = '×';
+        close.setAttribute('aria-label', this.t('modal-close'));
+        close.addEventListener('click', () => this.closeGiftPicker());
+        titleRow.append(title, close);
+        header.appendChild(titleRow);
+        const status = document.createElement('p');
+        status.className = 'modal-desc gift-picker-status';
+        status.setAttribute('role', 'status');
+        status.textContent = this.giftPickerStatus ? this.t(this.giftPickerStatus) : '';
+        status.hidden = !status.textContent;
+        header.appendChild(status);
+        const balance = this.cosmeticSpendableBalance(this.accountDetails?.wallet || this.coinShopStatus?.wallet || this.accountProfile?.wallet);
+        const sending = Boolean(this.giftSendPending);
 
         const recipientRow = document.createElement('div');
         recipientRow.className = 'gift-recipient-row';
@@ -16467,6 +16584,8 @@ class DominoGame {
                 btn.className = 'gift-recipient-chip';
                 if (recipient.id === this.selectedGiftRecipientId) btn.classList.add('active');
                 btn.dataset.recipient = recipient.id;
+                btn.setAttribute('aria-pressed', String(recipient.id === this.selectedGiftRecipientId));
+                btn.disabled = sending;
                 const avatar = document.createElement('div');
                 avatar.className = 'gift-recipient-avatar';
                 const avatarUrl = recipient.avatarUrl || '';
@@ -16505,7 +16624,7 @@ class DominoGame {
             buyBtn.className = 'btn btn-secondary';
             buyBtn.style.padding = '6px 12px';
             buyBtn.style.fontSize = '0.85em';
-            buyBtn.textContent = 'Купить подарок';
+            buyBtn.textContent = this.t('gift-catalog-open');
             buyBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.giftPickerMode = 'catalog';
@@ -16518,7 +16637,7 @@ class DominoGame {
             vaultBtn.className = 'btn btn-secondary';
             vaultBtn.style.padding = '6px 12px';
             vaultBtn.style.fontSize = '0.85em';
-            vaultBtn.textContent = 'Подарки из инвентаря';
+            vaultBtn.textContent = this.t('gift-inventory-open');
             vaultBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.giftPickerMode = 'inventory';
@@ -16540,13 +16659,13 @@ class DominoGame {
                 const desc = document.createElement('div');
                 desc.className = 'modal-desc';
                 desc.style.marginBottom = '15px';
-                desc.textContent = 'У вас нет полученных подарков. Вы можете купить подарок за монеты.';
+                desc.textContent = this.t(this.giftHubLoading ? 'gift-loading' : this.giftHubError ? 'gift-catalog-error' : 'gift-inventory-empty');
                 noGiftsContainer.appendChild(desc);
 
                 const buyBtn = document.createElement('button');
                 buyBtn.type = 'button';
                 buyBtn.className = 'btn btn-primary';
-                buyBtn.textContent = 'Купить подарок';
+                buyBtn.textContent = this.t('gift-catalog-open');
                 buyBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     this.giftPickerMode = 'catalog';
@@ -16557,6 +16676,7 @@ class DominoGame {
             } else {
                 for (const item of inventory) {
                     const gift = item.catalog;
+                    if (!gift?.key) continue;
                     const card = document.createElement('button');
                     card.type = 'button';
                     card.className = 'gift-choice';
@@ -16573,14 +16693,16 @@ class DominoGame {
                     const meta = document.createElement('div');
                     meta.className = 'gift-choice-meta';
                     meta.textContent = this.format('gift-choice-meta', {
-                        rarity: gift.rarity || 'common',
+                        rarity: this.t(`gift-rarity-${['common', 'rare', 'epic'].includes(gift.rarity) ? gift.rarity : 'common'}`),
                         exchangeValue: gift.exchangeValue || 0
                     });
                     
                     const count = document.createElement('div');
                     count.className = 'gift-choice-cost';
                     count.style.color = 'var(--color-primary, #00C853)';
-                    count.textContent = `Количество: ${item.quantity}`;
+                    count.textContent = this.format('gift-quantity', { value: item.quantity });
+                    card.disabled = sending || this.giftHubLoading || this.giftHubError || !recipients.length || gift.isActive === false;
+                    if (gift.isActive === false) count.textContent = this.t('cosmetic-unavailable');
                     
                     card.appendChild(visual);
                     card.appendChild(name);
@@ -16604,7 +16726,7 @@ class DominoGame {
                 const empty = document.createElement('div');
                 empty.className = 'modal-desc';
                 empty.style.gridColumn = '1 / -1';
-                empty.textContent = this.t('gift-loading');
+                empty.textContent = this.t(this.giftHubLoading ? 'gift-loading' : this.giftHubError ? 'gift-catalog-error' : 'gift-catalog-empty');
                 grid.appendChild(empty);
             } else {
                 for (const gift of gifts) {
@@ -16624,13 +16746,18 @@ class DominoGame {
                     const meta = document.createElement('div');
                     meta.className = 'gift-choice-meta';
                     meta.textContent = this.format('gift-choice-meta', {
-                        rarity: gift.rarity || 'common',
+                        rarity: this.t(`gift-rarity-${['common', 'rare', 'epic'].includes(gift.rarity) ? gift.rarity : 'common'}`),
                         exchangeValue: gift.exchangeValue || 0
                     });
                     
                     const cost = document.createElement('div');
                     cost.className = 'gift-choice-cost';
-                    cost.textContent = this.format('gift-coins', { value: gift.coinCost ?? DEFAULT_GIFT_COIN_COST });
+                    const amount = Number(gift.coinCost);
+                    const available = gift.isActive !== false && gift.coinCost != null && Number.isFinite(amount) && amount >= 0;
+                    const insufficient = available && balance != null && amount > balance;
+                    card.disabled = sending || this.giftHubLoading || this.giftHubError || !recipients.length || !available || balance == null || insufficient;
+                    cost.textContent = !available ? this.t('cosmetic-unavailable') : insufficient
+                        ? this.t('cosmetic-not-enough') + ' · ' + this.localizedCoinAmount(amount) : this.localizedCoinAmount(amount);
                     
                     card.appendChild(visual);
                     card.appendChild(name);
@@ -16685,15 +16812,15 @@ class DominoGame {
             this.toggleVoiceRoster(false);
         }
         giftPicker.classList.toggle('open', open);
+        giftPicker.inert = !open;
         giftPicker.setAttribute('aria-hidden', String(!open));
         if (this.giftBtn) {
             this.giftBtn.setAttribute('aria-expanded', String(open));
         }
         if (open) {
             this.giftPickerContext = this.getGiftPickerContext(options);
-            if (this.giftPickerContext.source === 'chat' && this.giftPickerContext.activePlayerId) {
-                this.selectedGiftRecipientId = this.giftPickerContext.activePlayerId;
-            }
+            this.giftPickerStatus = '';
+            this.selectedGiftRecipientId = String(options?.activePlayerId || (this.giftPickerContext.source === 'chat' ? this.giftPickerContext.activePlayerId : '') || '');
             this.giftPickerMode = 'inventory'; // Reset mode to inventory on open
             this.renderGiftPicker();
             void this.loadGiftHub();
@@ -16824,7 +16951,10 @@ class DominoGame {
         }
     }
     async loadGiftHub() {
-        if (!this.account?.getGiftCatalog) return;
+        if (!this.account?.getGiftCatalog || this.giftHubLoading || !this.hasAuthenticatedAccount()) return;
+        this.giftHubLoading = true;
+        this.giftHubError = false;
+        if (document.getElementById('gift-picker')?.classList.contains('open')) this.renderGiftPicker();
         try {
             const [catalog, inventory, history] = await Promise.all([
                 this.account.getGiftCatalog(),
@@ -16845,7 +16975,11 @@ class DominoGame {
                 ...this.giftInventory.map((item) => item?.catalog).filter(Boolean)
             ]);
         } catch (err) {
+            this.giftHubError = true;
             debugLog("Gift hub load failed:", err);
+        } finally {
+            this.giftHubLoading = false;
+            if (document.getElementById('gift-picker')?.classList.contains('open')) this.renderGiftPicker();
         }
     }
     renderGiftInventory() {
@@ -16914,7 +17048,8 @@ class DominoGame {
             exchangeBtn.addEventListener('click', async () => {
                 exchangeBtn.disabled = true;
                 try {
-                    await this.exchangeGift(item.catalog?.key || '');
+                    const result = await this.exchangeGift(item.catalog?.key || '');
+                    if (!result) return;
                     await this.loadGiftHub();
                     this.renderer.showMessage(this.t('gift-exchanged'), 1500);
                 } catch (err) {
@@ -16931,74 +17066,78 @@ class DominoGame {
         }
     }
     async sendGift(giftKey, recipientPlayerId, fromInventory = false, options = {}) {
+        if (this.giftSendPending || this.giftHubLoading || this.giftHubError) return null;
         const recipientId = String(recipientPlayerId || '').trim();
         const key = String(giftKey || '').trim();
         const context = this.getGiftPickerContext(options);
-        const launchRect = options?.launchRect && typeof options.launchRect === 'object'
-            ? options.launchRect
-            : null;
-        const contextType = context.source === 'room'
-            ? 'room'
-            : (context.source === 'chat' ? 'chat' : 'social');
-        const contextId = context.source === 'room'
-            ? (context.roomId || context.roomCode || this.currentRoomState?.roomId || this.currentRoomState?.roomCode || this.network?.room?.id || '')
-            : (context.source === 'chat' ? context.activePlayerId : '');
-        debugLog('[Chat Debug] sendGift requested:', { giftKey: key, recipientId, fromInventory, contextType, contextId });
-        if (!recipientId || !key) {
-            debugLog('[Chat Debug] sendGift aborted: missing recipientId or giftKey');
-            this.renderer.showMessage(this.t('gift-select-recipient'), 1400);
+        const launchRect = options?.launchRect || null;
+        const senderId = this.getCurrentAccountPlayerId();
+        const recipient = this.getGiftRecipientsByContext(context).find((entry) => entry.id === recipientId);
+        const contextType = context.source;
+        const room = contextType === 'room' ? this.network?.room : null;
+        const contextId = contextType === 'room' ? (context.roomId || context.roomCode || room?.id || '')
+            : contextType === 'chat' ? recipientId : '';
+        const status = (label) => {
+            this.giftPickerStatus = label;
+            if (document.getElementById('gift-picker')?.classList.contains('open')) this.renderGiftPicker();
+        };
+        if (!this.hasAuthenticatedAccount() || !recipient || recipientId === senderId || (contextType === 'room' && !room)) {
+            status('gift-select-recipient');
             return null;
         }
-        const myPlayerId = this.getCurrentAccountPlayerId();
-        if (!this.accountProfile || recipientId === myPlayerId) {
-            debugLog('[Chat Debug] sendGift aborted: sender is not authed or trying to send to self');
-            this.renderer.showMessage(this.t('gift-self-send'), 1600);
+        const stock = this.giftInventory.find((item) => item?.catalog?.key === key && Number(item.quantity) > 0);
+        const gift = fromInventory ? stock?.catalog : this.giftCatalog.find((item) => item.key === key);
+        if (!gift || gift.isActive === false) {
+            status('cosmetic-unavailable');
             return null;
         }
-        const gift = this.giftCatalog.find((item) => item.key === key);
-        if (!gift) {
-            debugLog('[Chat Debug] sendGift aborted: gift not found in catalog:', key);
-            this.renderer.showMessage(this.t('gift-not-found'), 1600);
+        const balance = this.cosmeticSpendableBalance(this.accountDetails?.wallet || this.coinShopStatus?.wallet || this.accountProfile?.wallet);
+        if (!fromInventory && (balance == null || gift.coinCost == null || !Number.isFinite(Number(gift.coinCost)) || Number(gift.coinCost) < 0)) {
+            status('cosmetic-unavailable');
             return null;
         }
+        if (!fromInventory && Number(gift.coinCost) > balance) {
+            status('cosmetic-not-enough');
+            return null;
+        }
+        this.giftSendPending = true;
+        status('gift-sending');
         try {
-            debugLog('[Chat Debug] sendGift: calling account.sendGift API...', { recipientId, key, fromInventory });
-            const result = await this.account.sendGift({
-                recipientPlayerId: recipientId,
-                giftKey: key,
-                contextType,
-                contextId,
-                note: `${gift.name}`,
-                fromInventory: fromInventory
-            });
-            debugLog('[Chat Debug] sendGift: API call successful, result:', result);
-            const name = this.getRecipientNameById(recipientId);
-            this.closeGiftPicker();
+            let result;
+            try {
+                result = await this.account.sendGift({ recipientPlayerId: recipientId, giftKey: key, contextType, contextId, note: gift.name, fromInventory });
+                if (result?.ok !== true) throw new Error(result?.reason || 'Gift not confirmed');
+            } catch (err) {
+                status(this.cosmeticActionError(err, 'gift-send-failed'));
+                return null;
+            }
+            if (this.getCurrentAccountPlayerId() !== senderId || !this.hasAuthenticatedAccount()) return result;
+            // Confirmation is from the API; refresh and optional animation cannot change its outcome.
+            status('gift-sent');
             this.lastGiftSentAt = Date.now();
             this.lastGiftSentKey = key;
-            this.showGiftBurst(gift, this.accountProfile?.name || this.t('gift-button'), name, launchRect);
-            if (this.network?.isMultiplayer) {
-                debugLog('[Chat Debug] sendGift: sending gift event over the socket to room...', { key, recipientId, name });
-                this.network.sendGift({
-                    giftKey: gift.key,
-                    giftName: gift.name,
-                    assetKey: gift.assetKey,
-                    recipientPlayerId: recipientId,
-                    recipientName: name,
-                    contextType,
-                    contextId
-                });
+            if (result.wallet) {
+                this.accountDetails = { ...(this.accountDetails || {}), wallet: result.wallet };
+                this.coinShopStatus = { ...(this.coinShopStatus || {}), wallet: result.wallet };
             }
-            await this.loadAccountProfile();
-            await this.loadGiftHub();
-            await this.loadSocialSummary();
+            if (fromInventory) {
+                this.giftInventory = this.giftInventory.map((item) => item === stock ? { ...item, quantity: Math.max(0, item.quantity - 1) } : item);
+            }
+            try {
+                if (contextType === 'room' && this.network?.isMultiplayer && this.network.room === room) {
+                    this.network.sendGift({ giftKey: gift.key, giftName: gift.name, assetKey: gift.assetKey, recipientPlayerId: recipientId,
+                        recipientName: recipient.displayName, contextType, contextId });
+                    this.showGiftBurst(gift, this.accountProfile?.name || this.t('gift-button'), recipient.displayName, launchRect);
+                }
+            } catch (err) {
+                debugLog('Room gift animation unavailable:', err);
+            }
+            await Promise.allSettled([this.loadAccountProfile(), this.loadGiftHub(), this.loadSocialSummary()]);
             this.renderAccountModal();
-            this.renderer.showMessage(this.t('gift-sent'), 1500);
             return result;
-        } catch (err) {
-            debugLog('[Chat Debug] sendGift: failed with error:', err);
-            this.renderer.showMessage(err.message || this.t('gift-send-failed'), 1800);
-            return null;
+        } finally {
+            this.giftSendPending = false;
+            if (document.getElementById('gift-picker')?.classList.contains('open')) this.renderGiftPicker();
         }
     }
     async exchangeGift(giftKey) {
@@ -18022,7 +18161,7 @@ class DominoGame {
             "bot-takeover-you-back": { az: "Yenidən oyundasınız.", en: "You are back in the game.", ru: "Вы снова в игре." },
             "bot_takeover": { az: "{name} ayrıldı, indi onun yerinə bot oynayır", en: "{name} left, a bot is now playing", ru: "{name} выбыл, теперь за него играет бот" },
             "bot_resume": { az: "{name} qayıtdı, bot oyundan çıxdı", en: "{name} returned, the bot stepped away", ru: "{name} вернулся, бот уступил место" },
-            "bot-takeover-all-absent": { az: "Bütün oyunçular oyundan ayrıldı. Matç heç-heçə bağlandı və stavkalar qaytarıldı.", en: "All players were absent. The match ended in a draw and stakes were refunded.", ru: "Все игроки отсутствовали. Матч завершён вничью, ставки возвращены." },
+            "bot-takeover-all-absent": { az: "Bütün oyunçular oyundan ayrıldı. Matç heç-heçə başa çatdı.", en: "All players were absent. The match ended in a draw.", ru: "Все игроки отсутствовали. Матч завершён вничью." },
             "online-waiting-slot": { az: "Waiting for player {index}", en: "Waiting for player {index}" },
             "online-room-closed": { az: "Room closed", en: "Room closed" },
             "online-room-summary": { az: "{humans} humans + {bots} AI, {total} total", en: "{humans} humans + {bots} AI, {total} total" },
@@ -18048,6 +18187,7 @@ class DominoGame {
     }
 
     setLanguage(lang, { persist = false } = {}) {
+        const previousLang = this.currentLang;
         const nextLang = translations[lang] ? lang : (translations[this.currentLang] ? this.currentLang : 'az');
         this.currentLang = nextLang;
         const t = translations[nextLang] || translations.az;
@@ -18107,6 +18247,10 @@ class DominoGame {
         }
         this.refreshResumeBanner();
         document.documentElement.lang = nextLang;
+        this.syncLeaderboardModeUI();
+        if (previousLang !== nextLang && document.getElementById('leaderboard-modal')?.classList.contains('active')) {
+            void this.loadLeaderboard();
+        }
         this.renderDailyBonusCard();
         this.syncStartModeUI();
     }
@@ -19560,6 +19704,10 @@ class DominoGame {
 
     applyOnlineEconomySettlement(economy) {
         if (!this.network.isMultiplayer || this.onlineEconomyMode !== 'coins' || !economy) return;
+        if (economy.result === 'pending') {
+            this.onlineCoinSummary.pending = true;
+            return;
+        }
         const stakeAmount = Math.max(0, Number(economy.stakeAmount || 0));
         const reservations = Array.isArray(economy.reservations) ? economy.reservations : [];
         const myUserId = String(
@@ -19568,12 +19716,13 @@ class DominoGame {
             this.account?.getStoredProfile?.()?.userId ||
             ''
         ).trim();
-        const myReservation = reservations.find((entry) => String(entry?.userId || '').trim() === myUserId);
-        const myPayout = Math.max(0, Number(myReservation?.payout ?? 0));
-        if (stakeAmount > 0) {
-            this.onlineCoinSummary.spent += stakeAmount;
-            this.onlineCoinSummary.won += myPayout;
-        }
+        const myReservation = myUserId && reservations.find((entry) => String(entry?.userId || '').trim() === myUserId);
+        if (!myReservation || !stakeAmount) return;
+        this.onlineCoinSummary.pending = false;
+        if (economy.result === 'draw' || economy.result === 'refund') return;
+        const myPayout = Math.max(0, Number(myReservation.payout) || 0);
+        if (myPayout > 0) this.onlineCoinSummary.won += myPayout;
+        else this.onlineCoinSummary.spent += stakeAmount;
     }
 
     onNetworkRoundEnd(data) {

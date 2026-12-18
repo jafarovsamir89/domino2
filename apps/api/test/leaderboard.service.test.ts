@@ -97,7 +97,28 @@ test("LeaderboardService weekly leaderboard filters by match gameMode", async ()
                 displayNameSnapshot: "Bravo",
                 result: "loss",
                 ratingDelta: -20
-              }
+              },
+              { playerId: "bot-with-id", displayNameSnapshot: "Bot", isBot: true, result: "win", ratingDelta: 99 }
+            ]
+          },
+          {
+            result: "win",
+            participants: [
+              { playerId: "p1", displayNameSnapshot: "Alpha", result: "win", ratingDelta: 0 },
+              { playerId: "p2", displayNameSnapshot: "Bravo", result: "loss", ratingDelta: 0 }
+            ]
+          },
+          {
+            result: "draw",
+            participants: [
+              { playerId: "p1", displayNameSnapshot: "Alpha", result: "draw", ratingDelta: 0 },
+              { playerId: "p2", displayNameSnapshot: "Bravo", result: "draw", ratingDelta: 0 }
+            ]
+          },
+          {
+            result: "refund",
+            participants: [
+              { playerId: "refund-only", displayNameSnapshot: "Refund", result: "draw", ratingDelta: 0 }
             ]
           }
         ];
@@ -141,6 +162,9 @@ test("LeaderboardService weekly leaderboard filters by match gameMode", async ()
   assert.equal(modeStatsQuery.where.gameMode, "classic101");
   assert.equal(items[0].id, "p1");
   assert.equal(items[0].weeklyRatingDelta, 20);
+  assert.equal(items[0].weeklyMatchesPlayed, 3);
+  assert.equal(items[0].weeklyWins, 2);
+  assert.equal(items.some((item) => item.id === "bot-with-id" || item.id === "refund-only"), false);
   assert.equal(items[0].rank, 1);
   assert.equal(items[1].id, "p2");
   assert.equal(items[1].rank, 2);

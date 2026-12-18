@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v4';
-const SW_VERSION = 'sw-baku-offline-v4';
+const CACHE_NAME = 'domino-baku-v5';
+const SW_VERSION = 'sw-baku-offline-v5';
 const ASSETS = [
     '/',
     '/index.html',
@@ -12,7 +12,7 @@ const ASSETS = [
     '/css/baku.css?v=4',
     '/css/practice-guide.css?v=2',
     '/js/splash.js?v=baku-1',
-    '/js/app.js?v=baku-4',
+    '/js/app.js?v=baku-5',
     '/js/practice-guide.js',
     '/js/endpoints.js',
     '/js/network.js?v=round-stage-68-gift-center-fix',
@@ -20,7 +20,7 @@ const ASSETS = [
     '/js/model.js',
     '/js/board.js',
     '/js/ai.js',
-    '/js/renderer.js?v=baku-toss-1',
+    '/js/renderer.js?v=baku-online-1',
     '/js/konvaBoardRenderer.js?v=baku-toss-1',
     '/js/sounds.js?v=baku-audio-1',
     '/js/translations.js',

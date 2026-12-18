@@ -201,6 +201,7 @@ test("searchPlayers returns friendship status and friendship id", async () => {
   const pending = makePlayer("player-pending", "Pending");
   const prismaMock = {
     player: {
+      findUnique: async () => null,
       findMany: async () => [currentPlayer, friend, pending]
     },
     friendConnection: {
@@ -237,6 +238,37 @@ test("searchPlayers returns friendship status and friendship id", async () => {
   assert.equal(pendingRow.friendshipStatus, "pending_incoming");
   assert.equal(pendingRow.friendshipId, "friend-2");
   assert.equal(selfRow.friendshipStatus, "self");
+});
+
+test("searchPlayers prioritizes an exact public ID and supports a pasted #ID without exposing guests", async () => {
+  const currentPlayer = makePlayer("player-current", "Current");
+  const target = makePlayer("player-target-qa", "Ordinary display name");
+  const guest = { ...makePlayer("player-guest-qa", "Guest"), isGuest: true };
+  const nameMatches = Array.from({ length: 12 }, (_, index) => makePlayer(`other-${index}`, `Matching name ${index}`));
+  let nameQueries = 0;
+  const service = new SocialService({
+    player: {
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        where.id === target.id ? target : where.id === guest.id ? guest : null,
+      findMany: async () => {
+        nameQueries++;
+        return [...nameMatches.slice(0, 11), target];
+      }
+    },
+    friendConnection: { findMany: async () => [] }
+  } as any, {} as any);
+  (service as any).getCurrentPlayer = async () => currentPlayer;
+
+  const mixed = await service.searchPlayers({} as any, target.id);
+  assert.equal(mixed.items[0]?.id, target.id);
+  assert.equal(mixed.items.length, 12);
+  assert.equal(mixed.items.filter(({ id }) => id === target.id).length, 1);
+
+  const exactOnly = await service.searchPlayers({} as any, ` #${target.id} `);
+  assert.deepEqual(exactOnly.items.map(({ id }) => id), [target.id]);
+  const hiddenGuest = await service.searchPlayers({} as any, `#${guest.id}`);
+  assert.deepEqual(hiddenGuest.items, []);
+  assert.equal(nameQueries, 1);
 });
 
 test("blockPlayer creates a blocked connection without prior friendship", async () => {

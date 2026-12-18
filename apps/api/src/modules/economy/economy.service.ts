@@ -483,13 +483,13 @@ export class EconomyService {
     }
 
     for (const skin of DEFAULT_TABLE_SKINS) {
+      const existing = await db.catalogProduct.findUnique({ where: { key: skin.key }, select: { id: true } });
+      // This is initial provisioning, not an update to the operator's catalog.
+      // An existing inactive product or unpriced product must remain unavailable.
+      if (existing) continue;
       const product = await db.catalogProduct.upsert({
         where: { key: skin.key },
-        update: {
-          name: skin.name,
-          description: skin.description,
-          isActive: true
-        },
+        update: {},
         create: {
           key: skin.key,
           name: skin.name,
@@ -497,30 +497,10 @@ export class EconomyService {
           isActive: true
         }
       });
-
-      const price = await db.catalogPrice.findFirst({
-        where: {
-          productId: product.id,
-          currency: "COIN"
-        }
-      });
-
-      if (price) {
-        await db.catalogPrice.update({
-          where: { id: price.id },
-          data: {
-            amountMinor: TABLE_SKIN_COIN_PRICE,
-            isActive: true
-          }
-        });
-      } else {
+      const price = await db.catalogPrice.findFirst({ where: { productId: product.id, currency: "COIN" } });
+      if (!price) {
         await db.catalogPrice.create({
-          data: {
-            productId: product.id,
-            currency: "COIN",
-            amountMinor: TABLE_SKIN_COIN_PRICE,
-            isActive: true
-          }
+          data: { productId: product.id, currency: "COIN", amountMinor: TABLE_SKIN_COIN_PRICE, isActive: true }
         });
       }
     }
@@ -1585,7 +1565,8 @@ export class EconomyService {
 
       await this.advanceQuestProgressInternal(tx, profile.player.id, "daily_login", 1, {
         source: "daily_bonus",
-        referenceId: claim.id
+        referenceId: claim.id,
+        optional: true
       });
 
       const statusAfter = await this.buildDailyBonusStatus(tx, profile.player.id, config, now);
@@ -2931,8 +2912,7 @@ export class EconomyService {
         where: {
           key: {
             in: skinKeys
-          },
-          isActive: true
+          }
         },
         include: {
           prices: {
@@ -2982,10 +2962,10 @@ export class EconomyService {
         name: skin.name,
         description: skin.description,
         assetUrl: getTableSkinAssetUrl(skin.key),
-        price: Number(price?.amountMinor ?? TABLE_SKIN_COIN_PRICE),
+        price: price ? Number(price.amountMinor) : null,
         owned: ownedKeys.has(skin.key),
         equipped: player?.tableSkinKey === skin.key,
-        isActive: product ? Boolean(product.isActive) : true
+        isActive: Boolean(product?.isActive && price)
       };
       })
     ];
@@ -3237,7 +3217,7 @@ export class EconomyService {
     playerId: string,
     questKey: string,
     amount: number,
-    meta: { source: string; referenceId?: string | null }
+    meta: { source: string; referenceId?: string | null; optional?: boolean }
   ) {
     await this.ensureBootstrap(db);
     const nextAmount = Math.max(1, Math.trunc(amount) || 1);
@@ -3245,6 +3225,7 @@ export class EconomyService {
       where: { key: questKey }
     });
     if (!quest || !quest.isActive) {
+      if (meta.optional) return null;
       throw new BadRequestException("Quest not found");
     }
 
