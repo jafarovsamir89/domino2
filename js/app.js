@@ -18988,6 +18988,7 @@ class DominoGame {
                 }
             }
         });
+        this.syncMatchResultPrimaryAction();
         const homeTools = document.querySelector('.home-shortcuts');
         if (homeTools) homeTools.setAttribute('aria-label', this.t('home-tools-label'));
         document.querySelectorAll('.btn-review-toggle').forEach(button => {
@@ -21491,11 +21492,24 @@ class DominoGame {
         this.renderer.renderRoundEnd(winnerLabel,displayEntities,wins,this.matchRound - 1,false);
         this.scheduleNextDealAdvance(DEAL_END_MODAL_MS);
     }
+    syncMatchResultPrimaryAction() {
+        const button = document.getElementById('new-game-btn');
+        if (!button) return;
+        // Online still exits to the menu. Only the offline action starts a
+        // new game here; don't promise an opponent has agreed to a rematch.
+        const key = this.network?.isMultiplayer ? 'domino-result-choose-game' : 'domino-rematch';
+        const label = this.t(key);
+        button.dataset.i18n = key;
+        button.textContent = label;
+        button.setAttribute('aria-label', label);
+    }
+
     showMatchResult(winnerIndex = null){
         this.clearRoundStage();
         this.clearNextDealAdvanceTimeout();
         const newGameBtn = document.getElementById('new-game-btn');
         if (newGameBtn) newGameBtn.style.display = '';
+        this.syncMatchResultPrimaryAction();
         const economySummary = this.network.isMultiplayer
             ? (this.onlineEconomyMode === 'coins' ? { ...this.onlineCoinSummary } : null)
             : (this.soloEconomyMode === 'coins' ? { ...this.coinMatchSummary } : null);

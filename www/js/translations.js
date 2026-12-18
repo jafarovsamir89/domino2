@@ -2254,6 +2254,7 @@ const bakiMasasiCopy = [
     ['reconnect-success', 'Masaya qayıtdınız', 'You are back at the table', 'Вы снова за столом'],
     ['reconnect-failed', 'Masaya qayıtmaq alınmadı', 'Could not return to the table', 'Не удалось вернуться за стол'],
     ['rematch', 'Təkrar oyun', 'Rematch', 'Реванш'],
+    ['result-choose-game', 'Menyuya qayıt', 'Back to menu', 'В меню'],
     ['back-to-lobby', 'Lobbiyə qayıt', 'Back to lobby', 'Вернуться в лобби']
 ];
 for (const [key, az, en, ru] of bakiMasasiCopy) {

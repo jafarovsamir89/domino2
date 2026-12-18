@@ -41,3 +41,14 @@ For each four-seat mode, one mobile browser hosts and three SDK peers join. The 
     bash qa-live/run-real-stack.sh "$PWD" npx playwright test -c qa-beta5-playwright-loopback.config.mjs e2e/social-beta9-loopback.spec.mjs --workers=1
 
 Mobile browser coverage uses real local API sessions and PostgreSQL: an offline text is stored under its sender's canonical player ID; a different session token cannot trigger its replay; reconnect sends it once under the same client message ID; a block received while the sender is offline rejects replay, displays the outcome and never sends the text after unblocking. Removing the friend through the Friends screen is checked on both accounts. These checks do not use a device microphone or a production account.
+
+
+### Recovering results after a lost connection
+
+    NODE_ENV=test DOMINO_MATCH_TEST_SEED=29121 \
+      NODE_OPTIONS="--require=$PWD/qa-live/loopback-only.cjs --require=$PWD/qa-live/seeded-shuffle.cjs" \
+      bash qa-live/run-real-stack.sh "$PWD" node qa-live/match-result-recovery.mjs
+
+One mobile browser and one real SDK peer play a free 101 match on the disposable stack. The browser starts in Telefon and confirms the live mode of the public link. The QA hook withholds the terminal event from the browser UI and closes its real socket. The native SDK reconnects; the browser must restore the original seat, board, winner and points from the authoritative snapshot. A second snapshot cannot remove the result or create a duplicate match record or stake. The online action opens the main menu, as labeled in AZ/RU/EN; there is no same-table rematch.
+
+**Contract for a future online rematch:** the server offers a new match to the same two participants with the mode and terms displayed; both must explicitly accept this offer before a new game is created. Decline, exit or expiry cancels the offer for both. A disconnect does not accept the offer; a reconnect within the offer window restores the matching state without restarting or extending it. Retries use one server-issued rematch ID. The completed match remains final, and no new stake or repeated debit is made on offer, replay or reconnect. Any stake for a new game requires fresh agreement and an idempotent new reservation.

@@ -62,6 +62,7 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
         this.maxReconnectAttempts = 10;
         this.reconnectInProgress = false;
         this.reconnectEpoch = 0;
+        this.completedRoomSnapshots = new WeakSet();
         this.reconnectFlight = null;
         this.awaitingReconnectState = false;
         this.voiceConfig = null;
@@ -547,6 +548,9 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
 
         // Listen for state changes (the schema)
         activeRoom.onStateChange(onlyWhileActive((state) => {
+            // The SDK can apply a schema patch against its pre-drop state.
+            // A completed authoritative snapshot for this transport is final.
+            if (this.completedRoomSnapshots.has(activeRoom)) return;
             if (this.game?.shouldProcessSchemaState?.(state) !== false) {
                 this.game.onNetworkStateUpdate(state);
             }
@@ -562,6 +566,14 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
                 if (payload.gameActive && !payload.playerOrder.includes(activeRoom.sessionId)) return;
                 this.awaitingReconnectState = false;
             }
+            const winnerIndex = payload?.gameOverWinnerIndex;
+            const completed = payload?.roomId === (activeRoom.roomId || activeRoom.id)
+                && payload?.matchOver === true && payload?.gameActive === false
+                && payload?.gameOverReason === "completed" && Array.isArray(payload?.playerOrder)
+                && payload.playerOrder.includes(activeRoom.sessionId)
+                && Number.isInteger(winnerIndex) && winnerIndex >= 0 && winnerIndex < payload.playerOrder.length;
+            if (completed) this.completedRoomSnapshots.add(activeRoom);
+            else if (this.completedRoomSnapshots.has(activeRoom)) return;
             this.game.onNetworkFullState?.(payload);
         });
 
@@ -641,6 +653,18 @@ var NetworkManager = globalThis.NetworkManager || class NetworkManager {
             debugLog("[CLIENT_DEBUG] room_closed received", payload || {});
             this.game.onRoomClosed(payload);
         });
+
+        activeRoom.onReconnect?.(onlyWhileActive(() => {
+            this.awaitingReconnectState = true;
+            // The SDK fires onReconnect before rotating the token and sending
+            // its JOIN_ROOM ACK. Request the snapshot on the next turn, once
+            // the server can answer on this transport.
+            setTimeout(onlyWhileActive(() => {
+                if (activeRoom.reconnectionToken) this.setStoredReconnectionToken(activeRoom.reconnectionToken);
+                if (typeof this.game.onNetworkReconnected === "function") this.game.onNetworkReconnected();
+                else this.sendSyncRequest();
+            }), 0);
+        }));
 
         activeRoom.onLeave(onlyWhileActive((code) => {
             this.awaitingReconnectState = false;

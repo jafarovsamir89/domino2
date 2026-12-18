@@ -38,6 +38,7 @@ function room(id) {
         onMessage: (type, cb) => callbacks.set(type, cb),
         onStateChange: (cb) => callbacks.set("schema", cb),
         onLeave: (cb) => callbacks.set("leave", cb),
+        onReconnect: (cb) => callbacks.set("nativeReconnect", cb),
         onError: (cb) => callbacks.set("error", cb),
         send: (type, payload) => sent.push([type, payload]),
         leave: (consented) => { leaves.push(consented); }
@@ -115,6 +116,69 @@ test("reconnect permits sync, but not gameplay, until server sends board and mat
     assert.equal(snapshots, 1);
     assert.ok(manager.sendPlay(0, 1));
     assert.deepEqual(current.sent.map(([type]) => type), ["sync_request", "play"]);
+});
+
+test("SDK reconnect waits for the JOIN acknowledgement before requesting a fresh authoritative snapshot", async () => {
+    const current = room("target");
+    let notifications = 0;
+    let snapshots = 0;
+    const manager = loadManager({
+        onNetworkReconnected() { notifications++; manager.sendSyncRequest(); },
+        onNetworkFullState() { snapshots++; }
+    });
+    manager.activateRoom(current);
+    current.callbacks.get("nativeReconnect")();
+    assert.equal(notifications, 0);
+    assert.equal(manager.sendPlay(0, 1), null);
+    current.reconnectionToken = "next-sdk-token";
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(notifications, 1);
+    assert.equal(manager.getStoredReconnectionToken(), "next-sdk-token");
+    assert.deepEqual(current.sent.map(([type]) => type), ["sync_request"]);
+    current.callbacks.get("full_state")({ roomId: "other", gameActive: false, playerOrder: ["local-seat"], selfHand: [] });
+    assert.equal(snapshots, 0);
+    current.callbacks.get("full_state")({ roomId: "target", gameActive: false, matchOver: true, playerOrder: ["local-seat"], selfHand: [] });
+    assert.equal(snapshots, 1);
+});
+
+test("a terminal result stays authoritative over late schema state for the same room", () => {
+    let schemaUpdates = 0;
+    let snapshots = 0;
+    const manager = loadManager({
+        onNetworkStateUpdate: () => schemaUpdates++,
+        onNetworkFullState: () => snapshots++
+    });
+    const current = room("target");
+    manager.activateRoom(current);
+    const callbacks = current.callbacks;
+    callbacks.get("schema")({ gameActive: true });
+    const result = { roomId: "target", playerOrder: ["local-seat"], gameActive: false, matchOver: true,
+        gameOverReason: "completed", gameOverWinnerIndex: 0 };
+    current.roomCode = "SAME";
+    callbacks.get("full_state")(result);
+    callbacks.get("schema")({ gameActive: true, matchOver: false });
+    callbacks.get("full_state")({ gameActive: true, matchOver: false });
+    callbacks.get("full_state")(result);
+    assert.equal(schemaUpdates, 1);
+    assert.equal(snapshots, 2);
+    const next = room("new-table");
+    next.roomCode = current.roomCode;
+    manager.activateRoom(next);
+    next.callbacks.get("schema")({ gameActive: true });
+    assert.equal(schemaUpdates, 2);
+});
+
+test("a native reconnect callback already queued for an old room does not touch the new room", async () => {
+    const first = room("first"), second = room("second");
+    let notifications = 0;
+    const manager = loadManager({ onNetworkReconnected() { notifications++; } });
+    manager.activateRoom(first);
+    first.callbacks.get("nativeReconnect")();
+    manager.activateRoom(second);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(notifications, 0);
+    assert.equal(manager.getStoredReconnectionToken(), second.reconnectionToken);
+    assert.equal(manager.awaitingReconnectState, false);
 });
 
 test("expired transport uses the existing snapshot-restore path exactly once", async () => {
