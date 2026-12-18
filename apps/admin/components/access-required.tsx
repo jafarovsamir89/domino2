@@ -1,67 +1,16 @@
 import Link from "next/link";
+import { getAdminSessionResult, isAdminRole } from "../lib/admin-session";
 
-type AccessRequiredProps = {
-  title: string;
-  body: string;
-};
-
-export function AccessRequired({ title, body }: AccessRequiredProps) {
-  return (
-    <main style={pageStyle}>
-      <section style={cardStyle}>
-        <p style={eyebrowStyle}>Secure Access</p>
-        <h1 style={titleStyle}>{title}</h1>
-        <p style={bodyStyle}>{body}</p>
-        <Link href="/login" style={linkStyle}>
-          Go to login
-        </Link>
-      </section>
-    </main>
-  );
+export async function AccessRequired(_props: { title: string; body: string }) {
+  const result = await getAdminSessionResult();
+  const denied = result.status === 403 || !!(result.data?.user && !isAdminRole(result.data.user.role));
+  const offline = !result.ok && result.status !== 401 && !denied;
+  return <main className="ops-auth">
+    <span className="ops-kicker">Domino · Администрирование</span>
+    <h1>{denied ? "Доступ ограничен" : offline ? "Не удалось проверить доступ" : "Нужен вход"}</h1>
+    <p>{denied ? "У этой учётной записи нет прав администратора. Данные игры не показаны." :
+      offline ? "Сервис авторизации не ответил. Данные игры не загружены. Попробуйте обновить страницу." :
+      "Войдите с учётной записью администратора, чтобы открыть панель."}</p>
+    <Link className="ops-action" href="/login">{denied ? "Войти с другой учётной записью" : "Перейти ко входу"}</Link>
+  </main>;
 }
-
-const pageStyle = {
-  maxWidth: 760,
-  margin: "64px auto",
-  padding: "0 24px"
-} as const;
-
-const cardStyle = {
-  padding: 32,
-  borderRadius: 28,
-  background: "#ffffff",
-  border: "1px solid rgba(148,163,184,0.16)",
-  boxShadow: "0 24px 60px rgba(15,23,42,0.08)"
-} as const;
-
-const eyebrowStyle = {
-  textTransform: "uppercase",
-  letterSpacing: 1.6,
-  color: "#0284c7",
-  fontSize: 12,
-  margin: 0
-} as const;
-
-const titleStyle = {
-  margin: "10px 0 12px",
-  fontSize: 40,
-  lineHeight: 1.05
-} as const;
-
-const bodyStyle = {
-  color: "#64748b",
-  lineHeight: 1.7,
-  margin: "0 0 24px"
-} as const;
-
-const linkStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: "12px 16px",
-  borderRadius: 14,
-  background: "linear-gradient(135deg, #dbeafe, #cffafe)",
-  color: "#0f172a",
-  textDecoration: "none",
-  fontWeight: 700
-} as const;

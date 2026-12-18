@@ -1,0 +1,14 @@
+.tools,.pager,.buttons{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.field{display:grid;gap:5px;min-width:0;font-weight:600}
+.field input,.field select,.field textarea{max-width:100%;padding:9px 10px;border:1px solid #9baaa0;border-radius:5px;background:white;color:#202d29}
+.tableWrap{overflow:auto;max-width:100%;margin:12px 0}
+.table{width:100%;border-collapse:collapse;text-align:left;font-size:.94rem;font-variant-numeric:tabular-nums}
+.table td,.table th{vertical-align:top;padding:10px 8px;border-bottom:1px solid var(--line)}
+.table th{color:var(--muted);font-weight:600}.table td:first-child,.table th:first-child{padding-left:0}
+.table td small,.entries small{display:block;color:var(--muted);font-size:.82rem}
+.numeric{text-align:right;white-space:nowrap}.pager{align-items:center;justify-content:space-between;font-size:.92rem}
+.entries{list-style:none;margin:0;padding:0}.entry{padding:12px 0;border-top:1px solid var(--line)}.entry:first-child{border:0}
+.entry summary{line-height:1.6}.form{display:grid;gap:12px;margin:12px 0;max-width:44rem}.form fieldset{padding:0;margin:0;border:none;display:grid;gap:10px}
+.notice{margin:10px 0;padding:10px 12px;border-left:3px solid #986517;background:#fffbef}
+.diff{margin:0;padding-left:20px;line-height:1.6}.term{font-variant-numeric:tabular-nums}.compact{margin:4px 0;color:var(--muted);font-size:.88rem}
+.form fieldset[hidden]{display:none}

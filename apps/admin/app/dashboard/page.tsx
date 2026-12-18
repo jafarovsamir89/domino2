@@ -1,400 +1,64 @@
-import type { ReactNode } from "react";
 import Link from "next/link";
-
 import { AdminFrame } from "../../components/admin-frame";
 import { AccessRequired } from "../../components/access-required";
-import { DashboardSessionCard } from "../../components/dashboard-session-card";
+import { RefreshOverview } from "../../components/refresh-overview";
+import { SessionControl } from "../../components/session-control";
 import { getAdminSession, isAdminRole } from "../../lib/admin-session";
-import { fetchApi, getApiBaseUrl } from "../../lib/api";
-import { fetchGameServerApi, getGameServerBaseUrl } from "../../lib/game-server";
-import { fetchAuthedApi } from "../../lib/server-api";
+import { fetchApiResult } from "../../lib/api";
+import { fetchGameServerApi } from "../../lib/game-server";
+import { fetchAuthedApiResult } from "../../lib/server-api";
 
-type OverviewResponse = {
-  phase: string;
-  metrics: {
-    players: number;
-    users: number;
-    matches: number;
-    reportsOpen: number;
-    bansActive: number;
-  };
+type Overview = { metrics?: { players?: number; reportsOpen?: number; bansActive?: number } };
+type Presence = {
+  counts?: { connected?: number; rooms?: number };
+  players?: { sessionId: string; displayName?: string; isPlaying?: boolean; roomCode?: string | null }[];
+  rooms?: { roomId: string; roomCode?: string | null; gameActive: boolean; connectedPlayers?: number }[];
 };
-
-type EconomyOverviewResponse = {
-  phase: string;
-  metrics: {
-    wallets: number;
-    coinsInCirculation: number;
-    coinsReserved: number;
-    ledgerEntries: number;
-    activeStakeTables: number;
-  };
-  config: {
-    matchCommissionBps: number;
-  };
-};
-
-type AuthStatusResponse = {
-  provider: string;
-  phase: string;
-  googleEnabled: boolean;
-  emailRecoveryEnabled?: boolean;
-  passwordResetEnabled?: boolean;
-  trustedOrigins: string[];
-};
-
-type RealtimeSummaryResponse = {
-  counts: {
-    total: number;
-    connected: number;
-    authenticatedConnected: number;
-    guestConnected: number;
-    authenticatedPlaying: number;
-    playing?: number;
-    rooms: number;
-  };
-  players: Array<{
-    sessionId: string;
-    userId: string;
-    playerId: string;
-    displayName: string;
-    provider: string;
-    isConnected: boolean;
-    isPlaying: boolean;
-    roomId: string | null;
-    roomCode: string | null;
-    role: string;
-    joinedAt: string | null;
-    updatedAt: string | null;
-  }>;
-  rooms: Array<{
-    roomId: string;
-    roomCode: string | null;
-    gameActive: boolean;
-    totalPlayers: number;
-    connectedPlayers: number;
-    authenticatedPlayers: number;
-    players: Array<{
-      sessionId: string;
-      userId: string;
-      playerId: string;
-      displayName: string;
-      provider: string;
-      isConnected: boolean;
-      isPlaying: boolean;
-      roomCode: string | null;
-      role: string;
-      joinedAt: string | null;
-    }>;
-  }>;
-};
+const counter = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value.toLocaleString("ru-RU") : "Нет данных";
 
 export default async function DashboardPage() {
   const session = await getAdminSession();
-  if (!session?.user || !isAdminRole(session.user.role)) {
-    return (
-      <AccessRequired
-        title="Admin access required"
-        body="Sign in with an admin account to open the dashboard, players, reports and bans pages."
-      />
-    );
-  }
-
-  const [overview, economy, authStatus, realtime, platformRealtime] = await Promise.all([
-    fetchAuthedApi<OverviewResponse>("/admin/overview"),
-    fetchAuthedApi<EconomyOverviewResponse>("/admin/economy/overview"),
-    fetchApi<AuthStatusResponse>("/platform/status"),
-    fetchGameServerApi<RealtimeSummaryResponse>("/api/realtime/summary"),
-    fetchApi<RealtimeSummaryResponse>("/realtime/summary")
+  if (!session?.user || !isAdminRole(session.user.role)) return <AccessRequired title="" body="" />;
+  const [overview, game, platform] = await Promise.all([
+    fetchAuthedApiResult<Overview>("/admin/overview"),
+    fetchGameServerApi<Presence>("/api/realtime/summary", {signal: AbortSignal.timeout(6000)}),
+    fetchApiResult<Presence>("/realtime/summary", {signal: AbortSignal.timeout(6000)})
   ]);
-  const mergedRealtime = mergeRealtimeSummaries(realtime, platformRealtime);
-
-  return (
-    <AdminFrame
-      active="dashboard"
-      title="Platform dashboard"
-      description="This page is now the operational center for the game. It surfaces live metrics, auth status and deployment notes in one readable flow."
-      actions={
-        <>
-          <Link href="/players" style={linkButtonStyle}>Players</Link>
-          <Link href="/reports" style={linkButtonStyle}>Reports</Link>
-        </>
-      }
-      footer={<span>Current target VM: `instance-20260418-225724` on GCloud.</span>}
-    >
-      <section style={metricGridStyle}>
-        <MetricCard label="Players" value={overview?.metrics.players ?? "API offline"} />
-        <MetricCard label="Auth Users" value={overview?.metrics.users ?? "API offline"} />
-        <MetricCard label="Matches" value={overview?.metrics.matches ?? "API offline"} />
-        <MetricCard label="Open Reports" value={overview?.metrics.reportsOpen ?? "API offline"} />
-        <MetricCard label="Active Bans" value={overview?.metrics.bansActive ?? "API offline"} />
-        <MetricCard label="Connected Now" value={mergedRealtime?.counts.connected ?? "Game offline"} />
-        <MetricCard label="Online Auth" value={mergedRealtime?.counts.authenticatedConnected ?? "Game offline"} />
-        <MetricCard label="External Sessions" value={mergedRealtime?.counts.guestConnected ?? "Game offline"} />
-        <MetricCard label="Playing Now" value={mergedRealtime?.counts.playing ?? "Game offline"} />
-        <MetricCard label="Coins live" value={economy?.metrics.coinsInCirculation ?? "API offline"} />
-        <MetricCard label="Coins reserved" value={economy?.metrics.coinsReserved ?? "API offline"} />
-        <MetricCard label="Stake tables" value={economy?.metrics.activeStakeTables ?? "API offline"} />
-      </section>
-
-      <section style={layoutStyle}>
-        <Panel title="API Status">
-          <Row label="API URL" value={getApiBaseUrl()} />
-          <Row label="Game Server" value={getGameServerBaseUrl()} />
-          <Row label="Realtime Feed" value="game server + local session heartbeat" />
-          <Row label="Auth Provider" value={authStatus?.provider ?? "unreachable"} />
-          <Row label="Auth Phase" value={authStatus?.phase ?? "unreachable"} />
-          <Row label="Google Login" value={authStatus ? (authStatus.googleEnabled ? "enabled" : "disabled") : "unknown"} />
-          <Row label="Email Recovery" value={authStatus ? (authStatus.emailRecoveryEnabled ? "enabled" : "disabled") : "unknown"} />
-          <Row label="Password Reset" value={authStatus ? (authStatus.passwordResetEnabled ? "enabled" : "disabled") : "unknown"} />
-        </Panel>
-
-        <div style={{ display: "grid", gap: 16 }}>
-          <DashboardSessionCard initialSession={session} />
-          <Panel title="Deployment Notes">
-            <p style={copyStyle}>What is already live: PostgreSQL, Nginx, API on `3000`, admin on `3001`.</p>
-            <p style={copyStyle}>What still stays separate for now: the legacy game server under PM2 on port `2567`.</p>
-          </Panel>
-          <Panel title="Economy snapshot">
-            <Row label="Wallets" value={economy?.metrics.wallets?.toString() ?? "API offline"} />
-            <Row label="Ledger rows" value={economy?.metrics.ledgerEntries?.toString() ?? "API offline"} />
-            <Row label="Stake tables" value={economy?.metrics.activeStakeTables?.toString() ?? "API offline"} />
-          </Panel>
-        </div>
-      </section>
-
-      <section style={liveSectionStyle}>
-        <Panel title="Realtime players">
-          {mergedRealtime?.players.length ? (
-            <div style={liveListStyle}>
-              {mergedRealtime.players.map((player) => (
-                <article key={player.sessionId} style={liveCardStyle}>
-                  <div style={liveCardHeaderStyle}>
-                    <strong>{player.displayName}</strong>
-                    <span style={liveBadgeStyle}>{player.isPlaying ? "Playing" : "Connected"}</span>
-                  </div>
-                  <div style={liveMetaStyle}>
-                    <span>{player.roomCode ?? player.roomId ?? "no room"}</span>
-                    <span>{player.provider}</span>
-                    <span>{player.role}</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <p style={copyStyle}>{mergedRealtime ? "No players are online right now." : "Realtime game server offline."}</p>
-          )}
-        </Panel>
-
-        <Panel title="Realtime rooms">
-          {mergedRealtime?.rooms.length ? (
-            <div style={liveListStyle}>
-              {mergedRealtime.rooms.map((room) => (
-                <article key={room.roomId} style={liveCardStyle}>
-                  <div style={liveCardHeaderStyle}>
-                    <strong>{room.roomCode ?? room.roomId}</strong>
-                    <span style={liveBadgeStyle}>{room.gameActive ? "Active match" : "Lobby"}</span>
-                  </div>
-                  <div style={liveMetaStyle}>
-                    <span>{room.connectedPlayers} connected</span>
-                    <span>{room.authenticatedPlayers} auth</span>
-                    <span>{room.totalPlayers} total</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <p style={copyStyle}>{mergedRealtime ? "No rooms are active right now." : "Realtime game server offline."}</p>
-          )}
-        </Panel>
-      </section>
-    </AdminFrame>
-  );
-}
-
-function MetricCard({ label, value }: { label: string; value: number | string }) {
-  return (
-    <article style={metricCardStyle}>
-      <div style={metricLabelStyle}>{label}</div>
-      <div style={metricValueStyle}>{value}</div>
-    </article>
-  );
-}
-
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section style={panelStyle}>
-      <h2 style={panelTitleStyle}>{title}</h2>
-      {children}
+  const metrics = overview.data?.metrics;
+  const fetchedAt = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Baku"}).format(new Date());
+  return <AdminFrame active="dashboard" title="Обзор" description="Очередь модерации и состояние игровых столов."
+    actions={<><RefreshOverview /><span className="ops-note">Последний запрос: {fetchedAt} (Баку)</span></>}>
+    <section aria-label="Показатели">
+      {!metrics && <div className="ops-state" role="status">
+        <strong>{overview.status === 403 ? "Нет доступа к сводке" : "Сводка недоступна"}</strong>
+        <p>Число игроков, жалоб и блокировок не подтверждено. Разделы можно открыть отдельно.</p>
+      </div>}
+      <div className="ops-metrics">
+        <Link className="ops-metric" href="/reports?status=open"><span>Открытые жалобы</span><strong>{counter(metrics?.reportsOpen)}</strong></Link>
+        <Link className="ops-metric" href="/bans?status=active"><span>Действующие блокировки</span><strong>{counter(metrics?.bansActive)}</strong></Link>
+        <Link className="ops-metric" href="/players"><span>Профили игроков</span><strong>{counter(metrics?.players)}</strong></Link>
+      </div>
     </section>
-  );
+    <section className="ops-section"><h2>Столы и подключения</h2>
+      <p className="ops-note">Два источника показаны отдельно: одно подключение может попасть в оба отчёта. Это не число уникальных игроков.</p>
+      <Feed title="Игровой сервер" feed={game} />
+      <Feed title="Сессии платформы" feed={platform.data} />
+    </section>
+    <section className="ops-section"><h2>Учётная запись</h2><div className="ops-row">
+      <div><strong>{session.user.name || session.user.email}</strong><br/><small>{session.user.role === "superadmin" ? "Суперадминистратор" : "Администратор"}</small></div>
+      <SessionControl />
+    </div></section>
+  </AdminFrame>;
 }
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={rowStyle}>
-      <span style={rowLabelStyle}>{label}</span>
-      <span style={rowValueStyle}>{value}</span>
-    </div>
-  );
+function Feed({title, feed}: {title: string; feed: Presence | null}) {
+  return <div className="ops-feed">
+    <div className="ops-row"><strong>{title}</strong>{feed?.counts ? <span>Подключения: {counter(feed.counts.connected)} · Столы: {counter(feed.counts.rooms)}</span> : <span className="ops-note">Источник недоступен</span>}</div>
+    {feed?.rooms?.length ? <details><summary>Список столов ({feed.rooms.length})</summary><ul>
+      {feed.rooms.map(room => <li key={room.roomId}>{room.roomCode || room.roomId} · {room.gameActive ? "Идёт партия" : "Лобби"} · Подключения: {counter(room.connectedPlayers)}</li>)}
+    </ul></details> : null}
+    {feed?.players?.length ? <details><summary>Сессии игроков ({feed.players.length})</summary><ul>
+      {feed.players.slice(0, 20).map(player => <li key={player.sessionId}>{player.displayName || "Без имени"} · {player.isPlaying ? "В партии" : "Подключён"}{player.roomCode ? " · " + player.roomCode : ""}</li>)}
+    </ul>{feed.players.length > 20 && <p className="ops-note">Первые 20 сессий из отчёта.</p>}</details> : null}
+  </div>;
 }
-
-function mergeRealtimeSummaries(
-  gameSummary: RealtimeSummaryResponse | null,
-  platformSummary: RealtimeSummaryResponse | null
-) {
-  if (!gameSummary && !platformSummary) return null;
-
-  const counts = {
-    total: (gameSummary?.counts.total || 0) + (platformSummary?.counts.total || 0),
-    connected: (gameSummary?.counts.connected || 0) + (platformSummary?.counts.connected || 0),
-    authenticatedConnected: (gameSummary?.counts.authenticatedConnected || 0) + (platformSummary?.counts.authenticatedConnected || 0),
-    guestConnected: (gameSummary?.counts.guestConnected || 0) + (platformSummary?.counts.guestConnected || 0),
-    playing: (gameSummary?.counts.authenticatedPlaying || 0) + (platformSummary?.counts.authenticatedPlaying || 0),
-    rooms: (gameSummary?.counts.rooms || 0) + (platformSummary?.counts.rooms || 0)
-  };
-
-  const players = [
-    ...(gameSummary?.players || []),
-    ...(platformSummary?.players || [])
-  ];
-
-  const rooms = [
-    ...(gameSummary?.rooms || []),
-    ...(platformSummary?.rooms || [])
-  ];
-
-  return {
-    counts,
-    players,
-    rooms
-  };
-}
-
-const linkButtonStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: "12px 16px",
-  borderRadius: 14,
-  background: "#ffffff",
-  border: "1px solid rgba(148,163,184,0.16)",
-  color: "#0f172a",
-  textDecoration: "none",
-  fontWeight: 700
-} as const;
-
-const metricGridStyle = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-  gap: 16
-} as const;
-
-const layoutStyle = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1.3fr) minmax(280px, 0.7fr)",
-  gap: 16
-} as const;
-
-const liveSectionStyle = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-  gap: 16
-} as const;
-
-const metricCardStyle = {
-  padding: 20,
-  borderRadius: 22,
-  background: "#ffffff",
-  border: "1px solid rgba(148,163,184,0.16)",
-  boxShadow: "0 12px 28px rgba(15,23,42,0.06)"
-} as const;
-
-const metricLabelStyle = {
-  color: "#64748b",
-  fontSize: 13,
-  textTransform: "uppercase",
-  letterSpacing: 1.1,
-  marginBottom: 10
-} as const;
-
-const metricValueStyle = {
-  fontSize: 28,
-  fontWeight: 800,
-  lineHeight: 1.1
-} as const;
-
-const panelStyle = {
-  padding: 22,
-  borderRadius: 24,
-  background: "#ffffff",
-  border: "1px solid rgba(148,163,184,0.16)"
-} as const;
-
-const panelTitleStyle = {
-  marginTop: 0,
-  marginBottom: 16,
-  fontSize: 20
-} as const;
-
-const rowStyle = {
-  display: "flex",
-  justifyContent: "space-between",
-  gap: 16,
-  padding: "10px 0",
-  borderTop: "1px solid rgba(148,163,184,0.08)"
-} as const;
-
-const rowLabelStyle = {
-  color: "#64748b"
-} as const;
-
-const rowValueStyle = {
-  color: "#0f172a",
-  textAlign: "right"
-} as const;
-
-const copyStyle = {
-  margin: "0 0 10px",
-  color: "#475569",
-  lineHeight: 1.6
-} as const;
-
-const liveListStyle = {
-  display: "grid",
-  gap: 10
-} as const;
-
-const liveCardStyle = {
-  padding: 14,
-  borderRadius: 16,
-  background: "#f8fafc",
-  border: "1px solid rgba(148,163,184,0.12)"
-} as const;
-
-const liveCardHeaderStyle = {
-  display: "flex",
-  justifyContent: "space-between",
-  gap: 12,
-  flexWrap: "wrap",
-  alignItems: "center",
-  marginBottom: 8
-} as const;
-
-const liveBadgeStyle = {
-  padding: "4px 8px",
-  borderRadius: 999,
-  background: "#dbeafe",
-  border: "1px solid rgba(59,130,246,0.16)",
-  color: "#1d4ed8",
-  fontSize: 12,
-  fontWeight: 700
-} as const;
-
-const liveMetaStyle = {
-  display: "flex",
-  gap: 10,
-  flexWrap: "wrap",
-  color: "#64748b",
-  fontSize: 13
-} as const;

@@ -25,6 +25,24 @@ function normalizeFilter(value: unknown) {
   return String(value || "").trim().toLowerCase();
 }
 
+// A ban ending exactly now is historical, not active. Use the same cut-off
+// for the dashboard count, player flags and the moderation queue.
+function activeBanWhere(now: Date) {
+  return { revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] };
+}
+
+function auditLogWhere(action?: string, entityType?: string) {
+  // PostgreSQL contains uses LIKE/ILIKE. Search text is a literal substring,
+  // just as it was when these fields were filtered in JavaScript.
+  const literal = (value?: string) => normalizeFilter(value).replace(/[\\%_]/g, "\\$&");
+  const actionText = literal(action);
+  const typeText = literal(entityType);
+  return {
+    ...(actionText && { action: { contains: actionText, mode: "insensitive" as const } }),
+    ...(typeText && { entityType: { contains: typeText, mode: "insensitive" as const } })
+  };
+}
+
 @Injectable()
 export class AdminService {
   constructor(
@@ -52,7 +70,7 @@ export class AdminService {
       this.prisma.user.count(),
       this.prisma.match.count(),
       this.prisma.playerReport.count({ where: { status: "open" } }),
-      this.prisma.playerBan.count({ where: { revokedAt: null } }),
+      this.prisma.playerBan.count({ where: activeBanWhere(new Date()) }),
       this.prisma.coinWallet.count(),
       this.prisma.coinWallet.aggregate({ _sum: { balance: true } }),
       this.prisma.coinWallet.aggregate({ _sum: { reserved: true } }),
@@ -99,7 +117,7 @@ export class AdminService {
         stats: true,
         user: true,
         bans: {
-          where: { revokedAt: null },
+          where: activeBanWhere(new Date()),
           take: 1
         },
         reportsIn: {
@@ -110,6 +128,10 @@ export class AdminService {
       }
     });
 
+    // An exact ID identifies a single account even when another nickname
+    // happens to contain that ID. Scope restrictions still apply.
+    const exactId = text && players.some(player => player.id === text) ? text : null;
+    const queryText = text.toLowerCase();
     const items = players
       .map((player) => {
         const rating = player.stats ? calculatePlayerRating(player.stats) : 1000;
@@ -144,7 +166,7 @@ export class AdminService {
       })
       .filter((item) => {
         const searchable = `${item.displayName} ${item.user?.email ?? ""}`.toLowerCase();
-        const matchesText = !text || searchable.includes(text.toLowerCase());
+        const matchesText = exactId ? item.id === exactId : !queryText || searchable.includes(queryText);
         const matchesScope =
           !nextScope ||
           nextScope === "all" ||
@@ -376,7 +398,14 @@ export class AdminService {
     await this.requireAdmin(headers);
     const nextStatus = normalizeFilter(status);
 
+    const now = new Date();
+    const where = nextStatus === "active" ? activeBanWhere(now)
+      : nextStatus === "revoked" ? { revokedAt: { not: null } }
+      : nextStatus === "expired" ? { revokedAt: null, expiresAt: { lte: now } }
+      : {};
+
     const bans = await this.prisma.playerBan.findMany({
+      where,
       orderBy: {
         createdAt: "desc"
       },
@@ -391,15 +420,7 @@ export class AdminService {
       }
     });
 
-    return {
-      items: bans.filter((ban) => {
-        const active = ban.revokedAt === null;
-        if (!nextStatus || nextStatus === "all") return true;
-        if (nextStatus === "active") return active;
-        if (nextStatus === "revoked") return !active;
-        return true;
-      })
-    };
+    return { items: bans };
   }
 
   async listAuditLogs(headers: AdminHeaders, limit: unknown, offset: unknown, action?: string, entityType?: string) {
@@ -407,30 +428,24 @@ export class AdminService {
 
     const take = normalizePageSize(limit, 50);
     const skip = normalizeOffset(offset);
-    const nextAction = normalizeFilter(action);
-    const nextEntityType = normalizeFilter(entityType);
+    const where = auditLogWhere(action, entityType);
 
     const logs = await this.prisma.adminAuditLog.findMany({
-      take,
+      where,
+      take: take + 1,
       skip,
-      orderBy: {
-        createdAt: "desc"
-      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       include: {
         adminUser: true
       }
     });
 
     return {
-      items: logs.filter((log) => {
-        const matchesAction = !nextAction || log.action.toLowerCase().includes(nextAction);
-        const matchesEntity = !nextEntityType || log.entityType.toLowerCase().includes(nextEntityType);
-        return matchesAction && matchesEntity;
-      }),
+      items: logs.slice(0, take),
       pagination: {
         limit: take,
         offset: skip,
-        hasMore: logs.length === take
+        hasMore: logs.length > take
       }
     };
   }
@@ -440,15 +455,13 @@ export class AdminService {
 
     const take = normalizePageSize(limit, 50);
     const skip = normalizeOffset(offset);
-    const nextAction = normalizeFilter(action);
-    const nextEntityType = normalizeFilter(entityType);
+    const where = auditLogWhere(action, entityType);
 
     const logs = await this.prisma.systemAuditLog.findMany({
-      take,
+      where,
+      take: take + 1,
       skip,
-      orderBy: {
-        createdAt: "desc"
-      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       include: {
         actorUser: true,
         actorPlayer: true
@@ -456,15 +469,11 @@ export class AdminService {
     });
 
     return {
-      items: logs.filter((log) => {
-        const matchesAction = !nextAction || log.action.toLowerCase().includes(nextAction);
-        const matchesEntity = !nextEntityType || log.entityType.toLowerCase().includes(nextEntityType);
-        return matchesAction && matchesEntity;
-      }),
+      items: logs.slice(0, take),
       pagination: {
         limit: take,
         offset: skip,
-        hasMore: logs.length === take
+        hasMore: logs.length > take
       }
     };
   }

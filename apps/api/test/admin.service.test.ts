@@ -37,7 +37,13 @@ test("AdminService.listSystemAuditLogs filters by action and entity type", async
 
   const prismaMock = {
     systemAuditLog: {
-      findMany: async () => logs
+      findMany: async ({ where }: any) => {
+        assert.deepEqual(where, {
+          action: { contains: "wallet", mode: "insensitive" },
+          entityType: { contains: "coinwallet", mode: "insensitive" }
+        });
+        return [logs[0]];
+      }
     }
   } as any;
 
@@ -159,4 +165,83 @@ test("AdminService.resolveFeedback updates feedback and records an audit log", a
   assert.equal(result.feedback.resolvedByUserId, "admin-1");
   assert.equal(auditRows[0].action, "feedback.resolved");
   assert.equal(auditRows[0].entityType, "Feedback");
+});
+
+// Only synthetic sessions/rows: no database connection or auth bootstrap.
+const operator = { getSession: async () => ({ user: { id: "operator", role: "admin" } }) };
+
+for (const stream of ["admin", "system"] as const) {
+  test(`${stream} audit searches before paging; page bounds, tie order and literal text`, async () => {
+    const rows = ["unrelated", "CASE_4%", "other", "case_4%", "CASE_4%"].map((action, index) => ({
+      id: String(5 - index), action, entityType: "Sample", createdAt: new Date("2025-01-01")
+    }));
+    const saved = {
+      findMany: async ({ where, skip, take, orderBy }: any) => {
+        // The DB must receive both predicates and the original literal search;
+        // an underscore or percent in an event name is not a wildcard.
+        assert.deepEqual(where, {
+          action: { contains: "case\\_4\\%", mode: "insensitive" },
+          entityType: { contains: "sam", mode: "insensitive" }
+        });
+        assert.deepEqual(orderBy, [{ createdAt: "desc" }, { id: "desc" }]);
+        assert.equal(take, 2);
+        return rows.filter(r => r.action.toLowerCase() === "case_4%").slice(skip, skip + take);
+      }
+    };
+    const service = new AdminService(operator as any, { adminAuditLog: saved, systemAuditLog: saved } as any);
+    const read = (offset: number) => stream === "admin"
+      ? service.listAuditLogs({}, 1, offset, " CASE_4% ", " SAM ")
+      : service.listSystemAuditLogs({}, 1, offset, " CASE_4% ", " SAM ");
+    const pages = await Promise.all([read(0), read(1), read(2), read(3)]);
+    assert.deepEqual(pages.map(p => p.items.map(row => row.id)), [["4"], ["2"], ["1"], []]);
+    assert.deepEqual(pages.map(p => p.pagination.hasMore), [true, true, false, false]);
+  });
+}
+
+test("active, expired and explicitly revoked bans stay distinct across the queue, overview, and player flags", async () => {
+  let listCalls = 0;
+  const active = (where: any) => {
+    assert.equal(where.revokedAt, null);
+    assert.deepEqual(where.OR[0], { expiresAt: null });
+    assert.ok(where.OR[1].expiresAt.gt instanceof Date);
+    const now = where.OR[1].expiresAt.gt.valueOf();
+    // At this cutoff permanent and future records are active; equality is not.
+    return [null, new Date(now + 1), new Date(now), new Date(now - 1)].filter(t => t === null || t.valueOf() > now).length;
+  };
+  const count = async () => 0;
+  const prisma = {
+    playerBan: {
+      findMany: async ({ where }: any) => {
+        switch (listCalls++) {
+          case 0: assert.equal(active(where), 2); break;
+          case 1: assert.equal(where.revokedAt, null); assert.ok(where.expiresAt.lte instanceof Date); break;
+          case 2: assert.deepEqual(where, { revokedAt: { not: null } }); break;
+          case 3: assert.deepEqual(where, {}); break;
+          default: assert.fail("unexpected request");
+        }
+        return [];
+      },
+      count: async ({ where }: any) => active(where)
+    },
+    player: { count, findMany: async ({ include }: any) => { assert.equal(active(include.bans.where), 2); return []; } },
+    user: { count }, match: { count }, playerReport: { count }, coinStakeTable: { count },
+    coinWallet: { count, aggregate: async () => ({ _sum: {} }) }
+  };
+  const service = new AdminService(operator as any, prisma as any);
+  for (const status of ["active", "expired", "revoked", "all"]) await service.listBans({}, status);
+  assert.equal(listCalls, 4);
+  assert.equal((await service.getOverview({})).metrics.bansActive, 2);
+  await service.listPlayers({}, "", 25, 0, "flagged");
+});
+
+test("players: exact player ID distinguishes identical display names and retains the existing text search", async () => {
+  const rows = ["synthetic-a123", "synthetic-b456"].map(id => ({
+    id, displayName: "Same Name", bans: [], reportsIn: [], user: null, stats: null
+  }));
+  const service = new AdminService(operator as any, { player: { findMany: async () => rows } } as any);
+  rows.push({ ...rows[0], id: "third", displayName: "other synthetic-b456 account" });
+  const idsFor = async (q: string) => (await service.listPlayers({}, q, 25, 0)).items.map(r => r.id);
+  assert.deepEqual(await idsFor(" synthetic-b456 "), ["synthetic-b456"]);
+  assert.deepEqual(await idsFor("synthetic-a"), []);
+  assert.deepEqual(await idsFor("same"), ["synthetic-a123", "synthetic-b456"]);
 });

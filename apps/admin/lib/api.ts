@@ -37,7 +37,7 @@ export async function fetchApi<T>(path: string, init: FetchApiInit = {}): Promis
   }
 }
 
-export async function fetchApiResult<T>(path: string, init: FetchApiInit = {}): Promise<FetchApiResult<T>> {
+export async function fetchApiResult<T>(path: string, init: FetchApiInit = {}, emptyBodyValue?: T): Promise<FetchApiResult<T>> {
   try {
     const headers = new Headers(init.headers);
     if (init.json !== undefined && !headers.has("Content-Type")) {
@@ -62,9 +62,13 @@ export async function fetchApiResult<T>(path: string, init: FetchApiInit = {}): 
       };
     }
 
+    // Nest may return an empty 200 body for an anonymous session. Only the
+    // session reader opts into this; empty list/overview responses are errors.
+    const raw = await response.text();
+    const data = !raw.trim() && emptyBodyValue !== undefined ? emptyBodyValue : JSON.parse(raw) as T;
     return {
       ok: true,
-      data: (await response.json()) as T,
+      data,
       status: response.status
     };
   } catch (error) {

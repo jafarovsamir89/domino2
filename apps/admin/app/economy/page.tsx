@@ -1,380 +1,53 @@
-import type { ReactNode } from "react";
 import Link from "next/link";
-
 import { AdminFrame } from "../../components/admin-frame";
-import { AccessRequired } from "../../components/access-required";
 import { EconomyEditForm } from "../../components/economy-edit-form";
-import { getAdminSession, isAdminRole } from "../../lib/admin-session";
-import { fetchAuthedApi } from "../../lib/server-api";
+import { fetchAuthedApiResult } from "../../lib/server-api";
+import { accessGate, Failure, Pager, Table } from "./records";
+import { coins, dateText, offsetOf, percent, pick, stakeStatus, urlWith } from "./record-utils";
+import type {Config,Stake} from "./edits";
+import s from "./records.module.css";
 
-export const dynamic = "force-dynamic";
-
-type EconomyOverviewResponse = {
-  phase: string;
-  metrics: {
-    wallets: number;
-    coinsInCirculation: number;
-    coinsReserved: number;
-    ledgerEntries: number;
-    activeStakeTables: number;
-  };
-  config: {
-    matchCommissionBps: number;
-    dailyRewards: number[];
-  };
-};
-
-type EconomyWalletListResponse = {
-  items: Array<{
-    id: string;
-    playerId: string;
-    displayName: string;
-    email: string | null;
-    isGuest: boolean;
-    balance: number;
-    reserved: number;
-    lifetimeEarned: number;
-    lifetimeSpent: number;
-    rating: number;
-    updatedAt: string;
-  }>;
-};
-
-type EconomyStakesResponse = {
-  reservedCount: number;
-  stakes: Array<{
-    id: string;
-    key: string;
-    title: string;
-    stakeAmount: number;
-    commissionBps: number;
-    isFree: boolean;
-    isActive: boolean;
-    sortOrder: number;
-    bankExample: number;
-    commissionExample: number;
-    payoutExample: number;
-  }>;
-  reservations: Array<{
-    id: string;
-    roomId: string;
-    matchId: string | null;
-    playerId: string;
-    stakeAmount: number;
-    commissionBps: number;
-    status: string;
-    reservedAt: string;
-    player: {
-      displayName: string;
-      user: {
-        email: string;
-      } | null;
-    };
-    stakeTable: {
-      id: string;
-      key: string;
-      title: string;
-    };
-  }>;
-};
-
-export default async function EconomyPage() {
-  const session = await getAdminSession();
-  if (!session?.user || !isAdminRole(session.user.role)) {
-    return (
-      <AccessRequired
-        title="Admin access required"
-        body="Sign in with an admin account to manage coins, stakes and player balances."
-      />
-    );
-  }
-
-  const [overview, wallets, stakes] = await Promise.all([
-    fetchAuthedApi<EconomyOverviewResponse>("/admin/economy/overview"),
-    fetchAuthedApi<EconomyWalletListResponse>("/admin/economy/wallets?limit=12&offset=0"),
-    fetchAuthedApi<EconomyStakesResponse>("/admin/economy/stakes")
+export const dynamic="force-dynamic";
+type Metrics={wallets:number;coinsInCirculation:number;coinsReserved:number;ledgerEntries:number;activeStakeTables:number};
+type Overview={metrics:Metrics;config:Config|null};
+type Wallets={items:{id:string;playerId:string;displayName:string;balance:number;reserved:number;updatedAt:string}[];pagination:{hasMore:boolean}};
+type Stakes={reservedCount:number;stakes:Stake[];reservations:{id:string;playerId:string;roomId:string;stakeAmount:number;status:string;reservedAt:string;player:{displayName:string};stakeTable:{title:string}|null}[]};
+export default async function EconomyPage({searchParams}:{searchParams:Promise<{query?:string;offset?:string}>}) {
+  const p=await searchParams, query=pick(p.query), size=25, offset=offsetOf(p.offset,size), href=urlWith("/economy",{query},offset);
+  const gate=await accessGate(href); if(gate) return gate;
+  const [overview,wallets,stakes]=await Promise.all([
+    fetchAuthedApiResult<Overview>("/admin/economy/overview"),
+    fetchAuthedApiResult<Wallets>("/admin/economy/wallets?"+new URLSearchParams({query,limit:String(size),offset:String(offset)})),
+    fetchAuthedApiResult<Stakes>("/admin/economy/stakes")
   ]);
-
-  return (
-    <AdminFrame
-      active="economy"
-      title="Economy control"
-      description="Coins, stakes and player balances live here. The rule is simple: coins support progression, never gameplay strength."
-      actions={
-        <>
-          <Link href="/players" style={linkButtonStyle}>Players</Link>
-          <Link href="/dashboard" style={linkButtonStyle}>Dashboard</Link>
-        </>
-      }
-    >
-      <section style={metricGridStyle}>
-        <Metric label="Wallets" value={overview?.metrics.wallets ?? "API offline"} />
-        <Metric label="Coins live" value={overview?.metrics.coinsInCirculation ?? "API offline"} />
-        <Metric label="Coins reserved" value={overview?.metrics.coinsReserved ?? "API offline"} />
-        <Metric label="Ledger rows" value={overview?.metrics.ledgerEntries ?? "API offline"} />
-        <Metric label="Active stakes" value={overview?.metrics.activeStakeTables ?? "API offline"} />
-      </section>
-
-      <section style={sectionGridStyle}>
-        <Panel title="Economy config" subtitle="Global coin sink defaults">
-          {overview?.config ? (
-            <EconomyEditForm
-              endpoint="/admin/economy/config"
-              method="PATCH"
-              title="Update config"
-              submitLabel="Save config"
-              note="Use this to tune the match commission and daily bonus schedule without touching code."
-              fields={[
-                { name: "matchCommissionBps", label: "Match commission bps", type: "number", min: 0, step: 1, help: "Applied to stake matches." },
-                { name: "dailyRewards", label: "Daily bonus rewards", type: "textarea", rows: 3, help: "JSON array of per-day rewards, e.g. [200,300,350,400,800,1000,2000]. Empty values fall back to the default schedule." }
-              ]}
-              initialValues={{
-                ...overview.config,
-                dailyRewards: JSON.stringify(overview.config.dailyRewards ?? [])
-              }}
-            />
-          ) : (
-            <div style={emptyStyle}>Economy config is not available yet.</div>
-          )}
-        </Panel>
-
-        <Panel title="Top wallets" subtitle="Quick balance snapshot">
-          {wallets?.items.length ? (
-            <div style={listStyle}>
-              {wallets.items.map((wallet) => (
-                <article key={wallet.id} style={cardStyle}>
-                  <div style={cardHeaderStyle}>
-                    <strong>{wallet.displayName}</strong>
-                    <span style={badgeStyle}>{wallet.balance} coins</span>
-                  </div>
-                  <div style={metaStyle}>
-                    <span>{wallet.email ?? "No auth user"}</span>
-                    <span>{wallet.reserved} reserved</span>
-                    <span>{wallet.isGuest ? "unlinked" : "linked"}</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div style={emptyStyle}>No wallets yet.</div>
-          )}
-        </Panel>
-      </section>
-
-      <section style={sectionGridStyle}>
-        <Panel title="Stake tables" subtitle="Entry fees and commission">
-          <div style={stackStyle}>
-            <EconomyEditForm
-              endpoint="/admin/economy/stakes"
-              title="Create or update stake"
-              submitLabel="Save stake"
-              method="POST"
-              note="Use a unique key like stake_50."
-              fields={[
-                { name: "key", label: "Key", type: "text", required: true },
-                { name: "title", label: "Title", type: "text", required: true },
-                { name: "stakeAmount", label: "Stake amount", type: "number", min: 0, step: 1 },
-                { name: "commissionBps", label: "Commission bps", type: "number", min: 0, step: 1 },
-                { name: "sortOrder", label: "Sort order", type: "number", min: 0, step: 1 },
-                { name: "isFree", label: "Free table", type: "checkbox", help: "Keep only for a legacy zero-balance fallback table." },
-                { name: "isActive", label: "Active", type: "checkbox" }
-              ]}
-            />
-
-            {stakes?.stakes.length ? stakes.stakes.map((stake) => (
-              <EconomyEditForm
-                key={stake.id}
-                endpoint={`/admin/economy/stakes/${stake.id}`}
-                method="PATCH"
-                title={stake.title}
-                submitLabel="Save stake"
-                compact
-                fields={[
-                  { name: "key", label: "Key", type: "text", required: true },
-                  { name: "title", label: "Title", type: "text", required: true },
-                  { name: "stakeAmount", label: "Stake amount", type: "number", min: 0, step: 1 },
-                  { name: "commissionBps", label: "Commission bps", type: "number", min: 0, step: 1 },
-                  { name: "sortOrder", label: "Sort order", type: "number", min: 0, step: 1 },
-                  { name: "isFree", label: "Free table", type: "checkbox" },
-                  { name: "isActive", label: "Active", type: "checkbox" }
-                ]}
-                initialValues={stake}
-              />
-            )) : <div style={emptyStyle}>No stake tables found.</div>}
-          </div>
-        </Panel>
-      </section>
-
-      <section style={sectionGridStyle}>
-        <Panel title="Recent reservations" subtitle="Stake flow audit">
-          {stakes?.reservations.length ? (
-            <div style={listStyle}>
-              {stakes.reservations.map((reservation) => (
-                <article key={reservation.id} style={cardStyle}>
-                  <div style={cardHeaderStyle}>
-                    <strong>{reservation.player.displayName}</strong>
-                    <span style={badgeStyle}>{reservation.status}</span>
-                  </div>
-                  <div style={metaStyle}>
-                    <span>{reservation.stakeTable.title}</span>
-                    <span>{reservation.stakeAmount} coins</span>
-                    <span>{reservation.player.user?.email ?? "No auth user"}</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div style={emptyStyle}>No stake reservations yet.</div>
-          )}
-        </Panel>
-      </section>
-    </AdminFrame>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: number | string }) {
-  return (
-    <article style={metricStyle}>
-      <div style={metricLabelStyle}>{label}</div>
-      <div style={metricValueStyle}>{value}</div>
-    </article>
-  );
-}
-
-function Panel({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
-  return (
-    <section style={panelStyle}>
-      <div style={panelHeaderStyle}>
-        <div>
-          <h2 style={panelTitleStyle}>{title}</h2>
-          {subtitle ? <div style={panelSubtitleStyle}>{subtitle}</div> : null}
-        </div>
-      </div>
-      {children}
+  const metrics=overview.data?.metrics, config=overview.data?.config;
+  const labels: [keyof Metrics,string][]=[["coinsInCirculation","Доступные монеты"],["coinsReserved","Монеты в резерве"],["wallets","Кошельки"],["ledgerEntries","Записи по кошелькам"],["activeStakeTables","Активные тарифы"]];
+  return <AdminFrame active="economy" title="Экономика" description="Доступные монеты и резерв считаются отдельно." actions={<Link href="/audit?action=economy">Изменения администраторов →</Link>}>
+    {metrics&&labels.every(([k])=>Number.isFinite(metrics[k]))?<section className="ops-metrics" aria-label="Сводка экономики">{labels.map(([key,label])=><div className="ops-metric" key={key}><span>{label}</span><strong>{coins(metrics[key])}</strong></div>)}</section>:<Failure retry={href} status={overview.status}/>}
+    <section className="ops-section"><h2>Кошельки игроков</h2><form action="/economy" method="get" className={s.tools}>
+      <label className={s.field}>Имя, ID или почта игрока<input type="search" name="query" defaultValue={query} maxLength={150}/></label>
+      <button className="ops-action" type="submit">Найти</button>{query&&<Link href="/economy">Сбросить</Link>}
+    </form>
+    {!Array.isArray(wallets.data?.items)?<Failure retry={href} status={wallets.status}/>:<>
+      {wallets.data.items.length?<><p className="ops-note">Сначала недавно обновлённые. Время по Баку.</p>
+        <Table name="Кошельки игроков" headers={["Игрок","Доступно","В резерве","Обновлён"]}>
+        {wallets.data.items.map(w=><tr key={w.id}><td><Link href={"/economy/wallets/"+encodeURIComponent(w.playerId)}>{w.displayName||"Без имени"}</Link><small>{w.playerId}</small></td><td>{coins(w.balance)}</td><td>{coins(w.reserved)}</td><td>{dateText(w.updatedAt)}</td></tr>)}</Table></>
+       :<p>{offset?"На этой странице нет кошельков.":query?"По этому запросу кошельков нет.":"Кошельков пока нет."}</p>}
+      <Pager path="/economy" filters={{query}} offset={offset} size={size} count={wallets.data.items.length} more={wallets.data.pagination?.hasMore===true}/>
+    </>}</section>
+    <section className="ops-section"><h2>Резервы столов</h2>
+      {!Array.isArray(stakes.data?.reservations)?<Failure retry={href} status={stakes.status}/>:<>
+       <p className="ops-note">Сейчас в резерве: {coins(stakes.data.reservedCount)} записей. Ниже до 50 последних, включая завершённые. Время по Баку.</p>
+       {stakes.data.reservations.length?<Table name="Последние резервы" headers={["Игрок и стол","Взнос","Состояние","Создан"]}>
+       {stakes.data.reservations.map(r=><tr key={r.id}><td><Link href={"/players/"+encodeURIComponent(r.playerId)}>{r.player?.displayName||r.playerId}</Link><small>{r.stakeTable?.title || "Без тарифа"} · {r.roomId}</small></td><td>{coins(r.stakeAmount)}</td><td>{stakeStatus[r.status]||r.status}</td><td>{dateText(r.reservedAt)}</td></tr>)}</Table>:<p>Резервов ещё нет.</p>}
+      </>}</section>
+    <section className="ops-section"><h2>Настройки экономики</h2>
+      {config?.id&&Array.isArray(config.dailyRewards)?<details><summary>Комиссия матчей: {percent(config.matchCommissionBps)} · Ежедневные награды</summary><EconomyEditForm edit={{kind:"config",target:{id:config.id,matchCommissionBps:config.matchCommissionBps,dailyRewards:config.dailyRewards}}}/></details>:<Failure retry={href} status={overview.status}/>}
     </section>
-  );
+    <section className="ops-section"><h2>Тарифы столов</h2>
+      {!Array.isArray(stakes.data?.stakes)?<Failure retry={href} status={stakes.status}/>:stakes.data.stakes.length?<ul className={s.entries}>{stakes.data.stakes.map(t=><li className={s.entry} key={t.id}>
+      <details><summary><strong>{t.title}</strong> · {coins(t.stakeAmount)} монет · {percent(t.commissionBps)} · {t.isActive?"Доступен":"Скрыт"}</summary><p className={s.compact}>Ключ: {t.key} · ID: {t.id}{t.isFree?" · Бесплатный стол":""}</p>
+      {t.id&&t.key?<EconomyEditForm edit={{kind:"stake",target:{id:t.id,key:t.key,title:t.title,stakeAmount:t.stakeAmount,commissionBps:t.commissionBps,isFree:t.isFree,isActive:t.isActive,sortOrder:t.sortOrder}}}/>:<p>Идентификатор не подтверждён. Изменения недоступны.</p>}</details></li>)}</ul>:<p>Тарифов пока нет.</p>}
+    </section>
+  </AdminFrame>;
 }
-
-const linkButtonStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: "12px 16px",
-  borderRadius: 14,
-  background: "#ffffff",
-  border: "1px solid rgba(148,163,184,0.16)",
-  color: "#0f172a",
-  textDecoration: "none",
-  fontWeight: 700
-} as const;
-
-const metricGridStyle = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-  gap: 14
-} as const;
-
-const metricStyle = {
-  padding: 18,
-  borderRadius: 18,
-  background: "#ffffff",
-  border: "1px solid rgba(148,163,184,0.16)"
-} as const;
-
-const metricLabelStyle = {
-  color: "#64748b",
-  textTransform: "uppercase",
-  letterSpacing: 1.1,
-  fontSize: 12
-} as const;
-
-const metricValueStyle = {
-  marginTop: 8,
-  fontSize: 30,
-  fontWeight: 800
-} as const;
-
-const sectionGridStyle = {
-  display: "grid",
-  gap: 16,
-  gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))"
-} as const;
-
-const panelStyle = {
-  padding: 20,
-  borderRadius: 22,
-  background: "#ffffff",
-  border: "1px solid rgba(148,163,184,0.16)"
-} as const;
-
-const panelHeaderStyle = {
-  display: "flex",
-  justifyContent: "space-between",
-  gap: 16,
-  alignItems: "start",
-  marginBottom: 16
-} as const;
-
-const panelTitleStyle = {
-  margin: 0,
-  fontSize: 24
-} as const;
-
-const panelSubtitleStyle = {
-  marginTop: 6,
-  color: "#64748b",
-  fontSize: 13,
-  lineHeight: 1.6
-} as const;
-
-const stackStyle = {
-  display: "grid",
-  gap: 14
-} as const;
-
-const listStyle = {
-  display: "grid",
-  gap: 10
-} as const;
-
-const cardStyle = {
-  padding: 14,
-  borderRadius: 16,
-  background: "#f8fafc",
-  border: "1px solid rgba(148,163,184,0.12)"
-} as const;
-
-const cardHeaderStyle = {
-  display: "flex",
-  justifyContent: "space-between",
-  gap: 10,
-  alignItems: "center",
-  marginBottom: 8,
-  flexWrap: "wrap"
-} as const;
-
-const metaStyle = {
-  display: "flex",
-  gap: 12,
-  flexWrap: "wrap",
-  color: "#64748b",
-  fontSize: 13
-} as const;
-
-const badgeStyle = {
-  padding: "4px 8px",
-  borderRadius: 999,
-  background: "#dbeafe",
-  color: "#1d4ed8",
-  border: "1px solid rgba(56,189,248,0.2)",
-  fontSize: 12,
-  fontWeight: 700
-} as const;
-
-const emptyStyle = {
-  padding: 16,
-  borderRadius: 16,
-  background: "#f8fafc",
-  border: "1px solid rgba(148,163,184,0.12)",
-  color: "#64748b"
-} as const;

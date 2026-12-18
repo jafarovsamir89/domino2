@@ -1,0 +1,28 @@
+.filters, .header, .meta, .buttons {display:flex; align-items:center; flex-wrap:wrap; gap:.65rem}
+.filters {align-items:flex-end; margin:0 0 1rem; padding:0 0 1rem; border-bottom:1px solid #dde2dd}
+.filters label {display:grid; gap:.3rem; min-width:0; color:#415248; font-size:.85rem; font-weight:600}
+.filters input, .filters select, .button {box-sizing:border-box; max-width:100%; border:1px solid #bdc8c0; background:white; color:#233c2f; border-radius:6px; font:inherit; padding:.55rem .75rem; min-height:42px}
+.search {flex:1 1 225px; max-width:26rem}
+.button {cursor:pointer; font-weight:600}
+.button:hover:not(:disabled) {background:#f0f4f0}
+.button:disabled {opacity:.6; cursor:wait}
+.filters a, .card a, .state a {color:#245541;text-underline-offset:.15em}
+.list {display:grid; gap:.75rem}
+.card, .state {min-width:0; border:1px solid #d7ded8; background:#fff; border-radius:8px; padding:clamp(.8rem,2vw,1.15rem); color:#233027; overflow-wrap:anywhere}
+.card:target {outline:2px solid #477052; outline-offset:1px; scroll-margin-top:1rem}
+.card h2, .state h2 {margin:0; font-size:1.02rem; line-height:1.4}
+.header {align-items:flex-start; justify-content:space-between}
+.meta, .caption, .facts dt {font-size:.84rem; color:#536158}
+.badge,.pending {display:inline-block; border-radius:4px; padding:.18rem .5rem; font-weight:600; background:#eef0ed; color:#425247}
+.pending {background:#f7edd8; color:#714d11}
+.caption {margin:0 0 .65rem}
+.message {font-size:1rem; line-height:1.5; white-space:pre-wrap; margin:.65rem 0; overflow-wrap:anywhere}
+.facts {display:flex; flex-wrap:wrap; gap:.7rem 1.5rem; margin:.7rem 0 0}
+.facts dd {margin:.12rem 0 0}
+.facts dt {font-weight:600}
+.card details {margin-top:.7rem}
+.card summary {cursor:pointer; width:fit-content}
+.decisions {margin-top:.85rem; border-top:1px solid #e4e8e3; padding-top:.75rem}
+.decisions p {margin:0 0 .5rem; line-height:1.45}
+.status {color:#425247}
+@media(max-width:480px){.search{flex-basis:100%; max-width:none}.header{align-items:flex-start; flex-direction:column}}

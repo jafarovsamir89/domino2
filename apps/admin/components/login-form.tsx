@@ -8,16 +8,6 @@ import Link from "next/link";
 
 import { authClient } from "../lib/auth-client";
 
-const inputStyle = {
-  width: "100%",
-  padding: "14px 16px",
-  borderRadius: 14,
-  border: "1px solid rgba(148,163,184,0.22)",
-  background: "#ffffff",
-  color: "#0f172a",
-  outline: "none"
-} as const;
-
 export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -44,41 +34,45 @@ export function LoginForm() {
     setStatus(null);
     const callbackURL = getCallbackURL();
 
-    const { error } = await authClient.signIn.email({
-      email,
-      password,
-      rememberMe: true,
-      callbackURL
-    });
+    try {
+      const { error } = await authClient.signIn.email({
+        email,
+        password,
+        rememberMe: true,
+        callbackURL
+      });
 
-    if (error) {
-      setStatus(error.message || "Login failed");
-      setIsSubmitting(false);
-      return;
-    }
+      if (error) {
+        setStatus(error.message || "Не удалось войти");
+        setIsSubmitting(false);
+        return;
+      }
 
-    if (callbackURL.startsWith("http://") || callbackURL.startsWith("https://")) {
-      window.location.assign(callbackURL);
-      return;
-    }
+      if (callbackURL.startsWith("http://") || callbackURL.startsWith("https://")) {
+        window.location.assign(callbackURL);
+        return;
+      }
 
-    router.push(callbackURL);
-    router.refresh();
+      router.push(callbackURL);
+      router.refresh();
+    } catch { setStatus("Сервис входа недоступен. Попробуйте ещё раз."); setIsSubmitting(false); }
   }
 
   async function handleGoogleSignIn() {
     setIsSubmitting(true);
     setStatus(null);
 
-    const { error } = await authClient.signIn.social({
-      provider: "google",
-      callbackURL: getCallbackURL()
-    });
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: getCallbackURL()
+      });
 
-    if (error) {
-      setStatus(error.message || "Google sign-in failed");
-      setIsSubmitting(false);
-    }
+      if (error) {
+        setStatus(error.message || "Не удалось войти через Google");
+        setIsSubmitting(false);
+      }
+    } catch { setStatus("Не удалось подключиться к сервису входа."); setIsSubmitting(false); }
   }
 
   useEffect(() => {
@@ -92,115 +86,14 @@ export function LoginForm() {
     void handleGoogleSignIn();
   }, []);
 
-  return (
-    <div style={{ display: "grid", gap: 16 }}>
-      <form onSubmit={handleEmailSignIn} style={{ display: "grid", gap: 12 }}>
-        <label style={{ display: "grid", gap: 8 }}>
-          <span style={labelStyle}>Email</span>
-          <input
-            style={inputStyle}
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="admin@yourgame.com"
-            autoComplete="email"
-            required
-          />
-        </label>
-        <label style={{ display: "grid", gap: 8 }}>
-          <span style={labelStyle}>Password</span>
-          <input
-            style={inputStyle}
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Enter your password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        <button style={primaryButtonStyle} type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Signing in..." : "Sign in with email"}
-        </button>
-      </form>
-
-      <div style={{ display: "grid", gap: 12 }}>
-        <button style={secondaryButtonStyle} type="button" onClick={handleGoogleSignIn} disabled={isSubmitting}>
-          Continue with Google
-        </button>
-        <div style={linkRowStyle}>
-          <Link href="/forgot-password" style={linkStyle}>
-            Forgot password?
-          </Link>
-          <Link href="/verify-email" style={linkStyle}>
-            Verify email
-          </Link>
-        </div>
-        <p style={helperStyle}>
-          Admin sign-up is intentionally not public. Accounts will be seeded or created by the backend team, then
-          optionally linked to Google.
-        </p>
-      </div>
-
-      {status ? (
-        <div style={errorBoxStyle}>
-          <strong style={{ display: "block", marginBottom: 6 }}>Sign-in problem</strong>
-          <span>{status}</span>
-        </div>
-      ) : null}
-    </div>
-  );
+  return <div className="ops-form">
+    <form className="ops-form" onSubmit={handleEmailSignIn}>
+      <label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
+      <label>Пароль<input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
+      <button type="submit" disabled={isSubmitting}>{isSubmitting ? "Подождите…" : "Войти"}</button>
+    </form>
+    <button className="ops-secondary" type="button" onClick={handleGoogleSignIn} disabled={isSubmitting}>Войти через Google</button>
+    <div className="ops-actions"><Link href="/forgot-password">Забыли пароль?</Link><Link href="/verify-email">Подтвердить почту</Link></div>
+    {status && <p className="ops-alert" role="alert">{status}</p>}
+  </div>;
 }
-
-const labelStyle = {
-  color: "#cbd5e1",
-  fontSize: 14
-};
-
-const primaryButtonStyle = {
-  border: "none",
-  borderRadius: 14,
-  padding: "14px 16px",
-  background: "linear-gradient(135deg, #dbeafe, #cffafe)",
-  color: "#0f172a",
-  fontWeight: 700,
-  cursor: "pointer"
-} as const;
-
-const secondaryButtonStyle = {
-  border: "1px solid rgba(148,163,184,0.22)",
-  borderRadius: 14,
-  padding: "14px 16px",
-  background: "#ffffff",
-  color: "#0f172a",
-  fontWeight: 600,
-  cursor: "pointer"
-} as const;
-
-const helperStyle = {
-  margin: 0,
-  color: "#64748b",
-  lineHeight: 1.6,
-  fontSize: 14
-};
-
-const errorBoxStyle = {
-  borderRadius: 16,
-  padding: 14,
-  background: "#fff1f2",
-  border: "1px solid rgba(244,63,94,0.18)",
-  color: "#9f1239"
-} as const;
-
-const linkRowStyle = {
-  display: "flex",
-  gap: 16,
-  flexWrap: "wrap"
-} as const;
-
-const linkStyle = {
-  color: "#0284c7",
-  textDecoration: "none",
-  fontWeight: 600,
-  fontSize: 14
-} as const;
