@@ -237,3 +237,51 @@ test('Different exchanges stay newest-first after reopening the vault; return fr
     await expect(page.locator('html')).toHaveAttribute('data-domino-tile-skin','tiles_onyx');
     expect(await page.evaluate(()=>DominoStudioFixture.profile.wallet.balance)).toBe(875);
 });
+
+test('A gift exchange updates the showroom even when both catalog responses were read before the credit', async({page})=>{
+    test.skip(!enabled,'Isolated Studio only');
+    const url=new URL(process.env.DOMINO_STUDIO_DEMO_URL);
+    if(url.protocol!=='http:'||url.hostname!=='127.0.0.1')throw Error('Loopback only');
+    await page.route('**/*',r=>new URL(r.request().url()).origin===url.origin?r.continue():r.abort());
+    await page.setViewportSize({width:320,height:640});
+    await page.addInitScript(()=>{
+        const key='domino-studio-demo-v1';
+        if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify({
+            balance:0,owned:[],tableSkinKey:null,tileSkinKey:null,inventory:{gift_001:1},history:[],ledgerSequence:0,name:'Wallet Isolation'
+        }));
+    });
+    await page.goto(url.href);
+    await page.locator('#studio-tester-login').click();
+    await page.waitForFunction(()=>window.game?.authResolved&&window.game?.accountOnline);
+    await page.locator('#account-btn').click();
+    await page.locator('[data-profile-tab=gifts]').click();
+    await page.waitForFunction(()=>!game.tileSkinLoading&&!game.tableSkinLoading&&!game.giftHubLoading);
+    await page.evaluate(()=>{
+        const account=game.account, request=account.platformRequest.bind(account);
+        window.staleCatalogReads=[];
+        const pending=new Promise(resolve=>{window.deliverStaleCatalogs=resolve;});
+        account.platformRequest=async (path,options)=>{
+            const data=await request(path,options);
+            if(/^\/economy\/cosmetics\/(?:table|tile)-skins$/.test(path)&&window.staleCatalogReads.length<2) {
+                window.staleCatalogReads.push([path,data.wallet.balance]);
+                await pending;
+            }
+            return data;
+        };
+        void game.loadTableSkinShop();
+    });
+    await expect.poll(()=>page.evaluate(()=>staleCatalogReads.map(row=>row[1]))).toEqual([0,0]);
+    const tea=page.locator('.gift-inventory-card').filter({hasText:'Чай в армуду'});
+    await tea.getByRole('button',{name:'Обменять'}).click();
+    await expect.poll(()=>page.evaluate(()=>game.accountDetails?.wallet?.balance)).toBe(500);
+    await page.locator('#account-modal-close').click();
+    await page.locator('#start-cosmetics-shop-btn').click();
+    await page.evaluate(()=>deliverStaleCatalogs());
+    await page.waitForFunction(()=>!game.tileSkinLoading&&!game.tableSkinLoading);
+    const wallet=page.locator('#cosmetics-shop-balance-value');
+    await expect(wallet).toContainText('500');
+    await page.locator('[data-cosmetic-category=tile]').click();
+    await expect(wallet).toContainText('500');
+    await expect(page.locator('[data-skin-key=tiles_onyx] .table-skin-action')).toBeEnabled();
+    expect(await page.evaluate(()=>DominoStudioFixture.profile.wallet.balance)).toBe(500);
+});

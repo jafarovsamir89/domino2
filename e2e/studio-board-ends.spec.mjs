@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const tile = '#player-hand .tile.playable[data-hand-index="0"]';
 const ends = '#arrow-overlay .board-end-marker';
 
-async function boot(page, viewport, kind, konva = true) {
+async function openPractice(page, viewport, { playerCount, konva = true, mode = 'telefon' }) {
     const origin = new URL(process.env.DOMINO_STUDIO_DEMO_URL || 'http://127.0.0.1:4173').origin;
     if (!['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname)) throw Error('Use a loopback test bundle');
     await page.setViewportSize(viewport);
@@ -15,12 +15,16 @@ async function boot(page, viewport, kind, konva = true) {
         window.Capacitor = { getPlatform: () => 'android' };
     });
     await page.goto(origin + '/index.html?konvaBoard=' + Number(konva));
-    await page.getByTestId('guest-mode-telefon').tap();
+    await page.getByTestId(`guest-mode-${mode}`).tap();
     await page.evaluate(async playerCount => {
         const g = window.game; g.playerCount = playerCount; g.isTeamMode = playerCount === 4;
         await g.startNewGame({ offlinePractice: true });
-    }, kind === 'short' ? 2 : 4);
+    }, playerCount);
     await page.waitForSelector('#player-hand .tile');
+}
+
+async function boot(page, viewport, kind, konva = true) {
+    await openPractice(page, viewport, { playerCount:kind==='short'?2:4, konva });
     return page.evaluate(async kind => {
         const { Tile } = await import('/js/model.js'), g = window.game;
         g._turnCycleId++; clearTimeout(g._firstTurnTimeout); clearTimeout(g._aiTurnTimeout);
@@ -147,6 +151,65 @@ test('cancelled pointer, Android Back event, stale tile, and a reordered end lis
     },parent)).toEqual([before.count+1,true]);
 });
 
+test('a legal 23-bone team 101 chain ends at exactly 101 from the chosen physical end', async ({page})=>{
+    await openPractice(page,{width:640,height:360},{playerCount:4,mode:'101'});
+    const fixture=await page.evaluate(async()=>{
+        const {createFullSet}=await import('/js/model.js'),g=window.game;
+        g._turnCycleId++; clearTimeout(g._firstTurnTimeout); clearTimeout(g._aiTurnTimeout);
+        g.clearTurnTimers(); g.clearRoundStage(); g.clearNextDealAdvanceTimeout();
+        g.ais=[];
+        const b=g.configureBoardForCurrentMode(new g.board.constructor()), pack=createFullSet();
+        // Fixed complete double-six deal; replay the actual 101 opening and passes.
+        // For seed 19 seat 0 retains 0–5 against the 0 and 5 physical ends.
+        let seed=19;
+        const next=n=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)%n;};
+        const hands=Array.from({length:4},()=>Array.from({length:7},()=>pack.splice(next(pack.length),1)[0]));
+        const opening=g.ruleset.determineFirstPlayer(hands);
+        b.placeFirst(hands[opening.player].splice(opening.tileIndex,1)[0]);
+        let pi=(opening.player+1)%4;
+        for(let ticks=0;ticks<32&&(pi!==0||hands[0].length>1);ticks++,pi=(pi+1)%4) {
+            const valid=b.getValidMoves(hands[pi]);
+            if(valid.length) {
+                const move=valid[next(valid.length)];
+                b.placeTile(hands[pi].splice(move.tileIndex,1)[0],move.openEndIndex);
+                if(!hands[pi].length) throw Error('Fixture ended before the target turn');
+            } else if(b.isBlocked(hands,pack)) throw Error('Fixture was already blocked');
+        }
+        if(pi!==0||hands[0].length!==1) throw Error('Fixture did not reach the target turn');
+        g.board=b; g.hands=hands;g.boneyard=pack;
+        g.currentPlayer=g.humanPlayerIndex;
+        g.openingRequiredTileId='';g.turnInProgress=false;g.postMoveWindowActive=false;
+        const rules=g.ruleset.createMatchState(4,true);
+        for(const [i,scored] of [83,37].entries()) Object.assign(rules.sides[i],{scored,enteredBoard:true});
+        g.syncClassic101ScoreState(rules);
+        g.renderState();
+        return {mode:g.mode,nodes:b.nodes.length,hands:hands.map(h=>h.map(t=>t.id)),score:g.teamScores.slice()};
+    });
+    expect(fixture).toEqual({mode:'classic101',nodes:23,hands:[['0-5'],['3-5'],['2-3','2-5'],['5-5']],score:[83,37]});
+    await expect(page.locator('#gosha-btn')).toHaveCount(0);
+    await page.locator(tile).tap();
+    const marks=await geometry(page);
+    expect(marks.map(m=>+m.value).sort()).toEqual([0,5]);
+    expect(marks.every(m=>m.clear&&m.fits&&m.grid)).toBe(true);
+    const chosen=marks.find(m=>m.value==='5'), excluded=marks.find(m=>m.value==='0');
+    const anchors=await page.evaluate(indexes=>indexes.map(i=>{
+        const {nodeId,side}=window.game.board.openEnds[i];return {nodeId,side};
+    }),[chosen.index,excluded.index]);
+    await page.touchscreen.tap(chosen.x,chosen.y);
+    expect(await page.evaluate(points=>{
+        const g=window.game,b=g.board;
+        return {id:b.nodes.at(-1).tile.id, nodes:b.nodes.length, beforePayout:g.teamScores.slice(),
+            connected:points.map(({nodeId,side})=>b.nodes[nodeId].connections[side]??null),
+            remaining:g.hands[0].length};
+    },anchors)).toEqual({id:'0-5',nodes:24,beforePayout:[83,37],connected:[23,null],remaining:0});
+    await expect(page.locator('#game-over-screen')).toBeVisible({timeout:10000});
+    await expect(page.locator('#game-over-details')).toContainText('101');
+    expect(await page.evaluate(()=>{
+        const g=window.game;
+        return {score:g.teamScores,wins:g.teamRoundWins,matchOver:g.matchOver,winner:g.getMatchWinnerIndex()};
+    })).toEqual({score:[101,37],wins:[1,0],matchOver:true,winner:0});
+});
+
 for (const konva of [true,false]) test(`a fixed-camera preview lands within 2 CSS px with matching orientation (Konva ${konva})`, async ({page}) => {
     await boot(page, {width:390,height:844},'side',konva);
     // Scan legal, seeded positions for a move inside the established bounds of the board:
@@ -175,6 +238,13 @@ for (const konva of [true,false]) test(`a fixed-camera preview lands within 2 CS
         }
         throw Error('No fixed-frame two-end fixture');
     });
+    await page.evaluate(()=>{
+        const g=window.game;
+        g.turnDeadlineAt=g.getSyncedNow()+12000;
+        g.turnDurationMs=15000;
+        g.playerNames[g.currentPlayer]='Qonaq Oyuncu';
+        g.updateTurnTimerHud();
+    });
     await page.locator(tile).press('Enter');
     const button=page.locator(ends+`[data-open-end-index="${picked.index}"]`);
     await button.focus();
@@ -186,6 +256,31 @@ for (const konva of [true,false]) test(`a fixed-camera preview lands within 2 CS
     expect(await page.evaluate(()=>window.game.board.nodes.length)).toBe(picked.before);
     const stage=page.locator('#board-container');
     const stageBefore=await stage.boundingBox();
+    const ticks=await ghost.evaluate(async el=>{
+        const g=window.game, stableNow=g.getSyncedNow;
+        const avatar=document.querySelector('#turn-timer-avatar'), ring=document.querySelector('#turn-timer-ring');
+        const avatarText=avatar.firstChild, previousAngle=ring.style.getPropertyValue('--turn-angle');
+        const initiallyUrgent=ring.classList.contains('is-urgent');
+        const original=el.getBoundingClientRect(), time=stableNow.call(g);
+        let drift=0;
+        try {
+            for(let i=1;i<=12;i++) {
+                g.getSyncedNow=()=>time+200*i;
+                g.updateTurnTimerHud();
+                await new Promise(requestAnimationFrame);
+                const r=el.getBoundingClientRect();
+                drift=Math.max(drift,Math.hypot(r.left+r.width/2-original.left-original.width/2,
+                    r.top+r.height/2-original.top-original.height/2));
+            }
+            return {drift,unchanged:avatar.firstChild===avatarText&&avatar.textContent==='QO',
+                progressed:ring.style.getPropertyValue('--turn-angle')!==previousAngle,
+                crossedUrgency:!initiallyUrgent&&ring.classList.contains('is-urgent'),
+                sameGhost:el.isConnected};
+        } finally { g.getSyncedNow=stableNow; }
+    });
+    expect(ticks).toMatchObject({unchanged:true,progressed:true,crossedUrgency:true,sameGhost:true});
+    expect(ticks.drift).toBeLessThanOrEqual(.1);
+    console.log(`clock-tick ${konva?'Konva':'DOM'} ghost drift: ${ticks.drift.toFixed(3)} CSS px`);
     await button.press('Enter');
     await expect(ghost).toHaveCount(0);
     await page.evaluate(async () => {

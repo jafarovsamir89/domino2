@@ -7136,6 +7136,12 @@ class DominoGame {
         return String(this.accountProfile?.userId || this.accountProfile?.id || this.account?.getPlatformAuthToken?.() || '');
     }
 
+    catalogWalletAfterGiftCredit(catalog, startedAt, owner) {
+        const settled = this.latestGiftCoinCredit;
+        return settled && settled !== startedAt && settled.owner === owner
+            ? { ...catalog, wallet: settled.wallet } : catalog;
+    }
+
     async loadTileSkinShop() {
         const owner = this.getCosmeticAccountId();
         if (!owner) {
@@ -7150,13 +7156,14 @@ class DominoGame {
         const request = {};
         this.tileSkinLoading = request;
         this.tileSkinError = false;
+        const giftCreditAtStart = this.latestGiftCoinCredit;
         try {
             const data = await this.account.platformRequest('/economy/cosmetics/tile-skins');
             if (!Array.isArray(data?.tileSkins) || !Object.hasOwn(data, 'equippedKey')) throw new Error('Invalid tile catalog');
             if (this.getCosmeticAccountId() !== owner || this.tileSkinLoading !== request) return null;
-            this.tileSkinShop = data;
+            this.tileSkinShop = this.catalogWalletAfterGiftCredit(data, giftCreditAtStart, owner);
             this.applyActiveTableSkin();
-            return data;
+            return this.tileSkinShop;
         } catch {
             if (this.getCosmeticAccountId() === owner && this.tileSkinLoading === request) this.tileSkinError = true;
             return null;
@@ -7226,7 +7233,8 @@ class DominoGame {
 
     async loadTableSkinShop() {
         void this.loadTileSkinShop();
-        if (!this.hasAuthenticatedAccount()) {
+        const owner = this.getCosmeticAccountId();
+        if (!owner) {
             this.tableSkinShop = null;
             return null;
         }
@@ -7235,10 +7243,12 @@ class DominoGame {
         }
         this.tableSkinLoading = true;
         this.tableSkinShopError = false;
+        const giftCreditAtStart = this.latestGiftCoinCredit;
         try {
             const data = await this.account.getTableSkinShop();
+            if (this.getCosmeticAccountId() !== owner) return null;
             if (!Array.isArray(data?.tableSkins)) throw new Error('Invalid table skin catalog');
-            this.tableSkinShop = data;
+            this.tableSkinShop = this.catalogWalletAfterGiftCredit(data, giftCreditAtStart, owner);
             this.applyActiveTableSkin();
             if (document.getElementById('account-modal')?.classList.contains('active')) {
                 this.renderAccountModal();
@@ -18112,13 +18122,23 @@ class DominoGame {
     }
     async exchangeGift(giftKey) {
         const key = String(giftKey || '').trim();
-        if (!key) return null;
+        const owner = this.getCosmeticAccountId();
+        if (!key || !owner) return null;
         try {
             const result = await this.account.exchangeGift({
                 giftKey: key,
                 quantity: 1,
                 note: 'Profile exchange'
             });
+            if (this.getCosmeticAccountId() !== owner) return null;
+            const wallet = result?.wallet;
+            if (result?.ok === true && this.cosmeticSpendableBalance(wallet) !== null) {
+                // Both catalog reads may have started before the credit. Keep their
+                // inventory/selection, but do not restore their old coin balance.
+                this.latestGiftCoinCredit = { owner, wallet };
+                if (this.tileSkinShop && this.tileSkinOwner === owner) this.tileSkinShop = { ...this.tileSkinShop, wallet };
+                if (this.tableSkinShop) this.tableSkinShop = { ...this.tableSkinShop, wallet };
+            }
             await this.loadAccountProfile();
             await this.loadGiftHub();
             this.renderAccountModal();
