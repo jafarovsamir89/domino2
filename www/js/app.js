@@ -239,12 +239,18 @@ function fmLog(tag, data) {
     try { console.log(`[FM ${performance.now().toFixed(1)}] ${tag}`, data ? JSON.stringify(data) : ''); } catch {}
 }
 
-const DOMINO_CLIENT_BUILD = {
-    gitCommit: '7c5f3a1',
-    builtAt: new Date().toISOString(),
+// Build provenance is supplied by the staging tool. An unversioned web export
+// must not report a guessed commit or a page-load timestamp as a build date.
+const packagedMeta = key => typeof document !== 'undefined'
+    ? document.querySelector('meta[name="domino-studio-' + key + '"]')?.content || '' : '';
+const packagedSha = packagedMeta('source');
+const packagedTimestamp = packagedMeta('built-at');
+const DOMINO_CLIENT_BUILD = Object.freeze({
+    gitCommit: /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(packagedSha) ? packagedSha : 'unknown',
+    builtAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(packagedTimestamp) ? packagedTimestamp : null,
     socialRealtimeDebugVersion: 'browser-production-trace-v70-economy-prices',
     cacheFixVersion: 'domino-v109'
-};
+});
 
 const DOMINO_MONETIZATION_FLAGS = {
     adsEnabled: false,
@@ -626,7 +632,7 @@ class DominoGame {
         this._pendingOptimisticPlayTileId = '';
         this._pendingOptimisticPlayActionId = '';
         this._lastMoveRevealTimeout = null;
-        this._appJsLoadedAt = DOMINO_CLIENT_BUILD.builtAt;
+        this._appJsLoadedAt = new Date().toISOString();
         this.reactionPalette = [
             { code: '1F923', label: 'ROFL' },
             { code: '1F609', label: 'Wink' },
@@ -1345,6 +1351,15 @@ class DominoGame {
         });
         if (editNameBtn) editNameBtn.addEventListener('click', () => this.openNameEditModal());
         if (editAvatarBtn) editAvatarBtn.addEventListener('click', () => this.openAvatarEditModal());
+        for (const [id, open] of [['profile-overview-name', () => this.openNameEditModal()], ['profile-overview-avatar', () => this.openAvatarEditModal()]]) {
+            document.getElementById(id)?.addEventListener('click', () => {
+                const menu = document.getElementById('profile-identity-edit');
+                if (!menu || !this.hasAuthenticatedAccount()) return;
+                menu.open = false;
+                this.identityEditOpener = menu.querySelector('summary');
+                open();
+            });
+        }
         if (logoutAccountBtn) logoutAccountBtn.addEventListener('click', async () => {
             await this.sendSocialPresenceUpdate('offline').catch(() => {});
             this.closeSocialRealtime();
@@ -2051,7 +2066,7 @@ class DominoGame {
                 category,
                 contactEmail: contactEmail || undefined,
                 locale: this.currentLang,
-                appVersion: String(window.DOMINO_CLIENT_BUILD?.gitCommit || '').trim() || undefined
+                appVersion: DOMINO_CLIENT_BUILD.gitCommit !== 'unknown' ? DOMINO_CLIENT_BUILD.gitCommit : undefined
             });
             this.renderer.showMessage(this.t('feedback-sent'), 1800);
             if (status) status.textContent = this.t('feedback-sent');
@@ -8778,7 +8793,8 @@ class DominoGame {
         this.nameEditBackground?.forEach(el => { el.inert = false; });
         this.nameEditBackground = null;
         document.getElementById('account-name-modal')?.classList.remove('active');
-        document.getElementById('account-edit-name-btn')?.focus({ preventScroll: true });
+        (this.identityEditOpener || document.getElementById('account-edit-name-btn'))?.focus({ preventScroll: true });
+        this.identityEditOpener = null;
     }
 
     ensureAvatarEditModal() {
@@ -9013,7 +9029,8 @@ class DominoGame {
 
     closeAvatarEditModal() {
         document.getElementById('account-avatar-modal')?.classList.remove('active');
-        document.getElementById('account-edit-avatar-btn')?.focus({ preventScroll: true });
+        (this.identityEditOpener || document.getElementById('account-edit-avatar-btn'))?.focus({ preventScroll: true });
+        this.identityEditOpener = null;
     }
 
     getModeLabel(mode = this.getSelectedGameMode()) {
@@ -10467,6 +10484,8 @@ class DominoGame {
         const isAuthenticated = this.hasAuthenticatedAccount(profile);
         profilePanel?.classList.remove('is-hidden');
         document.getElementById('account-profile-identity')?.classList.toggle('is-hidden', !isAuthenticated);
+        const editIdentity = document.getElementById('profile-identity-edit');
+        if (editIdentity) { editIdentity.hidden = !isAuthenticated; if (!isAuthenticated || this.accountProfileTab !== 'overview') editIdentity.open = false; }
         document.getElementById('account-personal-settings')?.classList.toggle('is-hidden', !isAuthenticated);
         document.getElementById('open-solo-modal-btn')?.classList.toggle('is-hidden', !isAuthenticated || this.profilePrevScreen === 'game-screen');
         authPanel?.classList.toggle('is-hidden', isAuthenticated);
@@ -17676,9 +17695,18 @@ class DominoGame {
         return this.getFriendGiftRecipients();
     }
     async loadGiftHub() {
-        if (!this.account?.getGiftCatalog || this.giftHubLoading || !this.hasAuthenticatedAccount()) return;
+        const owner = this.getCurrentAccountPlayerId();
+        if (!this.account?.getGiftCatalog || !owner || !this.hasAuthenticatedAccount()) return;
+        if (this.giftHubOwner === owner && this.giftHubLoading) return;
+        if (this.giftHubOwner !== owner) {
+            this.giftCatalog=[]; this.giftInventory=[]; this.giftHistory={sent:[], received:[], items:[]};
+        }
+        this.giftHubOwner = owner;
         this.giftHubLoading = true;
         this.giftHubError = false;
+        const request = this.giftHubRequest = {};
+        const active = () => this.giftHubRequest === request && this.getCurrentAccountPlayerId() === owner && this.hasAuthenticatedAccount();
+        this.renderGiftInventory();
         if (document.getElementById('gift-picker')?.classList.contains('open')) this.renderGiftPicker();
         try {
             const [catalog, inventory, history] = await Promise.all([
@@ -17686,20 +17714,63 @@ class DominoGame {
                 this.account.getGiftInventory(),
                 this.account.getGiftHistory()
             ]);
+            if (!active()) return;
             this.giftCatalog = Array.isArray(catalog) ? catalog : [];
             this.giftInventory = Array.isArray(inventory?.items) ? inventory.items : [];
             this.giftHistory = history || { sent: [], received: [], items: [] };
-            this.renderGiftPicker();
-            this.renderGiftInventory();
-
         } catch (err) {
-            this.giftHubError = true;
+            if (active()) this.giftHubError = true;
             debugLog("Gift hub load failed:", err);
         } finally {
-            this.giftHubLoading = false;
-            if (document.getElementById('gift-picker')?.classList.contains('open')) this.renderGiftPicker();
+            if (this.giftHubRequest === request) this.giftHubLoading = false;
+            if (active()) {
+                this.renderGiftInventory();
+                if (document.getElementById('gift-picker')?.classList.contains('open')) this.renderGiftPicker();
+            }
         }
     }
+
+    renderProfileGiftHistory() {
+        const panel = document.getElementById('profile-gift-history');
+        const list = document.getElementById('profile-gift-history-list');
+        if (!panel || !list) return;
+        list.replaceChildren();
+        const owner = this.getCurrentAccountPlayerId();
+        panel.hidden = !this.hasAuthenticatedAccount() || !owner;
+        if (panel.hidden) { panel.open=false; return; }
+        const rows = this.giftHubOwner === owner && Array.isArray(this.giftHistory?.items)
+            ? this.giftHistory.items.filter(record => record && [record.senderPlayerId, record.recipientPlayerId].includes(owner)) : [];
+        if (!rows.length || this.giftHubError || this.giftHubLoading) {
+            const state = document.createElement('p');
+            state.setAttribute('role','status');
+            state.textContent=this.t(this.giftHubError?'gift-catalog-error':this.giftHubLoading?'gift-loading':'profile-gift-empty');
+            list.append(state);
+            if (this.giftHubError) {
+                const retry=document.createElement('button'); retry.type='button'; retry.className='btn btn-menu';
+                retry.textContent=this.t('domino-reconnect-retry');
+                retry.addEventListener('click',()=>{panel.querySelector('summary')?.focus({preventScroll:true});void this.loadGiftHub();});
+                list.appendChild(retry);
+            }
+            return;
+        }
+        for (const record of rows) {
+            const isExchange=record.status==='exchanged', sent=record.senderPlayerId===owner;
+            const other=sent?record.recipient:record.sender;
+            const label=document.createElement('strong');
+            label.textContent=this.studioGiftName({key:record.giftKey,assetKey:record.assetKey,name:record.giftName});
+            const detail=document.createElement('span');
+            detail.textContent=isExchange?this.t('gift-exchanged'):this.format(sent?'profile-gift-to':'profile-gift-from',{name:other?.displayName||this.t('account-name')});
+            const row=document.createElement('div');row.setAttribute('role','listitem');
+            const date=new Date(record.createdAt);
+            if (Number.isFinite(date.getTime())) {
+                const time=document.createElement('time'); time.dateTime=date.toISOString();
+                time.textContent=new Intl.DateTimeFormat(({az:'az-AZ',ru:'ru-RU',en:'en-US'})[this.currentLang]||'en-US',
+                    {month:'short',day:'numeric',year:'numeric'}).format(date); detail.append(' · ',time);
+            }
+            row.append(label,detail); list.appendChild(row);
+        }
+    }
+
     renderGiftInventory() {
         const panel = document.getElementById('account-gifts-panel');
         const list = document.getElementById('account-gifts-list');
@@ -17708,8 +17779,9 @@ class DominoGame {
             panel.classList.add('is-hidden');
             return;
         }
+        this.renderProfileGiftHistory();
         list.innerHTML = '';
-        const items = Array.isArray(this.giftInventory)
+        const items = this.giftHubOwner === this.getCurrentAccountPlayerId() && Array.isArray(this.giftInventory)
             ? this.giftInventory.filter((item) => Number(item?.quantity || 0) > 0)
             : [];
         if (!this.hasAuthenticatedAccount() || !items.length) {
@@ -17718,7 +17790,7 @@ class DominoGame {
                 const empty = document.createElement('div');
                 empty.className = 'modal-desc';
                 empty.style.gridColumn = '1 / -1';
-                empty.textContent = this.t('gift-no-items');
+                empty.textContent = this.t(this.giftHubError?'gift-catalog-error':this.giftHubLoading?'gift-loading':'gift-no-items');
                 list.appendChild(empty);
             } else {
             panel.classList.add('is-hidden');
@@ -17741,7 +17813,6 @@ class DominoGame {
             name.textContent = this.studioGiftName(item.catalog);
             const meta = document.createElement('div');
             meta.className = 'gift-inventory-meta';
-            meta.textContent = `${item.quantity || 0} pcs вЂў back ${item.catalog?.exchangeValue || 0}`;
             copy.appendChild(name);
             copy.appendChild(meta);
             top.appendChild(thumb);
@@ -17750,17 +17821,13 @@ class DominoGame {
             actions.className = 'gift-inventory-actions';
             const cost = document.createElement('span');
             cost.className = 'gift-cost-chip';
-            cost.textContent = `${Math.max(0, item.catalog?.exchangeValue || 0)} coins`;
-            meta.textContent = this.format('gift-inventory-meta', {
-                quantity: item.quantity || 0,
-                exchangeValue: item.catalog?.exchangeValue || 0
-            });
+            meta.textContent = this.format('gift-quantity', {value: item.quantity || 0});
             cost.textContent = this.format('gift-coins', { value: Math.max(0, item.catalog?.exchangeValue || 0) });
             const exchangeBtn = document.createElement('button');
             exchangeBtn.type = 'button';
             exchangeBtn.className = 'btn btn-menu';
             exchangeBtn.textContent = this.t('gift-exchange');
-            exchangeBtn.disabled = (item.quantity || 0) <= 0;
+            exchangeBtn.disabled = Boolean(this.giftHubLoading || this.giftHubError || (item.quantity || 0) <= 0);
             exchangeBtn.addEventListener('click', async () => {
                 exchangeBtn.disabled = true;
                 try {
@@ -17771,7 +17838,7 @@ class DominoGame {
                 } catch (err) {
                     this.renderer.showMessage(err.message || this.t('gift-exchange-failed'), 1800);
                 } finally {
-                    exchangeBtn.disabled = (item.quantity || 0) <= 0;
+                    exchangeBtn.disabled = Boolean(this.giftHubLoading || this.giftHubError || (item.quantity || 0) <= 0);
                 }
             });
             actions.appendChild(cost);
@@ -17798,11 +17865,13 @@ class DominoGame {
         if (!intent || !this.hasAuthenticatedAccount() || this.giftSendPending) return;
         this.giftSendPending = true;
         this.renderGiftPicker();
+        let attemptedSend = false;
         try {
             // Inspect the sender's receipt before retrying; a delivered gift
             // remains delivered even when the item's current stock is zero.
             const lookup = await this.account.platformRequest('/social/gifts/send-status/' + encodeURIComponent(intent.payload.operationId));
             if (this.getCurrentAccountPlayerId() !== sender || !this.hasAuthenticatedAccount()) return;
+            attemptedSend = lookup?.status === 'unknown';
             const result = lookup?.status === 'committed' && lookup.giftId
                 ? { ok: true, gift: { id: lookup.giftId } }
                 : lookup?.status === 'unknown' ? await this.account.sendGift({ ...intent.payload, expectedSenderPlayerId: sender }) : null;
@@ -17817,7 +17886,8 @@ class DominoGame {
             await Promise.allSettled([this.loadAccountProfile(), this.loadGiftHub(), this.loadSocialSummary()]);
             this.renderAccountModal();
         } catch (error) {
-            const definite = [400, 403, 404, 409, 422].includes(error?.httpStatus);
+            // A failed status lookup is not a rejection of the original send.
+            const definite = attemptedSend && [400, 403, 404, 409, 422].includes(error?.httpStatus);
             if (definite) this.forgetGiftIntent(sender, intent.payload.operationId);
             if (sender === this.getCurrentAccountPlayerId()) this.giftPickerStatus = definite
                 ? this.cosmeticActionError(error, 'gift-send-failed') : 'gift-recover-pending';

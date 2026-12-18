@@ -86,3 +86,24 @@ test('standings explain all scopes, preserve empty vs retry, and whole row opens
     await expect(mode('classic101')).toHaveAttribute('aria-pressed','true');
     await expect(scope('overall')).toHaveAttribute('aria-pressed','true');
 });
+
+test('staged provenance agrees with packaged metadata and survives a fresh page load', async ({page}) => {
+    const read = () => page.evaluate(() => ({
+        source: window.DOMINO_CLIENT_BUILD.gitCommit, built: window.DOMINO_CLIENT_BUILD.builtAt,
+        metaSource: document.querySelector('meta[name="domino-studio-source"]').content,
+        metaBuilt: document.querySelector('meta[name="domino-studio-built-at"]').content,
+        frozen:Object.isFrozen(window.DOMINO_CLIENT_BUILD), loaded: window.game._appJsLoadedAt,
+    }));
+    const first=await read();
+    expect(first.source).toMatch(/^(?:unknown|[0-9a-f]{40}|[0-9a-f]{64})$/);
+    if (process.env.DOMINO_EXPECT_SOURCE_SHA) expect(first.source).toBe(process.env.DOMINO_EXPECT_SOURCE_SHA);
+    expect(first.metaSource).toBe(first.source);
+    expect(first.metaBuilt).toBe(first.built);
+    expect(new Date(first.built).toISOString()).toBe(first.built);
+    expect(first.frozen).toBe(true);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>Boolean(window.game?._appJsLoadedAt));
+    const again=await read();
+    expect(again.source).toBe(first.source); expect(again.built).toBe(first.built);
+    expect(again.loaded).not.toBe(first.loaded);
+});

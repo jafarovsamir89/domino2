@@ -94,3 +94,8 @@
 /* Do not print round-win counters like decimal fractions beside the actual score.
    The separately labelled round-result receipt already carries those counters. */
 .has-club-table #game-screen .score-item .score-wins { display:none; }
+
+/* A move starts the turn/post-move clock. Reserve its slot before a finger
+   chooses a tile so the rack cannot reflow beneath the landing animation. */
+.has-club-table #game-screen .action-bar .turn-timer-slot.is-hidden { display:grid !important; visibility:hidden; }
+.has-club-table #game-screen .action-bar .turn-timer-caption { min-height:2.2em; }

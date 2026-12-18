@@ -87,6 +87,15 @@ for (const [width, reducedMotion] of [[390, 'no-preference'], [320, 'reduce']]) 
         await preview.locator('#gift-opening-close').click();
         await expect(page.locator('#account-gifts-panel')).toBeVisible();
         await expect(page.locator('#account-gifts-list')).toContainText('Золотая корона');
+        const history = page.locator('#profile-gift-history');
+        await history.locator('summary').click();
+        const rows=history.getByRole('listitem');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.nth(0)).toContainText('Кому: Leyla Demo');
+        await expect(rows.nth(1)).toContainText('От кого: Leyla Demo');
+        await expect(history.locator('time[datetime]')).toHaveCount(2);
+        await expect(history.locator('button, video')).toHaveCount(0);
+        await rows.last().scrollIntoViewIfNeeded();
         await screenshot('gift-vault');
         expect(await balance()).toBe(startBalance - 2800); // opening inbox gifts is free
 
@@ -122,12 +131,30 @@ test('lost gift response survives a cold page reload: retry restores exactly one
     });
     await page.locator('#gift-confirm-send').click();
     await expect(page.locator('#gift-resume-send')).toBeVisible();
+    // Another successful virtual purchase, after the lost gift reply but before recovery.
+    await page.evaluate(()=>game.account.platformRequest('/economy/cosmetics/tile-skins/purchase',
+        {method:'POST',body:{key:'tiles_onyx',expectedCoinCost:450}}));
     await page.reload();
     await page.waitForFunction(()=>window.game?.authResolved && window.game?.accountOnline);
     await launch();
+    await page.evaluate(()=>{
+        const account=game.account, request=account.platformRequest.bind(account);
+        let statusFails=true;
+        account.platformRequest=(path,options)=>{
+            if (path.startsWith('/social/gifts/send-status/') && statusFails) {
+                statusFails=false;
+                throw Object.assign(Error('Local simulated missing status route'), {httpStatus:404});
+            }
+            if (path==='/social/gifts/send') throw Error('No second gift send is needed');
+            return request(path,options);
+        };
+    });
+    await page.locator('#gift-resume-send').click();
+    await expect(page.locator('#gift-resume-send')).toBeEnabled();
     await page.locator('#gift-resume-send').click();
     await expect(page.locator('.gift-picker-receipt')).toContainText('Leyla Demo');
     const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('domino-studio-demo-v1')));
-    expect(state.balance).toBe(24000);
+    expect(state.balance).toBe(23550);
+    await expect.poll(()=>page.evaluate(()=>game.accountDetails?.wallet?.balance)).toBe(23550);
     expect(state.history.length).toBe(1);
 });

@@ -260,3 +260,11 @@
 #account-name-modal :focus-visible { outline: 2px solid #f3c987; outline-offset: 2px; }
 #account-name-modal-status:empty { display: none; }
 @media (max-width: 359px) { #account-name-modal .modal-footer { flex-wrap: wrap; } }
+
+.profile-identity-edit { justify-self: start; margin: 0 0 10px; border: 0; color: var(--profile-accent); }
+.profile-identity-edit summary, .profile-gift-history summary { cursor:pointer; padding: 12px 0; min-height:44px; box-sizing:border-box; }
+.profile-identity-edit > div { display:flex; flex-wrap:wrap; gap:8px; }
+.profile-identity-edit button { min-height:44px; }
+.profile-gift-history { margin-top:14px; border-top:1px solid var(--profile-rule); }
+#profile-gift-history-list [role="listitem"] { display:grid;gap:4px;padding:10px 0;border-top:1px solid var(--profile-rule); }
+#profile-gift-history-list span, #profile-gift-history-list p { color:var(--profile-muted);font-size:.86rem;line-height:1.4; }

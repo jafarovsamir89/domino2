@@ -984,6 +984,38 @@ export class Renderer {
         return clone;
     }
 
+    inspectEndPlacement(board, endIndex, tile) {
+        // Simulate the exact same legal placement on a disposable board. In particular,
+        // doubles can land perpendicular to the edge; side/growthDir are not orientation.
+        if (!tile || endIndex < 0) return null;
+        const clone = this.app.cloneBoardForSnapshot(board);
+        if (!clone?.openEnds[endIndex] || !tile.hasValue(clone.openEnds[endIndex].value)) return null;
+        const parentId = clone.openEnds[endIndex].nodeId;
+        clone.placeTile(tile, endIndex);
+        if (clone.nodes.length !== board.nodes.length + 1) return null;
+        const next = clone.nodes.at(-1), parent = board.nodes[parentId];
+        const useKonva = this.shouldUseKonvaBoard();
+        const r = useKonva ? this._konvaBoardRenderer?.getNodeRect(parentId)
+            : this.boardEl.querySelector(`.board-layout [data-node-id="${parentId}"] > .board-tile`)?.getBoundingClientRect();
+        const result = { a: next.displayA, b: next.displayB, orientation: next.orientation, rect: null };
+        if (!r || !parent || !this._lastScale) return result;
+        const swap = next.orientation !== parent.orientation;
+        const width = swap ? r.height : r.width, height = swap ? r.width : r.height;
+        const cx = r.left + r.width / 2 + (next.x - parent.x) * this._lastScale;
+        const cy = r.top + r.height / 2 + (next.y - parent.y) * this._lastScale;
+        const rect = { left: cx - width / 2, top: cy - height / 2, width, height };
+        // If the camera will fit new bounds or change frame insets, do NOT paint a false
+        // destination over the current board. Only the orientation sample is meaningful.
+        const rects = this.collectBoardTileRects();
+        const frame = b => Object.values(getBoardFrameInsets(this.boardContainerEl, b)).join(':');
+        if (rects.length && frame(board) === frame(clone) && width >= 10 && height >= 10
+            && rect.left >= Math.min(...rects.map(b => b.left)) - .25
+            && rect.top >= Math.min(...rects.map(b => b.top)) - .25
+            && rect.left + width <= Math.max(...rects.map(b => b.right)) + .25
+            && rect.top + height <= Math.max(...rects.map(b => b.bottom)) + .25) result.rect = rect;
+        return result;
+    }
+
     showSelectedTileEnds(board, matchingEnds, onChoose, onCancel) {
         return this.showArrowChoices(board, matchingEnds, onChoose, onCancel, { liveSelection: true });
     }
@@ -1055,6 +1087,43 @@ export class Renderer {
             if (contact?.id === e.pointerId && Math.hypot(e.clientX - contact.x, e.clientY - contact.y) > 12) resetContact();
         };
         const losePointer = e => { if (contact?.id === e.pointerId) resetContact(); };
+        let printed = null;
+        const stamp = (placement) => {
+            const el = document.createElement('span');
+            el.className = 'board-placement-print';
+            el.dataset.orientation = placement.orientation;
+            el.dataset.a = String(placement.a); el.dataset.b = String(placement.b);
+            el.setAttribute('aria-hidden', 'true');
+            return el;
+        };
+        const clearPrint = () => {
+            printed?.remove();
+            printed = null;
+            caption.querySelector('.board-placement-print')?.remove();
+            overlay.classList.remove('has-end-inspection');
+        };
+        const inspect = button => {
+            clearPrint();
+            if (!liveSelection || !document.documentElement.classList.contains('has-club-table') || !isCurrent()) return;
+            const b = activeBoard(), h = this.app.getHumanHandForRender();
+            const i = b.openEnds.findIndex(e => endKey(b, e) === button.dataset.endKey);
+            const placement = this.inspectEndPlacement(b, i, h[this.app.selectedTileIndex]);
+            if (!placement) return;
+            button.setAttribute('aria-description', this.app.format(`board-placement-${placement.orientation}`, {
+                first: placement.a, second: placement.b
+            }));
+            overlay.classList.add('has-end-inspection');
+            caption.append(stamp(placement));
+            if (!placement.rect) return;
+            const r = placement.rect, box = host.getBoundingClientRect();
+            printed = stamp(placement);
+            printed.classList.add('board-placement-ghost');
+            printed.style.left = `${r.left - box.left - host.clientLeft}px`;
+            printed.style.top = `${r.top - box.top - host.clientTop}px`;
+            printed.style.width = `${r.width}px`;
+            printed.style.height = `${r.height}px`;
+            host.append(printed);
+        };
         const buttons = indexes.map((index) => {
             const end = board.openEnds[index];
             const key = endKey(board, end);
@@ -1085,6 +1154,14 @@ export class Renderer {
 
             // A cancelled contact (system Back/tab switch), slide, or a control that moved
             // beneath a pressed finger must not later turn a compatibility click into play.
+            if (liveSelection) {
+                button.addEventListener('focus', () => inspect(button));
+                button.addEventListener('blur', clearPrint);
+                button.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') inspect(button); });
+                button.addEventListener('pointerleave', () => { if (document.activeElement !== button) clearPrint(); });
+                button.addEventListener('pointerdown', () => inspect(button));
+                button.addEventListener('pointercancel', clearPrint);
+            }
             button.addEventListener('pointerdown', e => {
                 readyButton = null;
                 contact = e.isPrimary && e.button === 0 ? { id: e.pointerId, button, x: e.clientX, y: e.clientY } : null;
@@ -1166,7 +1243,10 @@ export class Renderer {
                 overlay.style.setProperty('--choice-dock-left', `${hostRect.left + hostRect.width / 2}px`);
                 overlay.style.setProperty('--choice-dock-bottom', `${Math.max(0, window.innerHeight - hostRect.bottom) + 3}px`);
             }
-            if (focused && overlay.contains(focused) && focused !== document.activeElement) focused.focus({ preventScroll: true });
+            if (focused && overlay.contains(focused)) {
+                if (focused !== document.activeElement) focused.focus({ preventScroll: true });
+                else inspect(focused);
+            } else clearPrint();
         };
         const schedule = () => {
             resetContact();
@@ -1183,6 +1263,7 @@ export class Renderer {
         overlay.addEventListener('lostpointercapture', losePointer);
         window.addEventListener('blur', resetContact);
         this._boardChoiceCleanup = () => {
+            clearPrint();
             resetContact();
             document.removeEventListener('pointerdown', detectSecondPointer, true);
             window.removeEventListener('blur', resetContact);

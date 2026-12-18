@@ -30,11 +30,17 @@ for (const perm of ['INTERNET','RECORD_AUDIO','MODIFY_AUDIO_SETTINGS','POST_NOTI
 }
 const nativeAssets = resolve(dir, 'android/app/src/main/assets');
 assert.deepEqual(await json(resolve(nativeAssets, 'capacitor.plugins.json')), []);
+let provenance;
 for (const web of [resolve(nativeAssets, 'public'), resolve(dir, 'www')]) {
     const html = await read(resolve(web, 'index.html'));
     assert.ok(html.includes('name="domino-studio-version" content="' + name + '"'));
     assert.ok(html.includes('name="domino-studio-code" content="' + code + '"'));
     assert.ok(html.includes("connect-src 'none'") && html.includes("worker-src 'none'"));
+    const source = html.match(/<meta name="domino-studio-source" content="(unknown|[0-9a-f]{40}|[0-9a-f]{64})">/)?.[1];
+    const built = html.match(/<meta name="domino-studio-built-at" content="([^"]+)">/)?.[1];
+    assert.ok(source && built && new Date(built).toISOString() === built, 'Missing valid stamped provenance');
+    if (provenance) assert.deepEqual({source,built}, provenance);
+    provenance = {source,built};
     assert.ok(html.includes('studio-demo/bootstrap.js'));
     assert.doesNotMatch(html, /navigator\.serviceWorker\.register/);
     await absent(resolve(web, 'sw.js'));

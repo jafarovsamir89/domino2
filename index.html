@@ -586,6 +586,11 @@
                         <button type="button" class="account-profile-tab" data-profile-tab="settings" aria-controls="account-settings-panel" aria-pressed="false" data-i18n="account-settings">Ayarlar</button>
                     </div>
                     <section class="profile-tab-panel" id="account-overview-panel">
+                        <details id="profile-identity-edit" class="profile-identity-edit">
+                            <summary data-i18n="profile-identity-edit">Profili redaktə et</summary>
+                            <div><button type="button" id="profile-overview-name" class="btn btn-menu" data-i18n="account-edit-name">Adı dəyiş</button>
+                            <button type="button" id="profile-overview-avatar" class="btn btn-menu" data-i18n="account-change-avatar-title">Avatarı yenilə</button></div>
+                        </details>
                         <div class="account-stats-grid" id="account-stats-grid">
                             <div class="account-stat-card"><span data-i18n="account-rating">Reyting</span><strong id="account-rating-value">1000</strong></div>
                             <div class="account-stat-card"><span data-i18n="account-coins">Coin</span><strong id="account-coins-value">0</strong></div>
@@ -609,6 +614,10 @@
                     <section class="profile-tab-panel account-gifts is-hidden" id="account-gifts-panel">
                         <h3 data-i18n="account-gift-vault">Hədiyyə anbarı</h3>
                         <div id="account-gifts-list" class="gift-inventory-grid"></div>
+                        <details class="profile-gift-history" id="profile-gift-history">
+                            <summary data-i18n="profile-gift-history">Hədiyyə tarixçəsi</summary>
+                            <div id="profile-gift-history-list" role="list"></div>
+                        </details>
                     </section>
                     <section class="profile-tab-panel is-hidden" id="account-settings-panel">
                         <div class="profile-settings-section">

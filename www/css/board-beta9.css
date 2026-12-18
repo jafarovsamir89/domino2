@@ -395,3 +395,23 @@ html #game-screen :is(.opp-tile, .boneyard-stack .stack-tile) {
     font: 600 .68rem/1.1 system-ui,sans-serif;
 }
 #game-screen .is-docked .board-end-dock-label::after { content: attr(data-label); }
+
+/* Printed orientation preview on focus, hover or touch-down; it never receives input. */
+#game-screen .board-placement-print {
+    display: inline-flex; flex-direction: row; box-sizing: border-box; align-items: stretch;
+    width: 34px; height: 18px; margin-inline-start: 6px;
+    border: 1px solid #9a895d; border-radius: 3px;
+    background: #ebe2c9; color: #332e21; vertical-align: middle;
+    font: 650 11px/1 system-ui,sans-serif; pointer-events: none;
+}
+#game-screen .board-placement-print[data-orientation="vertical"] { flex-direction: column; width: 18px; height: 32px; }
+#game-screen .board-placement-print::before, #game-screen .board-placement-print::after { flex: 1; display:grid; place-items:center; min-width:0; min-height:0; }
+#game-screen .board-placement-print::before { content:attr(data-a); border-inline-end:1px solid #a59b81; }
+#game-screen .board-placement-print::after { content:attr(data-b); }
+#game-screen [data-orientation="vertical"].board-placement-print::before { border-inline-end:0; border-block-end:1px solid #a59b81; }
+#game-screen .board-placement-ghost { position:absolute; margin:0; z-index:8; opacity:.75; font-size:clamp(7px,1.8vw,12px); }
+#game-screen .is-docked.has-end-inspection .board-choice-caption {
+    display:flex; align-items:center; justify-content:center; clip-path:none; overflow:visible;
+    top:auto; bottom:calc(100% + 2px); width:max-content; height:auto; max-width:min(80vw,20rem); z-index:1;
+    pointer-events:none;
+}

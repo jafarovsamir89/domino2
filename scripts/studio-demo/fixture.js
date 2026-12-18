@@ -197,8 +197,14 @@
             s.inventory[gift.key] = stock - quantity;
             const total = gift.exchangeValue * quantity;
             s.balance += total;
+            const self={...SELF,displayName:s.name};
+            const record={id:'studio-exchange-'+String(++s.ledgerSequence),giftCatalogId:gift.id,
+                giftKey:gift.key,giftName:gift.name,assetKey:gift.assetKey,senderPlayerId:DEMO_ID,recipientPlayerId:DEMO_ID,
+                sender:self,recipient:self,coinCost:gift.coinCost*quantity,exchangeValue:total,
+                contextType:'exchange',status:'exchanged',createdAt:new Date().toISOString()};
+            s.history=[record,...s.history].slice(0,40);
             persist(s);
-            return success({ ok: true, wallet: wallet(s), total }, 201);
+            return success({ ok: true, wallet: wallet(s), total, gift:record }, 201);
         }
         if (data.expectedSenderPlayerId && data.expectedSenderPlayerId !== DEMO_ID) return failure(403, 'Gift sender changed');
         const op = data.operationId;
@@ -254,8 +260,9 @@
                 case '/social/gifts/catalog': return success({ items: GIFTS });
                 case '/social/gifts/inventory': return success(inventory(s));
                 case '/social/gifts/history': {
-                    const received = [incomingGift(s)];
-                    return success({ sent: s.history, received, items: [...s.history, ...received] });
+                    const initial = incomingGift(s);
+                    const items=[...s.history,initial].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+                    return success({ sent: s.history, received: items.filter(row=>row.recipientPlayerId===DEMO_ID), items:items.slice(0,30) });
                 }
                 case '/social/friends': return success({ accepted: [FRIENDSHIP], incoming: [], outgoing: [], items: [FRIENDSHIP] });
                 case '/social/players/search': {

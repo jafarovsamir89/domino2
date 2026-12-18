@@ -146,3 +146,96 @@ test('cancelled pointer, Android Back event, stale tile, and a reordered end lis
         const b=window.game.board;return [b.nodes.length,Object.values(b.nodes.at(-1).connections).includes(parent)];
     },parent)).toEqual([before.count+1,true]);
 });
+
+for (const konva of [true,false]) test(`a fixed-camera preview lands within 2 CSS px with matching orientation (Konva ${konva})`, async ({page}) => {
+    await boot(page, {width:390,height:844},'side',konva);
+    // Scan legal, seeded positions for a move inside the established bounds of the board:
+    // a committed move that must expand the bounds instead shows the orientation sample only.
+    const picked = await page.evaluate(async () => {
+        const {createFullSet}=await import('/js/model.js'), g=window.game;
+        for(let seed=1;seed<=24;seed++){
+            const b=new g.board.constructor(), pack=createFullSet();
+            let s=seed, random=n=>{s=(Math.imul(s,1664525)+1013904223)|0;return (s>>>0)%n;};
+            b.placeFirst(pack.splice(random(pack.length),1)[0]);
+            const goal=13+seed%9;
+            while(b.nodes.length<goal){
+                const moves=b.getValidMoves(pack);if(!moves.length)break;
+                const m=moves[random(moves.length)];b.placeTile(pack.splice(m.tileIndex,1)[0],m.openEndIndex);
+            }
+            g.board=b;g.hands[g.humanPlayerIndex]=[...pack];g.renderState();
+            const valid=b.getValidMoves(pack);
+            for (const m of valid) {
+                if(valid.filter(v=>v.tileIndex===m.tileIndex).length<2) continue;
+                const t=pack[m.tileIndex], first=g.renderer.inspectEndPlacement(b,m.openEndIndex,t);
+                if(!first?.rect) continue;
+                g.hands[g.humanPlayerIndex]=[t,...pack.filter(x=>x!==t).slice(0, 5)];g.renderState();
+                return { before:b.nodes.length, index:m.openEndIndex, id:t.id };
+            }
+        }
+        throw Error('No fixed-frame two-end fixture');
+    });
+    await page.locator(tile).press('Enter');
+    const button=page.locator(ends+`[data-open-end-index="${picked.index}"]`);
+    await button.focus();
+    const ghost=page.locator('.board-placement-ghost');
+    await expect(ghost).toBeVisible();
+    const before=await ghost.evaluate(el=>{
+        const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,a:+el.dataset.a,b:+el.dataset.b,orientation:el.dataset.orientation};
+    });
+    expect(await page.evaluate(()=>window.game.board.nodes.length)).toBe(picked.before);
+    const stage=page.locator('#board-container');
+    const stageBefore=await stage.boundingBox();
+    await button.press('Enter');
+    await expect(ghost).toHaveCount(0);
+    await page.evaluate(async () => {
+        await window.game._boardAnimationPromise;
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+    const result=await page.evaluate(({id,konva})=>{
+        const g=window.game,r=g.renderer,node=g.board.nodes.at(-1);
+        const rect=konva?r._konvaBoardRenderer.getTileRect(id):r.boardEl.querySelector(`.board-layout .board-tile[data-tile-id="${id}"]`).getBoundingClientRect();
+        return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,a:node.displayA,b:node.displayB,orientation:node.orientation,nodes:g.board.nodes.length,id:node.tile.id};
+    },{id:picked.id,konva});
+    expect(result).toMatchObject({id:picked.id,nodes:picked.before+1,a:before.a,b:before.b,orientation:before.orientation});
+    const error=Math.hypot(result.x-before.x,result.y-before.y);
+    console.log(`fixed-camera ${konva?'Konva':'DOM'} centre error: ${error.toFixed(3)} CSS px`);
+    const stageAfter=await stage.boundingBox();
+    expect(stageAfter.height).toBeCloseTo(stageBefore.height,1);
+    expect(stageAfter.y).toBeCloseTo(stageBefore.y,1);
+    expect(error).toBeLessThanOrEqual(2);
+});
+
+test('a camera refit shows an oriented sample, not a misleading spot on the old board', async({page}) => {
+    const before=await boot(page,{width:390,height:844},'short');
+    await page.locator(tile).press('Enter');
+    const button=page.locator(ends+'[data-value="1"]');
+    await button.focus();
+    await expect(page.locator('#arrow-overlay .board-choice-caption .board-placement-print')).toBeVisible();
+    await expect(page.locator('.board-placement-ghost')).toHaveCount(0);
+    expect(await page.evaluate(()=>window.game.board.nodes.length)).toBe(before.count);
+    const sample=await page.locator('#arrow-overlay .board-placement-print').evaluate(el=>[+el.dataset.a,+el.dataset.b,el.dataset.orientation]);
+    await button.press('Space');
+    expect(await page.evaluate(()=>{const n=window.game.board.nodes.at(-1);return [n.displayA,n.displayB,n.orientation];})).toEqual(sample);
+});
+
+test('640×360: the four-seat rack leaves both the Qoşa control and the table reachable', async({page})=>{
+    await boot(page,{width:640,height:360},'side');
+    const before=await page.evaluate(async()=>{
+        const {Tile}=await import('/js/model.js'),g=window.game;
+        g.ais=[]; g.board=new g.board.constructor();g.board.placeFirst(new Tile(2,3));
+        g.hands[g.humanPlayerIndex]=[[2,2],[3,3],[0,3]].map(([a,b])=>new Tile(a,b));
+        g.teamScores=[60,70];g.renderState();
+        return g.teamScores[g.getTeam(g.humanPlayerIndex)];
+    });
+    const button=page.locator('#gosha-btn');
+    await expect(button).toBeVisible();
+    const hit=await button.evaluate(btn=>{
+        const r=btn.getBoundingClientRect(),b=document.querySelector('#board-container').getBoundingClientRect();
+        const h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        return {visible:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,hit:h===btn||btn.contains(h),
+                boardHeight:b.height,noPageOverflow:document.documentElement.scrollWidth<=innerWidth};
+    });
+    expect(hit).toMatchObject({visible:true,hit:true,noPageOverflow:true});expect(hit.boardHeight).toBeGreaterThan(44);
+    await button.tap();
+    await expect.poll(()=>page.evaluate(()=>{const g=window.game;return [g.board.nodes.length,g.teamScores[g.getTeam(g.humanPlayerIndex)]];})).toEqual([3,before+10]);
+});

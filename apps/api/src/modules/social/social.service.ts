@@ -2812,7 +2812,8 @@ export class SocialService {
     return {
       sent: sent.map((row) => this.summarizeGiftTransaction(row as unknown as GiftTransactionRow)),
       received: received.map((row) => this.summarizeGiftTransaction(row as unknown as GiftTransactionRow)),
-      items: [...sent, ...received]
+      // Self-exchange is returned in both directional buckets; the timeline has one row per operation.
+      items: [...new Map([...sent, ...received].map(row => [row.id, row] as const)).values()]
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .slice(0, 30)
         .map((row) => this.summarizeGiftTransaction(row as unknown as GiftTransactionRow))
@@ -3028,43 +3029,16 @@ export class SocialService {
         throw new NotFoundException("Gift not found");
       }
 
-      const inventory = await tx.playerGiftInventory.findUnique({
-        where: {
-          playerId_giftCatalogId: {
-            playerId: currentPlayer.id,
-            giftCatalogId: catalog.id
-          }
-        },
-        include: {
-          catalog: true
-        }
+      const ownerStock = { playerId: currentPlayer.id, giftCatalogId: catalog.id };
+      const spent = await tx.playerGiftInventory.updateMany({
+        where: { ...ownerStock, quantity: { gte: quantity } },
+        data: { quantity: { decrement: quantity }, exchangedCount: { increment: quantity } }
       });
-
-      if (!inventory || inventory.quantity < quantity) {
-        throw new BadRequestException("Not enough gifts");
-      }
-
+      if (spent.count !== 1) throw new BadRequestException("Not enough gifts");
+      const updatedInventory = await tx.playerGiftInventory.findUniqueOrThrow({
+        where: { playerId_giftCatalogId: ownerStock }, include: { catalog: true }
+      });
       const exchangeValue = this.giftExchangeValue(catalog.coinCost, catalog.exchangeRateBps) * quantity;
-      const updatedInventory = await tx.playerGiftInventory.update({
-        where: {
-          playerId_giftCatalogId: {
-            playerId: currentPlayer.id,
-            giftCatalogId: catalog.id
-          }
-        },
-        data: {
-          quantity: {
-            decrement: quantity
-          },
-          exchangedCount: {
-            increment: quantity
-          }
-        },
-        include: {
-          catalog: true
-        }
-      });
-
       if (updatedInventory.quantity <= 0) {
         await tx.playerGiftInventory.delete({
           where: {

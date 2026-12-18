@@ -334,6 +334,8 @@ export const translations = {
         "arrow-place-to": "{value} üzərinə qoy",
         "board-end-choose": "Daşı hara qoymaq istəyirsiniz?",
         "board-end-choice-expired": "Masa dəyişdi. Daşı yenidən seçin.",
+        "board-placement-horizontal": "Soldan sağa: {first}, {second}.",
+        "board-placement-vertical": "Yuxarıdan aşağıya: {first}, {second}.",
         "board-end-side-left": "sol uc",
         "board-end-side-right": "sağ uc",
         "board-end-side-top": "yuxarı uc",
@@ -992,6 +994,8 @@ export const translations = {
         "arrow-place-to": "Place on {value}",
         "board-end-choose": "Choose an end",
         "board-end-choice-expired": "The table changed. Choose a tile again.",
+        "board-placement-horizontal": "Left to right: {first}, {second}.",
+        "board-placement-vertical": "Top to bottom: {first}, {second}.",
         "board-end-side-left": "left end",
         "board-end-side-right": "right end",
         "board-end-side-top": "top end",
@@ -1727,6 +1731,8 @@ export const translations = {
         "arrow-place-to": "Поставить к {value}",
         "board-end-choose": "Выберите конец ряда",
         "board-end-choice-expired": "Положение изменилось. Выберите кость заново.",
+        "board-placement-horizontal": "Слева направо: {first}, {second}.",
+        "board-placement-vertical": "Сверху вниз: {first}, {second}.",
         "board-end-side-left": "левый конец",
         "board-end-side-right": "правый конец",
         "board-end-side-top": "верхний конец",
@@ -2391,3 +2397,9 @@ for (const [lang, tryOn, unowned, archive, total, note, confirm] of [
 Object.assign(translations.az, {'cosmetic-price-changed':'Qiymət dəyişib. Kataloqu yenidən açıb qiyməti yoxlayın.'});
 Object.assign(translations.ru, {'cosmetic-price-changed':'Цена изменилась. Открой магазин заново и проверь сумму.'});
 Object.assign(translations.en, {'cosmetic-price-changed':'The price changed. Reopen the shop to review it.'});
+
+for (const [lang, edit, history, empty, to, from] of [
+ ['az','Profili redaktə et','Hədiyyə tarixçəsi','Hələ hədiyyə yoxdur.','Göndərilib: {name}','Göndərən: {name}'],
+ ['ru','Изменить профиль','История подарков','Подарков пока нет.','Кому: {name}','От кого: {name}'],
+ ['en','Edit profile','Gift history','No gifts yet.','Sent to {name}','Received from {name}']
+]) Object.assign(translations[lang],{'profile-identity-edit':edit,'profile-gift-history':history,'profile-gift-empty':empty,'profile-gift-to':to,'profile-gift-from':from});

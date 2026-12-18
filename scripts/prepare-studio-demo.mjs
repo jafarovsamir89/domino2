@@ -4,12 +4,15 @@ import { fileURLToPath } from "node:url";
 import { studioCatalogSource } from "./studio-demo/cosmetics-catalog.mjs";
 
 import { studioVersion } from "./studio-demo/version.mjs";
+import { studioSourceRevision, studioBuildTimestamp } from "./studio-demo/provenance.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const original = resolve(root, "www");
 const arg = process.argv[2];
 if (!arg || process.argv.length > 4) throw new Error("Usage: node scripts/prepare-studio-demo.mjs <new-output-dir> [version-code]");
 const version = studioVersion(process.argv[3]);
+const sourceRevision = studioSourceRevision(root);
+const builtAt = studioBuildTimestamp();
 const out = resolve(arg);
 if (out === original || out.startsWith(original + sep)) throw new Error("Use a separate, new output directory");
 
@@ -30,6 +33,8 @@ const policy = [
 ].join("; ");
 html = html.replace(charset, charset + `
     <meta name="domino-studio-build" content="offline-tester">
+    <meta name="domino-studio-source" content="${sourceRevision}">
+    <meta name="domino-studio-built-at" content="${builtAt}">
     <meta name="domino-studio-version" content="${version.name}">
     <meta name="domino-studio-code" content="${version.code}">
     <meta http-equiv="Content-Security-Policy" content="${policy}">

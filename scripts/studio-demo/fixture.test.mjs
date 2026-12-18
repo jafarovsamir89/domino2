@@ -121,7 +121,10 @@ test('gifts use a synthetic recipient and never leave the fixture; blocked chang
     const incoming = inbox.items[0];
     assert.equal(incoming.payloadJson.senderPlayerId, recipient);
     assert.equal(incoming.payloadJson.giftKey, 'gift_003');
-    assert.equal((await req('/social/gifts/history')).received.length, 1);
+    const log=await req('/social/gifts/history');
+    assert.equal(log.received.filter(entry=>entry.status==='sent').length, 1);
+    assert.equal(log.items.filter(entry=>entry.status==='exchanged').length, 1);
+    assert.equal(log.items.find(entry=>entry.status==='exchanged').exchangeValue, 500);
     await req('/social/inbox/not-yours/read', 'POST', undefined, 404);
     await req('/social/inbox/' + incoming.id + '/read', 'POST');
     await req('/social/inbox/' + incoming.id + '/read', 'POST');

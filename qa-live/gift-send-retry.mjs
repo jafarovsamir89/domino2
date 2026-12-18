@@ -58,3 +58,14 @@ const order=await request(1,shop+'/tile-skins/purchase',{key:'tiles_walnut',expe
 assert.equal(order.totalCost,800);assert.equal(await funds(1),craftBefore-800);
 assert.equal((await request(1,shop+'/tile-skins/equip',{key:'tiles_walnut'})).equippedKey,'tiles_walnut');
 console.log('PASS: four physical materials priced by the migrated API; exact 800 virtual coins for walnut, independently equipped.');
+
+const beforeExchange = await funds(0);
+const x = await request(0, '/social/gifts/exchange', {giftKey:gift.key,quantity:1});
+assert.equal(await inventory(0),0);
+assert.equal(await funds(0),beforeExchange+x.gift.exchangeValue);
+const mixed=(await request(0,history)).items;
+assert.equal(mixed.filter(row=>row.id===x.gift.id).length,1);
+assert.equal(mixed.find(row=>row.id===x.gift.id).status,'exchanged');
+await request(0, '/social/gifts/exchange', {giftKey:gift.key,quantity:1},400);
+assert.equal(await funds(0),beforeExchange+x.gift.exchangeValue);
+console.log('PASS: one cash-in of a synthetic gift grants the catalog exchange value and one timeline entry; empty inventory cannot be exchanged.');
