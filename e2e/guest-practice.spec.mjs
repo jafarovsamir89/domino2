@@ -32,12 +32,16 @@ async function enterUnauthenticatedApp(page, { skipSplash = true, urlPath = '/in
     window.localStorage?.setItem("dominoDebugLogs", "false");
     if (skipSplash) window.sessionStorage?.setItem("dominoSplashShown", "1");
 
-    // Stabilize the shuffled fixture. The remainder of the game is real code.
+    // Deterministic deals in the test origin. The game uses one Uint32 sample per swap.
     let seed = 0x7e681d21;
-    Math.random = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 0x100000000;
-    };
+    const next = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed; };
+    Math.random = () => next() / 0x100000000;
+    const realRandom = crypto.getRandomValues.bind(crypto);
+    Object.defineProperty(crypto, "getRandomValues", { configurable: true, value(array) {
+      if (!(array instanceof Uint32Array) || array.length !== 1) return realRandom(array);
+      array[0] = next();
+      return array;
+    } });
   }, { skipSplash, unavailableApi, appOrigin });
 
   await page.goto(urlPath);
