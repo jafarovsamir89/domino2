@@ -1,8 +1,9 @@
 import type { IncomingHttpHeaders } from "node:http";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { Observable, Subject } from "rxjs";
 
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getMessaging } from "firebase-admin/messaging";
 import type { MessageEvent } from "@nestjs/common";
@@ -2808,6 +2809,8 @@ export class SocialService {
   async sendGift(
     headers: IncomingHttpHeaders,
     body: {
+      operationId?: string;
+      expectedCoinCost?: number;
       recipientPlayerId?: string;
       giftKey?: string;
       contextType?: string;
@@ -2834,51 +2837,41 @@ export class SocialService {
       throw new ForbiddenException("You cannot send a gift to yourself");
     }
 
-    const [recipient, catalog] = await Promise.all([
-      this.prisma.player.findUnique({
-        where: { id: recipientPlayerId },
-        select: this.playerSelect()
-      }),
-      this.prisma.giftCatalog.findUnique({
-        where: { key: giftKey }
-      })
-    ]);
-
-    if (!recipient) {
-      throw new NotFoundException("Recipient not found");
-    }
-    if (recipient.isGuest) {
-      throw new ForbiddenException("Guest players cannot receive gifts");
-    }
-    if (!catalog || !catalog.isActive) {
-      throw new NotFoundException("Gift not found");
-    }
-
-    const exchangeValue = this.giftExchangeValue(catalog.coinCost, catalog.exchangeRateBps);
-
-    const transaction = await this.prisma.$transaction(async (tx) => {
-      await this.ensureGiftCatalog(tx);
-      const nextCatalog = await tx.giftCatalog.findUnique({ where: { key: giftKey } });
-      if (!nextCatalog || !nextCatalog.isActive) {
-        throw new NotFoundException("Gift not found");
+    const operationId = body.operationId || null;
+    const fingerprint = createHash("sha256").update(JSON.stringify([recipientPlayerId, giftKey, contextType, contextId, note, fromInventory, body.expectedCoinCost ?? null])).digest("hex");
+    // A retry blocks on the PK of the uncommitted insert. Once the owning
+    // transaction commits, PostgreSQL READ COMMITTED sees its complete receipt.
+    // If it rolled back, this transaction wins the insert and does the work.
+    return this.prisma.$transaction(async (tx) => {
+      if (operationId) {
+        const acquired = await tx.$executeRaw`INSERT INTO "GiftSendReceipt" ("senderPlayerId", "operationId", "fingerprint")
+          VALUES (${currentPlayer.id}, ${operationId}, ${fingerprint}) ON CONFLICT ("senderPlayerId","operationId") DO NOTHING`;
+        if (!acquired) {
+          const [prior] = await tx.$queryRaw<Array<{ fingerprint: string; result: any }>>`SELECT "fingerprint", "result" FROM "GiftSendReceipt"
+            WHERE "senderPlayerId" = ${currentPlayer.id} AND "operationId" = ${operationId}`;
+          if (!prior || prior.fingerprint !== fingerprint || !prior.result) throw new ConflictException("Gift operation does not match its receipt");
+          return prior.result;
+        }
       }
+      await this.ensureGiftCatalog(tx);
+      const recipient = await tx.player.findUnique({ where: { id: recipientPlayerId }, select: this.playerSelect() });
+      if (!recipient) throw new NotFoundException("Recipient not found");
+      if (recipient.isGuest) throw new ForbiddenException("Guest players cannot receive gifts");
+      const nextCatalog = await tx.giftCatalog.findUnique({ where: { key: giftKey } });
+      if (!nextCatalog || !nextCatalog.isActive) throw new NotFoundException("Gift not found");
+      if (body.expectedCoinCost != null && body.expectedCoinCost !== (fromInventory ? 0 : nextCatalog.coinCost)) {
+        throw new ConflictException("Gift price changed. Review the current price");
+      }
+      const exchangeValue = this.giftExchangeValue(nextCatalog.coinCost, nextCatalog.exchangeRateBps);
 
       let wallet = null;
 
       if (fromInventory) {
-        const senderInventory = await tx.playerGiftInventory.findFirst({
-          where: {
-            playerId: currentPlayer.id,
-            giftCatalogId: nextCatalog.id
-          }
+        const consumed = await tx.playerGiftInventory.updateMany({
+          where: { playerId: currentPlayer.id, giftCatalogId: nextCatalog.id, quantity: { gt: 0 } },
+          data: { quantity: { decrement: 1 }, sentCount: { increment: 1 }, lastSentAt: new Date() }
         });
-        if (!senderInventory || senderInventory.quantity <= 0) {
-          throw new ForbiddenException("You do not have this gift in your inventory");
-        }
-        await tx.playerGiftInventory.update({
-          where: { id: senderInventory.id },
-          data: { quantity: { decrement: 1 } }
-        });
+        if (consumed.count !== 1) throw new ForbiddenException("You do not have this gift in your inventory");
       } else {
         wallet = await this.debitWallet(
           tx,
@@ -2968,18 +2961,17 @@ export class SocialService {
         }
       });
 
-      return {
+      const result = {
+        ok: true,
         wallet: wallet ? wallet : undefined,
         gift: this.summarizeGiftTransaction(gift as unknown as GiftTransactionRow),
         inventory: this.summarizeGiftInventory(inventory as unknown as GiftInventoryRow),
         inbox: this.summarizeInboxMessage(inbox as unknown as InboxMessageRow)
       };
+      if (operationId) await tx.$executeRaw`UPDATE "GiftSendReceipt" SET "result" = CAST(${JSON.stringify(result)} AS jsonb)
+        WHERE "senderPlayerId" = ${currentPlayer.id} AND "operationId" = ${operationId}`;
+      return result;
     });
-
-    return {
-      ok: true,
-      ...transaction
-    };
   }
 
   async exchangeGift(

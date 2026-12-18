@@ -180,3 +180,26 @@ test('an upgraded Beta 7 wallet keeps owned/equipped archived tables and adds th
     assert.equal((await req(tables)).tableSkins.length, 6);
     assert.equal((await req(tiles)).equippedKey, null);
 });
+
+test('gift receipt survives lost response, restart and later purchases; mismatched operation cannot charge', async () => {
+    const { req, storage } = setup();
+    const op = 'd583443b-45c9-4e48-824e-9e910b75c410';
+    const path = '/social/gifts/send';
+    const payload = { operationId: op, giftKey: 'gift_001', recipientPlayerId: 'studio-friend-leyla', contextType: 'shop', expectedCoinCost: 1000 };
+    const first = await req(path, 'POST', payload, 201);
+    const cold = boot(undefined, storage);
+    const {apiBase, sessionToken} = cold.fixture.install({origin:cold.w.location.origin});
+    const retry = await cold.w.fetch(apiBase + path, {method:'POST', headers: {Authorization: 'Bearer '+sessionToken, 'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    assert.equal(retry.status, 201);
+    assert.deepEqual(await retry.json(), first);
+    await req(path, 'POST', {...payload, fromInventory:true}, 409);
+    await req(path, 'POST', {...payload, operationId: '38ac1184-75c5-4f93-b045-0f35d5606270', expectedCoinCost: 1}, 409);
+    assert.equal((await req('/social/gifts/history')).sent.length, 1);
+    assert.equal((await req('/me')).wallet.balance, 24000);
+    const inv = {...payload, operationId: '3b249abc-56f0-48a3-89a1-4387fb396524', fromInventory:true, expectedCoinCost:0};
+    const again = await req(path,'POST',inv,201);
+    assert.deepEqual(await req(path,'POST',inv,201), again);
+    assert.equal((await req('/social/gifts/inventory')).items.find(i=>i.catalog.key==='gift_001').quantity, 1);
+    assert.equal((await req('/social/gifts/history')).sent.length, 2);
+    assert.equal((await req('/me')).wallet.balance, 24000);
+});

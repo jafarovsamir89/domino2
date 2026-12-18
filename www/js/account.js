@@ -425,14 +425,14 @@ export class AccountClient {
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
-                throw new Error(data.error || data.message || response.statusText || "Request failed");
+                throw Object.assign(new Error(data.message || data.error || response.statusText || "Request failed"), { httpStatus: response.status });
             }
             this.lastError = "";
             return data;
         } catch (error) {
             const normalized = this.normalizeError(error);
             this.lastError = normalized;
-            throw new Error(normalized);
+            throw Object.assign(new Error(normalized), { httpStatus: error?.httpStatus });
         } finally {
             clearTimeout(timeoutId);
         }

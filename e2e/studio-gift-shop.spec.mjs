@@ -103,3 +103,31 @@ for (const [width, reducedMotion] of [[390, 'no-preference'], [320, 'reduce']]) 
         expect(realtimeViolations).toEqual([]);
     });
 }
+
+test('lost gift response survives a cold page reload: retry restores exactly one receipt', async ({page})=>{
+    test.skip(!enabled,'Isolated Studio only');
+    const url = new URL(process.env.DOMINO_STUDIO_DEMO_URL);
+    if (url.protocol!=='http:' || url.hostname!=='127.0.0.1') throw Error('Loopback only');
+    await page.route('**/*',r=>new URL(r.request().url()).origin===url.origin?r.continue():r.abort());
+    await page.setViewportSize({width:320,height:640});
+    await page.goto(url.href);
+    await page.locator('#studio-tester-login').click();
+    await page.waitForFunction(()=>window.game?.authResolved && window.game?.accountOnline);
+    const launch=async()=>{await page.locator('#start-cosmetics-shop-btn').click();await page.locator('#cosmetics-gifts-open').click();};
+    await launch();
+    await page.locator('[data-gift-key="gift_001"]').click();
+    await page.evaluate(()=>{
+        const account=window.game.account, original=account.sendGift.bind(account);
+        account.sendGift=async payload=>{await original(payload);throw Error('Local test: server reply lost');};
+    });
+    await page.locator('#gift-confirm-send').click();
+    await expect(page.locator('#gift-resume-send')).toBeVisible();
+    await page.reload();
+    await page.waitForFunction(()=>window.game?.authResolved && window.game?.accountOnline);
+    await launch();
+    await page.locator('#gift-resume-send').click();
+    await expect(page.locator('.gift-picker-receipt')).toContainText('Leyla Demo');
+    const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('domino-studio-demo-v1')));
+    expect(state.balance).toBe(24000);
+    expect(state.history.length).toBe(1);
+});

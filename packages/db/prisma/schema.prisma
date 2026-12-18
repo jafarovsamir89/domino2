@@ -203,6 +203,7 @@ model Player {
   playInvitesReceived PlayInvite[] @relation("PlayInviteRecipient")
   giftsSent GiftTransaction[] @relation("GiftSender")
   giftsReceived GiftTransaction[] @relation("GiftRecipient")
+  giftSendReceipts GiftSendReceipt[]
   giftInventory PlayerGiftInventory[]
   systemAuditLogs SystemAuditLog[] @relation("SystemAuditActorPlayer")
   fcmTokens FcmToken[]
@@ -599,6 +600,16 @@ model PlayerGiftInventory {
 
   @@unique([playerId, giftCatalogId])
   @@index([playerId, updatedAt])
+}
+
+model GiftSendReceipt {
+  senderPlayerId String
+  operationId    String
+  fingerprint    String
+  result         Json?
+  createdAt      DateTime @default(now())
+  sender         Player @relation(fields: [senderPlayerId], references: [id], onDelete: Cascade)
+  @@id([senderPlayerId, operationId])
 }
 
 model GiftTransaction {

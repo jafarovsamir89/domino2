@@ -2363,6 +2363,7 @@ test("sendGift creates an inbox notification for the recipient", async () => {
     $transaction: async (fn: any) => {
       transactionUsed = true;
       return fn({
+        player: { findUnique: async () => recipient },
         giftCatalog: {
           findUnique: async () => ({
             id: "catalog-1",

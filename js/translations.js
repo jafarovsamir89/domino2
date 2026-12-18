@@ -2284,3 +2284,9 @@ for (const [lang, copy] of Object.entries({
         "account-studio-avatar-desc": "Фото остаётся только в тестовом профиле на этом устройстве."
     }
 })) Object.assign(translations[lang], copy);
+
+for (const [lang, pending, resume] of [
+    ['az','Göndəriş hələ təsdiqlənməyib. Təkrar cəhd eyni əməliyyatı davam etdirir.', '{name}: {gift} ({cost}) · Göndərişi davam et'],
+    ['ru','Ответ не получен. Повтор продолжит ту же отправку без второго списания.', '{gift} для {name} ({cost}) · Повторить отправку'],
+    ['en','No reply yet. Retrying continues the same send without a second charge.', '{gift} for {name} ({cost}) · Retry send'],
+]) Object.assign(translations[lang], { 'gift-recover-pending': pending, 'gift-recover-resume': resume });

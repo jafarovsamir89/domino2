@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -136,6 +137,16 @@ export class SocialReportPlayerDto {
 }
 
 export class SocialSendGiftDto {
+  // Optional so already installed clients can still send gifts.
+  @IsOptional()
+  @IsUUID("4")
+  operationId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedCoinCost?: number;
+
   @IsString()
   @MaxLength(64)
   recipientPlayerId!: string;

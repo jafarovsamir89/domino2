@@ -5,10 +5,23 @@ process.env.BETTER_AUTH_SECRET ||= "b7f4c2d9a1e8f6c3b5a7d0e9f1c4b8a6d2e7f9c1";
 
 const {
   EconomyService,
+  testAdRewardsEnabled,
   getBakuDateKey,
   getNextBakuMidnight,
   getPreviousBakuDateKey
 } = await import("../src/modules/economy/economy.service.js");
+
+class SimulatedRewardEconomy extends EconomyService {
+  protected override allowsTestAdRewards() { return true; }
+}
+
+test("Unverified rewards are confined to opted-in test runs; live defaults stay off", () => {
+  for (const mode of [undefined, "production", "development", "staging"]) {
+    assert.equal(testAdRewardsEnabled({ NODE_ENV: mode, ALLOW_UNVERIFIED_AD_REWARDS: "true" }), false);
+  }
+  assert.equal(testAdRewardsEnabled({ NODE_ENV: "test" }), false);
+  assert.equal(testAdRewardsEnabled({ NODE_ENV: "test", ALLOW_UNVERIFIED_AD_REWARDS: "true" }), true);
+});
 
 test("bootstrap prices every paid table skin at 1500 coins", async () => {
   const createdPrices: number[] = [];
@@ -415,6 +428,19 @@ class MockDb {
   };
 }
 
+test("Disabled ad rewards leave virtual wallet and bonus records untouched", async () => {
+  const db = new MockDb() as any;
+  const service = new EconomyService(db, { getCurrentProfile: async () => ({ player: { id: "player_1" } }) } as any);
+  const now = new Date("2024-03-01T18:30:00.000Z");
+  await assert.rejects(service.claimDailyBonus({}, { claimMode: "rewarded_x2" }, now), /disabled/);
+  assert.equal(db.ledger.length, 0);
+  const normal = await service.claimDailyBonus({}, now);
+  await assert.rejects(service.claimDailyBonus({}, { claimMode: "rewarded_x2" }, now), /disabled/);
+  assert.equal(normal.wallet.balance, 200);
+  assert.equal(db.ledger.length, 1);
+  assert.equal(normal.dailyBonus.doubleClaimAvailable, false);
+});
+
 test("Daily Bonus - Unauthenticated status returns 401", async () => {
   const authMock = {
     getCurrentProfile: async () => null
@@ -467,8 +493,8 @@ test("Daily Bonus - Claim credits wallet and advances quest", async () => {
   assert.equal(claimRes.claim.streakDay, 1);
   assert.equal(claimRes.wallet.balance, 200);
   assert.equal(claimRes.dailyBonus.claimedToday, true);
-  assert.equal(claimRes.dailyBonus.claimable, true);
-  assert.equal(claimRes.dailyBonus.doubleClaimAvailable, true);
+  assert.equal(claimRes.dailyBonus.claimable, false);
+  assert.equal(claimRes.dailyBonus.doubleClaimAvailable, false);
   assert.equal(claimRes.dailyBonus.nextClaimAt, "2024-03-01T20:00:00.000Z");
 
   // Check ledger entry
@@ -487,7 +513,7 @@ test("Daily Bonus - Rewarded x2 claim doubles the reward", async () => {
   const authMock = {
     getCurrentProfile: async () => ({ player: { id: "player_1" } })
   } as any;
-  const service = new EconomyService(mockDb, authMock);
+  const service = new SimulatedRewardEconomy(mockDb, authMock);
 
   const now = new Date("2024-03-01T18:30:00.000Z");
   const claimRes = await service.claimDailyBonus({}, { claimMode: "rewarded_x2" } as any, now);
@@ -539,7 +565,7 @@ test("Daily Bonus - Normal claim allows upgrading to rewarded x2 on the same day
   const authMock = {
     getCurrentProfile: async () => ({ player: { id: "player_1" } })
   } as any;
-  const service = new EconomyService(mockDb, authMock);
+  const service = new SimulatedRewardEconomy(mockDb, authMock);
 
   const now = new Date("2024-03-01T18:30:00.000Z");
   const firstClaim = await service.claimDailyBonus({}, { claimMode: "normal" } as any, now);
@@ -558,7 +584,7 @@ test("Daily Bonus - Rewarded x2 claim blocks normal claim on the same day", asyn
   const authMock = {
     getCurrentProfile: async () => ({ player: { id: "player_1" } })
   } as any;
-  const service = new EconomyService(mockDb, authMock);
+  const service = new SimulatedRewardEconomy(mockDb, authMock);
 
   const now = new Date("2024-03-01T18:30:00.000Z");
   const firstClaim = await service.claimDailyBonus({}, { claimMode: "rewarded_x2" } as any, now);
@@ -686,7 +712,7 @@ test("Daily Bonus - Normal claim followed by rewarded x2 upgrade credits wallet 
   const authMock = {
     getCurrentProfile: async () => ({ player: { id: "player_1" } })
   } as any;
-  const service = new EconomyService(mockDb, authMock);
+  const service = new SimulatedRewardEconomy(mockDb, authMock);
 
   const now = new Date("2024-03-01T18:30:00.000Z");
 

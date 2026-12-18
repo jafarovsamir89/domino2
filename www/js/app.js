@@ -16927,7 +16927,20 @@ class DominoGame {
         }
         header.appendChild(status);
         const balance = this.cosmeticSpendableBalance(this.accountDetails?.wallet || this.coinShopStatus?.wallet || this.accountProfile?.wallet);
+        const pendingGift = this.readGiftIntent(this.getCurrentAccountPlayerId());
         const sending = Boolean(this.giftSendPending);
+        if (pendingGift && !sending) {
+            const retry = document.createElement('button');
+            retry.id = 'gift-resume-send';
+            retry.type = 'button';
+            retry.className = 'btn btn-menu';
+            retry.textContent = this.format('gift-recover-resume', {
+                gift: this.studioGiftName({ key: pendingGift.payload.giftKey }), name: pendingGift.recipient,
+                cost: pendingGift.payload.fromInventory ? this.t('gift-studio-from-inventory') : this.localizedCoinAmount(pendingGift.payload.expectedCoinCost)
+            });
+            retry.addEventListener('click', () => void this.reconcileGiftIntent());
+            header.appendChild(retry);
+        }
 
         const recipientRow = document.createElement('div');
         recipientRow.className = 'gift-recipient-row';
@@ -17222,7 +17235,7 @@ class DominoGame {
             const tile = Array.from(grid.children).find((button) => button.dataset.giftKey === selection.key);
             const validPrice = selection.coinCost != null && Number.isFinite(Number(selection.coinCost)) && Number(selection.coinCost) >= 0;
             const unaffordable = mode !== 'inventory' && (!validPrice || balance == null || Number(selection.coinCost) > balance);
-            send.disabled = !recipient || !tile || tile.disabled || selection.isActive === false || unaffordable || sending;
+            send.disabled = Boolean(pendingGift) || !recipient || !tile || tile.disabled || selection.isActive === false || unaffordable || sending;
             send.addEventListener('click', () => { if (recipient) void this.sendGift(selection.key, recipient.id, mode === 'inventory', context); });
             if (isShop) {
                 const actions = document.createElement('div');
@@ -17512,6 +17525,45 @@ class DominoGame {
             list.appendChild(card);
         }
     }
+    // Only one uncertain gift per sender. Persist before sending so Back, reload
+    // or an Android process restart cannot silently create a second operation.
+    giftIntentKey(sender) { return 'domino.gift.intent.v1.' + encodeURIComponent(sender); }
+    readGiftIntent(sender) {
+        if (!sender) return null;
+        try { return JSON.parse(localStorage.getItem(this.giftIntentKey(sender)) || 'null'); }
+        catch { return null; }
+    }
+    forgetGiftIntent(sender, operationId) {
+        if (this.readGiftIntent(sender)?.payload?.operationId === operationId) localStorage.removeItem(this.giftIntentKey(sender));
+    }
+    async reconcileGiftIntent() {
+        const sender = this.getCurrentAccountPlayerId();
+        const intent = this.readGiftIntent(sender);
+        if (!intent || !this.hasAuthenticatedAccount() || this.giftSendPending) return;
+        this.giftSendPending = true;
+        this.renderGiftPicker();
+        try {
+            const result = await this.account.sendGift(intent.payload);
+            if (result?.ok !== true || !result.gift?.id) throw new Error('Missing receipt');
+            this.forgetGiftIntent(sender, intent.payload.operationId);
+            if (sender !== this.getCurrentAccountPlayerId()) return;
+            this.selectedGiftKey = '';
+            this.giftPickerReceiptCount = (this.giftPickerReceiptCount || 0) + 1;
+            this.giftPickerReceipt = { id: this.giftPickerReceiptCount, gift: {key: intent.payload.giftKey}, recipient: intent.recipient };
+            this.giftPickerStatus = 'gift-sent';
+            // Receipt may be old. Never replace today's wallet or stock with its snapshot.
+            await Promise.allSettled([this.loadAccountProfile(), this.loadGiftHub(), this.loadSocialSummary()]);
+            this.renderAccountModal();
+        } catch (error) {
+            const definite = [400, 403, 404, 409, 422].includes(error?.httpStatus);
+            if (definite) this.forgetGiftIntent(sender, intent.payload.operationId);
+            if (sender === this.getCurrentAccountPlayerId()) this.giftPickerStatus = definite
+                ? this.cosmeticActionError(error, 'gift-send-failed') : 'gift-recover-pending';
+        } finally {
+            this.giftSendPending = false;
+            if (document.getElementById('gift-picker')?.classList.contains('open')) this.renderGiftPicker();
+        }
+    }
     async sendGift(giftKey, recipientPlayerId, fromInventory = false, options = {}) {
         if (this.giftSendPending || this.giftHubLoading || this.giftHubError) return null;
         const recipientId = String(recipientPlayerId || '').trim();
@@ -17531,6 +17583,7 @@ class DominoGame {
             status('gift-select-recipient');
             return null;
         }
+        if (this.readGiftIntent(senderId)) { status('gift-recover-pending'); return null; }
         const stock = this.giftInventory.find((item) => item?.catalog?.key === key && Number(item.quantity) > 0);
         const gift = fromInventory ? stock?.catalog : this.giftCatalog.find((item) => item.key === key);
         if (!gift || gift.isActive === false) {
@@ -17546,17 +17599,32 @@ class DominoGame {
             status('cosmetic-not-enough');
             return null;
         }
+        const operationId = globalThis.crypto?.randomUUID?.() || (() => {
+            const bytes = globalThis.crypto?.getRandomValues?.(new Uint8Array(16));
+            if (!bytes) return null;
+            bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+            const h = Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
+            return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+        })();
+        if (!operationId) { status('gift-send-failed'); return null; }
+        const payload = { operationId, recipientPlayerId: recipientId, giftKey: key, contextType, contextId, note: gift.name, fromInventory,
+            expectedCoinCost: fromInventory ? 0 : Number(gift.coinCost) };
+        try { localStorage.setItem(this.giftIntentKey(senderId), JSON.stringify({ payload, recipient: recipient.displayName })); }
+        catch { status('gift-send-failed'); return null; }
         this.giftSendPending = true;
         status('gift-sending');
         try {
             let result;
             try {
-                result = await this.account.sendGift({ recipientPlayerId: recipientId, giftKey: key, contextType, contextId, note: gift.name, fromInventory });
-                if (result?.ok !== true) throw new Error(result?.reason || 'Gift not confirmed');
+                result = await this.account.sendGift(payload);
+                if (result?.ok !== true || !result.gift?.id) throw new Error(result?.reason || 'Gift not confirmed');
             } catch (err) {
-                status(this.cosmeticActionError(err, 'gift-send-failed'));
+                const definite = [400, 403, 404, 409, 422].includes(err?.httpStatus);
+                if (definite) this.forgetGiftIntent(senderId, operationId);
+                if (senderId === this.getCurrentAccountPlayerId()) status(definite ? this.cosmeticActionError(err, 'gift-send-failed') : 'gift-recover-pending');
                 return null;
             }
+            this.forgetGiftIntent(senderId, operationId);
             if (this.getCurrentAccountPlayerId() !== senderId || !this.hasAuthenticatedAccount()) return result;
             // Confirmation is from the API; refresh and room notification cannot change its outcome.
             this.giftPickerReceiptCount = (this.giftPickerReceiptCount || 0) + 1;

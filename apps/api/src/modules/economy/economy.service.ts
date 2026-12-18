@@ -407,12 +407,20 @@ function startOfUtcDay(date: Date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+// No live ad verification or Play receipt flow is shipped. A virtual reward
+// may be simulated only by an explicitly opted-in test process.
+export function testAdRewardsEnabled(env: NodeJS.ProcessEnv): boolean {
+  return env.NODE_ENV === "test" && env.ALLOW_UNVERIFIED_AD_REWARDS === "true";
+}
+
 @Injectable()
 export class EconomyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService
   ) {}
+
+  protected allowsTestAdRewards() { return testAdRewardsEnabled(process.env); }
 
   private async requireAdmin(headers: IncomingHttpHeaders) {
     const session = await this.authService.getSession(headers);
@@ -965,8 +973,8 @@ export class EconomyService {
   private buildCoinShopConfig(config: { adRewardAmount?: number | null; dailyClaimCooldown?: number | null } | null) {
     const rewardAmount = Math.max(COIN_SHOP_VIDEO_REWARD_AMOUNT, Number(config?.adRewardAmount || 0) || COIN_SHOP_VIDEO_REWARD_AMOUNT);
     const cooldownMinutes = Math.max(COIN_SHOP_VIDEO_COOLDOWN_MINUTES, Number(config?.dailyClaimCooldown || 0) || COIN_SHOP_VIDEO_COOLDOWN_MINUTES);
-    const videoRewardEnabled = process.env.ALLOW_UNVERIFIED_AD_REWARDS === "true";
-    const billingEnabled = process.env.GOOGLE_PLAY_BILLING_ENABLED === "true";
+    const videoRewardEnabled = this.allowsTestAdRewards();
+    const billingEnabled = false; // No Play receipt verifier is installed.
     return {
       videoRewardEnabled,
       billingEnabled,
@@ -1041,7 +1049,7 @@ export class EconomyService {
       throw new UnauthorizedException("Login required");
     }
 
-    if (process.env.ALLOW_UNVERIFIED_AD_REWARDS !== "true") {
+    if (!this.allowsTestAdRewards()) {
       throw new BadRequestException("Video rewards are temporarily disabled");
     }
 
@@ -1381,7 +1389,7 @@ export class EconomyService {
       claimedToday = true;
       streakDay = existingClaim.streakDay;
       const baseReward = getRewardForStreak(streakDay);
-      const doubleClaimAvailable = existingClaim.amount === baseReward;
+      const doubleClaimAvailable = this.allowsTestAdRewards() && existingClaim.amount === baseReward;
       claimable = doubleClaimAvailable;
       todayAmount = existingClaim.amount;
       lastClaimAt = existingClaim.createdAt;
@@ -1398,7 +1406,7 @@ export class EconomyService {
     const nextClaimAt = getNextBakuMidnight(now);
 
     const baseReward = getRewardForStreak(streakDay);
-    const doubleClaimAvailable = Boolean(existingClaim && existingClaim.amount === baseReward);
+    const doubleClaimAvailable = this.allowsTestAdRewards() && Boolean(existingClaim && existingClaim.amount === baseReward);
 
     return {
       claimable,
@@ -1468,6 +1476,10 @@ export class EconomyService {
     const profile = await this.authService.getCurrentProfile(headers);
     if (!profile?.player) {
       throw new UnauthorizedException("Login required");
+    }
+
+    if (claimMode === "rewarded_x2" && !this.allowsTestAdRewards()) {
+      throw new BadRequestException("Video rewards are temporarily disabled");
     }
 
     const config = await this.getConfig();

@@ -1,0 +1,37 @@
+// Invoke through run-real-stack.sh on a fresh disposable DB; never use a live service.
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const api = new URL(process.env.DOMINO_LOOPBACK_API);
+const web = new URL(process.env.DOMINO_LOOPBACK_WEB);
+if ([api,web].some(url=>url.protocol!=='http:'||url.hostname!=='127.0.0.1') || api.pathname!=='/api') throw Error('Loopback only');
+const auth = [process.env.DOMINO_SESSION_A,process.env.DOMINO_SESSION_B,process.env.DOMINO_SESSION_CATALOG];
+if (!auth.every(Boolean) || new Set(auth).size!==3) throw Error('Synthetic sessions required');
+const request = async (who,path,body,status) => {
+  const r=await fetch(api.href+path,{redirect:'error',method:body?'POST':'GET',headers:{origin:web.origin,authorization:'Bearer '+auth[who],'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const value=await r.json(); assert.equal(r.status,status || (body?201:200), path+': '+JSON.stringify(value)); return value;
+};
+const a=(await request(0,'/platform/game-token')).player.id;
+const b=(await request(1,'/platform/game-token')).player.id;
+const catalog=(await request(0,'/social/gifts/catalog')).items;
+const gift=catalog.find(x=>x.coinCost>0&&x.coinCost<=1000);
+const funds=async who=>(await request(who,'/economy/me/wallet')).wallet.balance;
+const inventory=async who=>(await request(who,'/social/gifts/inventory')).items.find(x=>x.catalog.key===gift.key)?.quantity || 0;
+const send='/social/gifts/send', history='/social/gifts/history';
+const original=await funds(0);
+const p={recipientPlayerId:b,giftKey:gift.key,contextType:'shop',operationId:randomUUID(),expectedCoinCost:gift.coinCost};
+const receipts=await Promise.all(Array.from({length:5},()=>request(0,send,p)));
+receipts.forEach(r=>assert.deepEqual(r,receipts[0]));
+await request(0,send,{...p,contextType:'chat'},409);
+await request(0,send,{...p,operationId:randomUUID(),expectedCoinCost:gift.coinCost+1},409);
+assert.equal(await funds(0),original-gift.coinCost);
+assert.equal(await inventory(1),1);
+assert.equal((await request(1,history)).received.length,1);
+assert.equal((await request(1,'/social/inbox')).items.filter(i=>i.type==='gift_received').length,1);
+const beforeStockSend=await funds(1);
+const stock={...p,recipientPlayerId:a,fromInventory:true,expectedCoinCost:0,operationId:randomUUID()};
+const [r1,r2]=await Promise.all([request(1,send,stock),request(1,send,stock)]);
+assert.deepEqual(r1,r2);
+assert.equal(await inventory(1),0);assert.equal(await inventory(0),1);
+assert.equal(await funds(1),beforeStockSend);
+assert.equal((await request(1,history)).sent.length,1);
+console.log('PASS: 5 simultaneous keyed coin sends / 1 charge, 1 item, 1 inbox row; conflict and stale price rejected; 2 inventory replays / 1 transfer and no charge.');

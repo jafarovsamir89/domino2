@@ -175,10 +175,18 @@
             persist(s);
             return success({ ok: true, wallet: wallet(s), total }, 201);
         }
+        const op = data.operationId;
+        const signature = JSON.stringify([data.recipientPlayerId, data.giftKey, data.contextType || 'shop', data.contextId || null, data.note || null, data.fromInventory === true, data.expectedCoinCost ?? null]);
+        if (op !== undefined) {
+            if (typeof op !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(op)) return failure(400, 'Invalid gift operation');
+            const prior = s.giftReceipts?.[op];
+            if (prior) return prior.signature === signature ? success(prior.result, 201) : failure(409, 'Gift operation does not match its receipt');
+        }
         if (data.recipientPlayerId !== FRIEND_ID || (data.contextType && !['shop', 'profile', 'chat', 'account', 'social'].includes(data.contextType))) {
             return failure(400, 'Local demo recipient required');
         }
         const fromInventory = data.fromInventory === true;
+        if (data.expectedCoinCost != null && data.expectedCoinCost !== (fromInventory ? 0 : gift.coinCost)) return failure(409, 'Gift price changed');
         if (fromInventory && stock <= 0) return failure(400, 'Gift not owned');
         if (!fromInventory && s.balance < gift.coinCost) return failure(400, 'Insufficient balance');
         if (fromInventory) s.inventory[gift.key] = stock - 1;
@@ -191,8 +199,10 @@
             createdAt: new Date().toISOString()
         };
         s.history = [sent, ...s.history].slice(0, 40);
+        const result = { ok: true, wallet: wallet(s), gift: sent };
+        if (op) (s.giftReceipts ||= {})[op] = { signature, result };
         persist(s);
-        return success({ ok: true, wallet: wallet(s), gift: sent }, 201);
+        return success(result, 201);
     }
 
     function respond(path, method, query, data) {
