@@ -34,3 +34,10 @@ This browser suite creates synthetic local accounts. It submits a text-chat repo
     DOMINO_FOUR_PLAYER_BROWSER=1 bash qa-live/run-real-stack.sh "$PWD" npx playwright test -c qa-beta5-playwright-loopback.config.mjs e2e/four-player-loopback.spec.mjs --workers=1
 
 For each four-seat mode, one mobile browser hosts and three SDK peers join. The fourth intentionally drops its transport, confirms the server saw the disconnect, reconnects, and verifies the same private hand, board and turn before all four resume ordinary play. This is not a physical device, production load test or real voice/media check.
+
+### Offline direct text and friendship controls
+
+    node --test server/test/chat-offline-outbox.test.js
+    bash qa-live/run-real-stack.sh "$PWD" npx playwright test -c qa-beta5-playwright-loopback.config.mjs e2e/social-beta9-loopback.spec.mjs --workers=1
+
+Mobile browser coverage uses real local API sessions and PostgreSQL: an offline text is stored under its sender's canonical player ID; a different session token cannot trigger its replay; reconnect sends it once under the same client message ID; a block received while the sender is offline rejects replay, displays the outcome and never sends the text after unblocking. Removing the friend through the Friends screen is checked on both accounts. These checks do not use a device microphone or a production account.

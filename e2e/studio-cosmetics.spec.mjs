@@ -243,3 +243,69 @@ test('four craft materials: outlined faces, decoded backs and a single confirmed
     await expect.poll(()=>page.evaluate(()=>game.renderer?._konvaBoardRenderer?.metrics?.tileHeel)).toBe('#ad9470');
     expect(leaks).toEqual([]);
 });
+
+test('A confirmed virtual purchase still appears if the response is lost, without submitting it again', async({page})=>{
+    test.skip(!studio,'Local Studio only');
+    await page.setViewportSize({width:320,height:640});
+    const leaks=await launch(page);
+    await page.evaluate(()=>{
+        const account=game.account, original=account.platformRequest.bind(account);
+        window.lostCosmeticPosts=[];
+        account.platformRequest=async (path,options)=>{
+            const result=await original(path,options);
+            if (/^\/economy\/cosmetics\/(?:tile|table)-skins\/purchase$/.test(path)) {
+                window.lostCosmeticPosts.push([path,result.totalCost]);
+                throw Error('Synthetic loss after committed purchase');
+            }
+            return result;
+        };
+    });
+    for (const [shelfName,key] of [['tile','tiles_onyx'],['table','table_skin_02']]) {
+        await selectCategory(page,shelfName);
+        const confirm=page.locator('#cosmetic-fitting-confirm');
+        await action(page,key).click();await expect(confirm).toBeVisible();await confirm.click();
+        await expect(skin(page,key)).toHaveClass(/is-owned/);
+        await expect(skin(page,key)).not.toHaveClass(/is-selected/);
+        await expect(page.locator('#cosmetics-shop-status')).not.toContainText('Не удалось');
+    }
+    const posts=await page.evaluate(()=>window.lostCosmeticPosts);
+    expect(posts).toHaveLength(2);
+    await assertBalance(page,25000-posts.reduce((sum, [,price])=>sum+price,0));
+    await page.reload();
+    await page.waitForFunction(()=>window.game?.authResolved&&window.game?.accountOnline);
+    await page.locator('#start-cosmetics-shop-btn').click();
+    await expect(skin(page,'table_skin_02')).toHaveClass(/is-owned/);
+    await selectCategory(page,'tile');
+    await expect(skin(page,'tiles_onyx')).toHaveClass(/is-owned/);
+    expect(leaks).toEqual([]);
+});
+
+test('On a zero-coin test wallet, preview and cancel remain available but no paid mutation is submitted', async({page})=>{
+    test.skip(!studio,'Local Studio only');
+    await page.setViewportSize({width:320,height:640});
+    await page.addInitScript(()=>{
+        const key='domino-studio-demo-v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+            balance:0,owned:[],tableSkinKey:null,tileSkinKey:null,inventory:{},history:[],ledgerSequence:0,name:'Empty Studio Wallet'
+        }));
+    });
+    const leaks=await launch(page);
+    await selectCategory(page,'tile');
+    await assertBalance(page,0);
+    const onyx=skin(page,'tiles_onyx');
+    await expect(onyx).toContainText('Недостаточно монет');
+    await expect(action(page,'tiles_onyx')).toBeDisabled();
+    await onyx.locator('.cosmetic-try').click();
+    await expect(page.locator('#cosmetic-fitting-confirm')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(onyx.locator('.cosmetic-try')).toBeFocused();
+    await page.locator('#cosmetics-gifts-open').click();
+    await page.locator('[data-gift-key="gift_003"]').click();
+    await expect(page.locator('#gift-preview-still')).toBeEnabled();
+    await expect(page.locator('#gift-confirm-send')).toBeDisabled();
+    await expect(page.locator('.gift-confirm')).toContainText('Недостаточно монет');
+    await page.keyboard.press('Escape');
+    const model=await page.evaluate(()=>JSON.parse(localStorage.getItem('domino-studio-demo-v1')));
+    expect([model.balance,model.owned.length,model.history.length]).toEqual([0,0,0]);
+    expect(leaks).toEqual([]);
+});

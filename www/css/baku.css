@@ -546,11 +546,17 @@
     min-height: 44px;
     flex: 0 0 auto;
     padding: 5px 10px;
-    white-space: nowrap;
+    white-space: normal;
 }
-#open-rooms-modal .account-modal-header { gap: 6px; padding-inline: clamp(8px, 2.7vw, 16px); }
-#open-rooms-modal .header-actions { gap: 6px; }
-#open-rooms-modal .account-modal-title-wrap { min-width: 0; }
+#open-rooms-modal .account-modal-header {
+    flex-wrap: wrap;
+    min-height: 56px;
+    height: auto;
+    gap: 6px;
+    padding: 5px clamp(8px, 2.7vw, 16px);
+}
+#open-rooms-modal .header-actions { gap: 6px; max-width: 100%; margin-inline-start: auto; }
+#open-rooms-modal .account-modal-title-wrap { flex: 1 1 min-content; min-width: min-content; }
 #open-rooms-modal .account-modal-title-wrap h2 {
     font-size: clamp(16px, 4.7vw, 20px);
     line-height: 1.12;
@@ -567,12 +573,20 @@
 #open-rooms-modal .open-room-mode-toggle,
 #open-rooms-modal .open-room-stake-toggle { min-height: 44px; }
 #open-rooms-modal .open-room-join-btn { min-height: 44px !important; height: auto !important; align-self: center !important; }
-#open-rooms-modal .open-room-card { grid-template-columns: minmax(0, 1fr) minmax(84px, max-content); }
-#open-rooms-modal .open-room-card-info { gap: 4px; }
+#open-rooms-modal .open-room-card { display: flex; flex-wrap: wrap; align-items: center; }
+#open-rooms-modal .open-room-card-info { flex: 1 1 128px; min-width: min(128px, 100%); gap: 4px; }
+#open-rooms-modal .open-room-card-top { flex-wrap: wrap; }
 #open-rooms-modal .open-room-badges { flex-wrap: wrap; align-items: center; gap: 3px; }
 #open-rooms-modal .open-room-mode { white-space: normal; overflow-wrap: anywhere; }
 #open-rooms-modal .open-room-owner { max-width: none; }
-#open-rooms-modal .open-room-join-btn { padding: 4px 7px !important; }
+#open-rooms-modal .open-room-join-btn {
+    flex: 0 1 auto;
+    width: auto !important;
+    max-width: 100%;
+    margin-inline-start: auto;
+    padding: 4px 7px !important;
+    white-space: normal;
+}
 #open-rooms-modal .open-rooms-notice {
     margin-block: 5px;
     padding: clamp(10px, 3vw, 18px);

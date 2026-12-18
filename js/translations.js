@@ -304,6 +304,9 @@ export const translations = {
         "chats-sent": "Mesaj göndərildi",
         "chats-load-failed": "Söhbətlər yüklənmədi",
         "chats-send-failed": "Mesaj göndərilmədi",
+        "chat-sending": "Göndərilir…",
+        "chat-offline-pending": "Mesaj növbədədir. Bağlantı bərpa olunanda göndəriləcək.",
+        "chat-offline-rejected": "Mesaj göndərilmədi. Bu söhbət artıq əlçatan olmaya bilər.",
         "chats-back": "Geri",
         "chats-open": "Aç",
         "chats-quick-good-luck": "Uğurlar",
@@ -536,6 +539,7 @@ export const translations = {
         "online-modal-kicker": "Bağlı otaqlar",
         "online-modal-title": "Bağlı otaqlar",
         "online-modal-desc": "Bağlı otaq yaradın və ya kodla qoşulun.",
+        "online-modal-desc-open": "Masa açıq siyahıda görünəcək. Digər oyunçular qoşula biləcək.",
         "online-create-title-closed": "Bağlı otaq yarat",
         "online-label-35-win": "35 xal bir gedişdə",
         "online-label-365-note": "365 xala qədər oynamaq üçün söndürün.",
@@ -1167,6 +1171,9 @@ export const translations = {
         "chats-sent": "Message sent",
         "chats-load-failed": "Could not load chats",
         "chats-send-failed": "Could not send message",
+        "chat-sending": "Sending…",
+        "chat-offline-pending": "Message queued. It will send when the connection returns.",
+        "chat-offline-rejected": "Message was not sent. This conversation may no longer be available.",
         "chats-back": "Back",
         "chats-open": "Open",
         "chats-quick-good-luck": "Good luck",
@@ -1273,6 +1280,7 @@ export const translations = {
         "online-modal-kicker": "Private rooms",
         "online-modal-title": "Private rooms",
         "online-modal-desc": "Create a private room or join with a code.",
+        "online-modal-desc-open": "Your table will appear in the public list so other players can join.",
         "online-create-title-closed": "Create private room",
         "online-label-35-win": "35 points in a single turn",
         "online-label-365-note": "Turn off to play to 365.",
@@ -1907,6 +1915,9 @@ export const translations = {
         "chats-sent": "Сообщение отправлено",
         "chats-load-failed": "Не удалось загрузить диалоги",
         "chats-send-failed": "Не удалось отправить сообщение",
+        "chat-sending": "Отправляется…",
+        "chat-offline-pending": "Сообщение в очереди. Отправится после восстановления связи.",
+        "chat-offline-rejected": "Сообщение не отправлено. Возможно, этот чат больше недоступен.",
         "chats-back": "Назад",
         "chats-open": "Открыть",
         "chats-quick-good-luck": "Удачи",
@@ -2023,6 +2034,7 @@ export const translations = {
         "online-modal-kicker": "Закрытые комнаты",
         "online-modal-title": "Закрытые комнаты",
         "online-modal-desc": "Создайте закрытую комнату или подключитесь по коду.",
+        "online-modal-desc-open": "Стол появится в общем списке, и другие игроки смогут присоединиться.",
         "online-create-title-closed": "Создать закрытую комнату",
         "online-label-35-win": "35 очков за один ход",
         "online-label-365-note": "Выключите, чтобы играть до 365.",
@@ -2403,3 +2415,7 @@ for (const [lang, edit, history, empty, to, from] of [
  ['ru','Изменить профиль','История подарков','Подарков пока нет.','Кому: {name}','От кого: {name}'],
  ['en','Edit profile','Gift history','No gifts yet.','Sent to {name}','Received from {name}']
 ]) Object.assign(translations[lang],{'profile-identity-edit':edit,'profile-gift-history':history,'profile-gift-empty':empty,'profile-gift-to':to,'profile-gift-from':from});
+
+Object.assign(translations.az, {'cosmetic-purchase-pending':'Alış hələ təsdiqlənməyib. Mağazanı yenidən açıb yoxlayın.'});
+Object.assign(translations.ru, {'cosmetic-purchase-pending':'Покупка пока не подтверждена. Открой магазин заново и проверь комплект.'});
+Object.assign(translations.en, {'cosmetic-purchase-pending':'Purchase not confirmed yet. Reopen the shop to check the item.'});

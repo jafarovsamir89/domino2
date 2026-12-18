@@ -411,13 +411,13 @@ export class AccountClient {
             const method = String(options.method || "GET").toUpperCase();
             const token = this.getPlatformAuthToken();
             const response = await fetch(`${this.platformApiBase}${path}`, {
+                credentials: "include",
+                ...options,
                 headers: {
                     "Content-Type": "application/json",
                     ...(token ? { Authorization: `Bearer ${token}` } : {}),
                     ...(options.headers || {})
                 },
-                credentials: "include",
-                ...options,
                 signal: controller.signal,
                 body: options.body && method !== "GET" && method !== "HEAD"
                     ? JSON.stringify(options.body)
@@ -425,14 +425,14 @@ export class AccountClient {
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
-                throw Object.assign(new Error(data.message || data.error || response.statusText || "Request failed"), { httpStatus: response.status });
+                throw Object.assign(new Error(data.message || data.error || response.statusText || "Request failed"), { httpStatus: response.status, status: response.status });
             }
             this.lastError = "";
             return data;
         } catch (error) {
             const normalized = this.normalizeError(error);
             this.lastError = normalized;
-            throw Object.assign(new Error(normalized), { httpStatus: error?.httpStatus });
+            throw Object.assign(new Error(normalized), { httpStatus: error?.httpStatus, status: error?.status });
         } finally {
             clearTimeout(timeoutId);
         }
@@ -1146,7 +1146,7 @@ export class AccountClient {
         });
     }
 
-    async sendDirectMessage(playerId, text, clientMessageId = '') {
+    async sendDirectMessage(playerId, text, clientMessageId = '', verifiedToken = '') {
         const id = String(playerId || "").trim();
         const body = { 
             text: String(text || "").trim(),
@@ -1154,6 +1154,7 @@ export class AccountClient {
         };
         return this.platformRequest(`/social/messages/${encodeURIComponent(id)}`, {
             method: "POST",
+            ...(verifiedToken ? { credentials: "omit", headers: { Authorization: `Bearer ${verifiedToken}` } } : {}),
             body
         });
     }

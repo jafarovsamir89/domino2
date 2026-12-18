@@ -76,6 +76,11 @@ test('Receipt shows awarded points once, round wins are not hand points, review 
         ],false,15);
     });
     await expect(page.locator('#round-end-title')).toHaveText('Итог раздачи');
+    await expect(page.locator('#round-end-title')).toBeFocused();
+    for(let i=0;i<4;i++) {
+        await page.keyboard.press(i % 2 ? 'Shift+Tab' : 'Tab');
+        await expect(page.locator('#round-end-screen .btn-review-toggle')).toBeFocused();
+    }
     await expect(page.locator('.club-result-lead')).toHaveText('Победитель: Ayla');
     await expect(page.locator('#round-end-screen .btn-review-toggle svg')).toBeVisible();
     await expect(page.locator('#scores-bar .score-wins:visible')).toHaveCount(0);

@@ -9,6 +9,7 @@ import { makeGiftArt, giftPresentation } from './gift-studio.js';
 import { installSoundReactions } from "./sound-reactions.js";
 import { mountPracticeGuide } from './practice-guide.js';
 import { installAndroidBack } from './android-back.js';
+import { focusNamedOverlay } from './overlay-keyboard.js';
 import { AccountClient } from './account.js?v=baku-9-android';
 import { VoiceChatManager } from './voice.js';
 import { sndPlace, sndScore, sndDraw, sndPass, sndWin, sndGosha, startMenuMusic, startGameMusic, stopMusic, installAudioControls, destroyAudio, setAudioVoiceActive } from './sounds.js?v=baku-audio-3';
@@ -726,11 +727,8 @@ class DominoGame {
                 storeName: 'chat_store'
             });
         }
-        if (typeof window !== 'undefined') {
-            window.addEventListener('online', () => {
-                void this.processOfflineOutbox();
-            });
-        }
+        this._flushChatOutboxWhenOnline = () => void this.processOfflineOutbox();
+        window.addEventListener('online', this._flushChatOutboxWhenOnline);
         this._cancelInactiveVoiceRecording = () => {
             // Invalidate an in-flight permission request, even if visibility returns before it resolves.
             this._voiceRecordPermissionRequest = null;
@@ -756,6 +754,7 @@ class DominoGame {
         this._cancelInactiveVoiceRecording?.();
         document.removeEventListener('visibilitychange', this._onVoiceRecordingVisibility);
         window.removeEventListener('pagehide', this._cancelInactiveVoiceRecording);
+        window.removeEventListener('online', this._flushChatOutboxWhenOnline);
         destroyAudio();
         clearInterval(this._watchdogId);
         this._watchdogId = null;
@@ -825,94 +824,114 @@ class DominoGame {
         }
     }
 
-    async addMessageToOutbox(targetId, text, tempId) {
-        const currentPlayerId = String(this.account?.playerId || this.account?.id || '').trim();
-        if (!currentPlayerId || typeof localforage === 'undefined') return;
-        try {
-            const cacheKey = `chat_outbox_${currentPlayerId}`;
-            const outbox = await localforage.getItem(cacheKey).catch(() => null) || [];
-            const filtered = outbox.filter(item => item.tempId !== tempId);
-            filtered.push({
-                tempId,
-                targetId,
-                text,
-                createdAt: new Date().toISOString(),
-                retryCount: 0
-            });
-            await localforage.setItem(cacheKey, filtered);
-        } catch (err) {
-            debugLog("[Chat Outbox] Failed to save to outbox", err);
-        }
+    updateOfflineOutbox(playerId, change) {
+        if (!playerId || typeof localforage === 'undefined') return Promise.reject(new Error('No chat storage'));
+        // Serialize the read/modify/write within this app instance (e.g. replay
+        // finishes while another message is being queued).
+        const update = (this._chatOutboxWrite || Promise.resolve()).catch(() => {}).then(async () => {
+            const key = `chat_outbox_${playerId}`;
+            const saved = await localforage.getItem(key);
+            const rows = Array.isArray(saved) ? saved : [];
+            await localforage.setItem(key, change(rows));
+        });
+        this._chatOutboxWrite = update;
+        return update;
     }
 
-    async removeMessageFromOutbox(tempId) {
-        const currentPlayerId = String(this.account?.playerId || this.account?.id || '').trim();
-        if (!currentPlayerId || typeof localforage === 'undefined') return;
-        try {
-            const cacheKey = `chat_outbox_${currentPlayerId}`;
-            const outbox = await localforage.getItem(cacheKey).catch(() => null) || [];
-            const filtered = outbox.filter(item => item.tempId !== tempId);
-            await localforage.setItem(cacheKey, filtered);
-        } catch (err) {
-            debugLog("[Chat Outbox] Failed to remove from outbox", err);
+    isFinalChatSendError(error) {
+        const status = Number(error?.status);
+        return status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status);
+    }
+
+    async sendOrQueueChatText(playerId, targetId, text, tempId) {
+        const token = this.account.getPlatformAuthToken();
+        const isCurrent = () => playerId && token && this.getCurrentAccountPlayerId() === playerId
+            && this.account.getPlatformAuthToken() === token && this.hasAuthenticatedAccount();
+        if (!isCurrent()) throw new Error(this.t('friends-login-required'));
+        const startedOffline = navigator.onLine === false;
+        if (!startedOffline) {
+            try {
+                return await this.sendDirectMessageWithFallback(targetId, text, tempId, isCurrent);
+            } catch (error) {
+                if (this.isFinalChatSendError(error) || !isCurrent()) throw error;
+            }
         }
+        if (!isCurrent()) throw new Error(this.t('friends-login-required'));
+        await this.updateOfflineOutbox(playerId, (rows) => rows.some(row => row.tempId === tempId)
+            ? rows : [...rows, { targetId, text, tempId }]);
+        if (startedOffline && navigator.onLine) void this.processOfflineOutbox();
+        return { queued: true };
     }
 
     async processOfflineOutbox() {
-        if (this._processingOutbox) return;
-        const currentPlayerId = String(this.account?.playerId || this.account?.id || '').trim();
-        if (!currentPlayerId || typeof localforage === 'undefined') return;
+        const playerId = this.getCurrentAccountPlayerId();
+        const token = this.account.getPlatformAuthToken();
+        const isCurrent = () => this.getCurrentAccountPlayerId() === playerId
+            && this.account.getPlatformAuthToken() === token && this.hasAuthenticatedAccount();
+        if (!playerId || !token || typeof localforage === 'undefined'
+            || navigator.onLine === false || !isCurrent()) return;
+        if (this._processingOutbox) {
+            this._retryOutboxWhenIdle = true;
+            return;
+        }
 
+        this._processingOutbox = true;
         try {
-            const cacheKey = `chat_outbox_${currentPlayerId}`;
-            const outbox = await localforage.getItem(cacheKey).catch(() => null) || [];
-            if (!outbox.length) return;
+            await this._chatOutboxWrite?.catch(() => {});
+            const outbox = await localforage.getItem(`chat_outbox_${playerId}`);
+            if (!Array.isArray(outbox) || !outbox.length || !isCurrent()) return;
 
-            if (navigator && !navigator.onLine) return;
-
-            this._processingOutbox = true;
-            debugLog(`[Chat Outbox] Processing ${outbox.length} pending messages...`);
+            // The profile can be stale during account switching or startup.
+            // Verify the bearer belongs to the owner of the queue before any
+            // message text is put on the wire. Never fall back to cookie auth.
+            const session = await this.account.platformRequest('/platform/game-token', {
+                credentials: 'omit', headers: { Authorization: `Bearer ${token}` }
+            });
+            if (session?.player?.id !== playerId || !isCurrent()) return;
 
             for (const item of outbox) {
+                if (!isCurrent() || navigator.onLine === false) break;
+                let sentMessage;
                 try {
-                    const result = await this.sendDirectMessageWithFallback(item.targetId, item.text, item.tempId);
-                    const sentMessage = result?.item;
-                    await this.removeMessageFromOutbox(item.tempId);
-                    
-                    const state = this.accountMessagesState || {};
-                    if (String(state.activePlayerId || '').trim() === item.targetId) {
-                        const messages = Array.isArray(state.messages) ? [...state.messages] : [];
-                        const tempIndex = messages.findIndex((row) => String(row?.id || '').trim() === item.tempId);
-                        if (tempIndex >= 0) {
-                            messages[tempIndex] = {
-                                ...sentMessage,
-                                isOptimistic: false,
-                                localStatus: 'sent'
-                            };
-                            this.accountMessagesState = {
-                                ...state,
-                                messages
-                            };
+                    const result = await this.account.sendDirectMessage(item.targetId, item.text, item.tempId, token);
+                    sentMessage = result?.item;
+                    if (!sentMessage?.id) break;
+                } catch (error) {
+                    if (!this.isFinalChatSendError(error)) break;
+                }
+                await this.updateOfflineOutbox(playerId, rows => rows.filter(row => row.tempId !== item.tempId));
+                if (!isCurrent()) break;
+                if (sentMessage) {
+                    if (this.accountMessagesState?.activePlayerId === item.targetId) {
+                        const remaining = outbox.slice(outbox.indexOf(item) + 1).some(row => row.targetId === item.targetId);
+                        if (!remaining && this.accountMessagesState.deliveryNotice === 'chat-offline-pending') {
+                            this.accountMessagesState.deliveryNotice = '';
                             this.renderAccountMessagesPanel();
                         }
                     }
-                } catch (err) {
-                    debugLog(`[Chat Outbox] Failed to process message ${item.tempId}`, err);
-                    item.retryCount = (item.retryCount || 0) + 1;
+                    this.applyRealtimeDirectMessage({
+                        type: 'message_sent', tempId: item.tempId, message: sentMessage, threadPlayerId: item.targetId
+                    });
+                    continue;
+                }
+                if (this.accountMessagesState?.activePlayerId === item.targetId && this.socialCenterView === 'conversation') {
+                    this.accountMessagesState = {
+                        ...this.accountMessagesState,
+                        deliveryNotice: 'chat-offline-rejected',
+                        messages: (this.accountMessagesState.messages || []).map(row => row.id === item.tempId
+                            ? { ...row, localStatus: 'rejected', isOptimistic: false } : row)
+                    };
+                    this.renderAccountMessagesPanel();
                 }
             }
-            
-            const updatedOutbox = await localforage.getItem(cacheKey).catch(() => null) || [];
-            const remaining = updatedOutbox.map(o => {
-                const match = outbox.find(item => item.tempId === o.tempId);
-                return match ? { ...o, retryCount: match.retryCount } : o;
-            }).filter(o => o.retryCount < 5);
-            await localforage.setItem(cacheKey, remaining);
-
-        } catch (err) {
-            debugLog("[Chat Outbox] Error processing outbox", err);
+        } catch (error) {
+            debugLog('[Chat Outbox] Deferred until the next connection', error);
         } finally {
             this._processingOutbox = false;
+            if (this._retryOutboxWhenIdle) {
+                this._retryOutboxWhenIdle = false;
+                void this.processOfflineOutbox();
+            }
         }
     }
 
@@ -1020,6 +1039,9 @@ class DominoGame {
             this.hideOpenRoomsModal({ restorePreviousScreen: true });
             this.showStartModal('online');
             this.showOnlineCreateFlow('open');
+            const heading = document.getElementById('online-modal-heading');
+            focusNamedOverlay(document.getElementById('online-modal'), heading,
+                () => heading?.dataset.i18n === 'online-create-title-open');
         });
         if (openLeaderboardBtn) openLeaderboardBtn.addEventListener('click', async () => {
             await this.openLeaderboardModal();
@@ -1462,6 +1484,7 @@ class DominoGame {
                 void this.loadGiftHub();
                 void this.loadDailyBonusStatus();
                 void this.ensureSocialRealtimeStarted('account-ready');
+                void this.processOfflineOutbox();
                 startMenuMusic();
             } else {
                 this.tableSkinShop = null;
@@ -4089,6 +4112,7 @@ class DominoGame {
             this.startGameInviteRefresh();
             this.closeSocialSse();
             this.scheduleSocialRefresh('messages', { delayMs: 200, reason: 'socket-reconnected' });
+            void this.processOfflineOutbox();
             if (this.socialCenterView === 'conversation') {
                 this.scheduleSocialRefresh('conversation', { delayMs: 200, reason: 'socket-reconnected' });
             }
@@ -4341,7 +4365,7 @@ class DominoGame {
         }
         return new Promise((resolve) => {
             const timeout = setTimeout(() => {
-                resolve({ ok: false, error: 'timeout', tempId });
+                resolve(null); // No acknowledgement: retry by REST with the same client message ID.
             }, 12000); // 12 seconds timeout
 
             socket.emit('dm:send', {
@@ -4454,11 +4478,14 @@ class DominoGame {
         });
     }
 
-    async sendDirectMessageWithFallback(targetId, text, tempId = '') {
+    async sendDirectMessageWithFallback(targetId, text, tempId = '', isCurrent = null) {
         const socketResponse = await this.sendSocialDirectMessage(targetId, text, tempId).catch(() => null);
-        if (socketResponse?.ok === false) {
+        if (isCurrent && !isCurrent()) throw new Error(this.t('friends-login-required'));
+        if (socketResponse?.ok === false && !isCurrent) {
             throw new Error(socketResponse.error || this.t('messages-send-failed') || this.t('chats-send-failed'));
         }
+        // For text, also confirm a negative socket acknowledgement by REST;
+        // its HTTP status distinguishes a final rejection from a transport error.
         if (socketResponse?.message || socketResponse?.item) {
             return {
                 ok: true,
@@ -4469,15 +4496,27 @@ class DominoGame {
         return this.account.sendDirectMessage(targetId, text, tempId);
     }
 
+    showQueuedChatText(targetId, tempId) {
+        const state = this.accountMessagesState;
+        if (state?.activePlayerId !== targetId || this.socialCenterView !== 'conversation') return;
+        const messages = (state.messages || []).map(row => row.id === tempId
+            ? { ...row, localStatus: 'pending', isOptimistic: true } : row);
+        this.accountMessagesState = { ...state, messages, sendLoading: false, error: '', deliveryNotice: 'chat-offline-pending' };
+        this.renderAccountMessagesPanel();
+    }
+
     async retrySendMessage(tempId) {
         const state = this.accountMessagesState || {};
         const messages = Array.isArray(state.messages) ? [...state.messages] : [];
         const index = messages.findIndex((m) => String(m.id || '').trim() === tempId);
-        if (index < 0) return;
+        if (index < 0 || messages[index].localStatus !== 'failed' || state.sendLoading) return;
 
         const message = messages[index];
         const targetId = String(state.activePlayerId || '').trim();
         if (!targetId) return;
+        const playerId = this.getCurrentAccountPlayerId();
+        const conversationIsCurrent = () => this.getCurrentAccountPlayerId() === playerId
+            && this.socialCenterView === 'conversation' && this.accountMessagesState?.activePlayerId === targetId;
 
         messages[index] = {
             ...message,
@@ -4492,12 +4531,16 @@ class DominoGame {
         };
         this.renderAccountMessagesPanel();
 
-        void this.addMessageToOutbox(targetId, message.text, tempId);
-
         try {
-            const result = await this.sendDirectMessageWithFallback(targetId, message.text, tempId);
+            const result = message.queueText
+                ? await this.sendOrQueueChatText(playerId, targetId, message.text, tempId)
+                : await this.sendDirectMessageWithFallback(targetId, message.text, tempId);
+            if (!conversationIsCurrent()) return;
+            if (result?.queued) {
+                this.showQueuedChatText(targetId, tempId);
+                return;
+            }
             const sentMessage = result?.item || message;
-            void this.removeMessageFromOutbox(tempId);
             const latestMessages = Array.isArray(this.accountMessagesState?.messages) ? [...this.accountMessagesState.messages] : [];
             const tempIndex = latestMessages.findIndex((row) => String(row?.id || '').trim() === tempId);
             if (tempIndex >= 0) {
@@ -4520,20 +4563,23 @@ class DominoGame {
                 threadPlayerId: targetId
             });
         } catch (err) {
+            if (!conversationIsCurrent()) return;
+            const rejected = message.queueText && this.isFinalChatSendError(err);
             const latestMessages = Array.isArray(this.accountMessagesState?.messages) ? [...this.accountMessagesState.messages] : [];
             const tempIndex = latestMessages.findIndex((row) => String(row?.id || '').trim() === tempId);
             if (tempIndex >= 0) {
                 latestMessages[tempIndex] = {
                     ...latestMessages[tempIndex],
                     isOptimistic: false,
-                    localStatus: 'failed'
+                    localStatus: rejected ? 'rejected' : 'failed'
                 };
             }
             this.accountMessagesState = {
                 ...(this.accountMessagesState || {}),
                 messages: latestMessages,
                 sendLoading: false,
-                error: err?.message || this.t('messages-send-failed') || this.t('chats-send-failed')
+                deliveryNotice: rejected ? 'chat-offline-rejected' : 'chats-send-failed',
+                error: this.t(rejected ? 'chat-offline-rejected' : 'chats-send-failed')
             };
             this.renderAccountMessagesPanel();
             this.renderer.showMessage(err?.message || this.t('messages-send-failed'), 1800);
@@ -5122,6 +5168,11 @@ class DominoGame {
             const mergedVal = preferFresh ? { ...current, ...message } : { ...message, ...current };
             const finalId = (!String(existingKey).startsWith('temp-') && String(id).startsWith('temp-')) ? existingKey : id;
             mergedVal.readAt = message.readAt || current.readAt || this._directMessageReadReceipts?.get(finalId) || null;
+            if (String(existingKey).startsWith('temp-') && !String(finalId).startsWith('temp-')) {
+                mergedVal.id = finalId;
+                mergedVal.isOptimistic = false;
+                mergedVal.localStatus = 'sent';
+            }
             merged.set(finalId, mergedVal);
         };
 
@@ -5766,6 +5817,7 @@ class DominoGame {
                 ? currentState.activePlayerProfile : cachedPeerForNewPlayerId,
             messages: currentActiveId === playerId ? (Array.isArray(currentState.messages) ? currentState.messages : []) : [],
             conversationLoading: shouldShowLoading,
+            deliveryNotice: currentActiveId === playerId ? currentState.deliveryNotice || '' : '',
             error: ''
         };
         this.renderAccountMessagesPanel();
@@ -6176,6 +6228,12 @@ class DominoGame {
 
         const isAuthed = this.hasAuthenticatedAccount();
         const state = this.accountMessagesState || {};
+        const deliveryNotice = document.getElementById('chat-delivery-status');
+        if (deliveryNotice) {
+            const copy = this.hasAuthenticatedAccount() && state.deliveryNotice ? this.t(state.deliveryNotice) : '';
+            if (deliveryNotice.textContent !== copy) deliveryNotice.textContent = copy;
+            deliveryNotice.hidden = !copy;
+        }
         const threads = Array.isArray(state.threads) ? state.threads : [];
         const activePlayerId = String(state.activePlayerId || '').trim();
         const activeThread = threads.find((thread) => String(thread?.player?.id || thread?.playerId || thread?.id || '').trim() === activePlayerId) || null;
@@ -6350,8 +6408,8 @@ class DominoGame {
                     }
 
                     const mine = String(message.senderPlayerId || '') === currentPlayerId;
-                    const optimistic = Boolean(message.isOptimistic || message.localStatus === 'sending');
-                    const isFailed = message.localStatus === 'failed';
+                    const optimistic = Boolean(message.isOptimistic || ['sending', 'pending'].includes(message.localStatus));
+                    const isFailed = ['failed', 'rejected'].includes(message.localStatus);
                     const row = document.createElement('div');
                     row.className = `message-row ${mine ? 'is-self' : 'is-other'}${optimistic ? ' is-pending' : ''}${isFailed ? ' is-failed' : ''}`;
 
@@ -6490,7 +6548,15 @@ class DominoGame {
                         
                         if (status === 'sending' || status === 'pending') {
                             checks.className = 'message-checks is-pending';
+                            const caption = this.t(status === 'pending' ? 'chat-offline-pending' : 'chat-sending');
+                            checks.setAttribute('aria-label', caption);
+                            checks.title = caption;
                             checks.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.5-13v4.793l2.854 2.853a.5.5 0 0 1-.708.708L7.5 8.5V3a.5.5 0 0 1 1 0z"/></svg>`;
+                        } else if (status === 'rejected') {
+                            checks.className = 'message-checks is-failed';
+                            checks.title = this.t('chat-offline-rejected');
+                            checks.setAttribute('aria-label', checks.title);
+                            checks.textContent = '⚠';
                         } else if (status === 'failed') {
                             checks.className = 'message-checks is-failed';
                             checks.style.cursor = 'pointer';
@@ -6582,7 +6648,8 @@ class DominoGame {
             sendBtn.dataset.bound = '1';
             sendBtn.addEventListener('click', async () => {
                 const targetId = String(this.accountMessagesState?.activePlayerId || '').trim();
-                const conversationIsCurrent = () => this.socialCenterView === 'conversation' && this.accountMessagesState?.activePlayerId === targetId;
+                const conversationIsCurrent = () => this.socialCenterView === 'conversation' && this.accountMessagesState?.activePlayerId === targetId
+                    && this.getCurrentAccountPlayerId() === currentPlayerId;
                 const text = String(messageInput.value || '').trim();
                 if (!targetId || !text) return;
                 if (this._socialSocket && this._socialSocket.connected) {
@@ -6592,6 +6659,7 @@ class DominoGame {
                 const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
                 const tempMessage = {
                     id: tempId,
+                    clientMessageId: tempId,
                     senderPlayerId: currentPlayerId,
                     receiverPlayerId: targetId,
                     text,
@@ -6606,6 +6674,7 @@ class DominoGame {
                     } : null,
                     receiver: this.accountMessagesState?.activePlayerProfile || null,
                     isOptimistic: true,
+                    queueText: true,
                     localStatus: 'sending'
                 };
                 const messagesBeforeSend = Array.isArray(this.accountMessagesState?.messages) ? [...this.accountMessagesState.messages] : [];
@@ -6614,17 +6683,21 @@ class DominoGame {
                     ...(this.accountMessagesState || {}),
                     messages: messagesBeforeSend,
                     sendLoading: true,
+                    deliveryNotice: '',
                     error: ''
                 };
                 this.upsertMessageThreadFromMessage(tempMessage, targetId);
                 this.renderAccountMessagesPanel();
-                void this.addMessageToOutbox(targetId, text, tempId);
                 messageInput.value = '';
                 this.syncSendAndVoiceBtnVisibility();
                 try {
-                    const result = await this.sendDirectMessageWithFallback(targetId, text, tempId);
+                    const result = await this.sendOrQueueChatText(currentPlayerId, targetId, text, tempId);
+                    if (result?.queued) {
+                        if (conversationIsCurrent()) this.showQueuedChatText(targetId, tempId);
+                        return;
+                    }
+                    if (this.getCurrentAccountPlayerId() !== currentPlayerId) return;
                     const sentMessage = result?.item || tempMessage;
-                    void this.removeMessageFromOutbox(tempId);
                     if (!conversationIsCurrent()) {
                         this.applyRealtimeDirectMessage({ type: 'message_sent', tempId, message: sentMessage, threadPlayerId: targetId });
                         return;
@@ -6660,23 +6733,26 @@ class DominoGame {
                     this.renderer.showMessage(this.t('messages-sent') || this.t('chats-sent'), 1400);
                 } catch (err) {
                     if (!conversationIsCurrent()) return;
+                    const rejected = this.isFinalChatSendError(err);
+                    const errorText = this.t(rejected ? 'chat-offline-rejected' : 'chats-send-failed');
                     const messages = Array.isArray(this.accountMessagesState?.messages) ? [...this.accountMessagesState.messages] : [];
                     const tempIndex = messages.findIndex((row) => String(row?.id || '').trim() === tempId);
                     if (tempIndex >= 0) {
                         messages[tempIndex] = {
                             ...messages[tempIndex],
                             isOptimistic: false,
-                            localStatus: 'failed'
+                            localStatus: rejected ? 'rejected' : 'failed'
                         };
                     }
                     this.accountMessagesState = {
                         ...(this.accountMessagesState || {}),
                         messages,
                         sendLoading: false,
-                        error: err?.message || this.t('messages-send-failed') || this.t('chats-send-failed')
+                        deliveryNotice: rejected ? 'chat-offline-rejected' : 'chats-send-failed',
+                        error: errorText
                     };
                     this.renderAccountMessagesPanel();
-                    this.renderer.showMessage(err?.message || this.t('messages-send-failed') || this.t('chats-send-failed'), 1800);
+                    this.renderer.showMessage(errorText, 1800);
                 } finally {
                     if (conversationIsCurrent()) {
                         this.accountMessagesState = { ...(this.accountMessagesState || {}), sendLoading: false };
@@ -6967,6 +7043,35 @@ class DominoGame {
         return fallback;
     }
 
+    isCosmeticPurchaseOutcomeUnknown(error) {
+        const status = Number(error?.httpStatus);
+        return !status || status === 408 || status >= 500;
+    }
+
+    async refreshCosmeticPurchase(owner, kind, key) {
+        if (this.getCosmeticAccountId() !== owner) return false;
+        try {
+            // Reconcile from ownership and the current wallet. Never send the purchase again.
+            const catalog = await this.account.platformRequest('/economy/cosmetics/' + kind + '-skins');
+            const items = kind === 'tile' ? catalog?.tileSkins : catalog?.tableSkins;
+            const wallet = catalog?.wallet;
+            if (this.getCosmeticAccountId() !== owner || !Array.isArray(items) ||
+                !Object.hasOwn(catalog, 'equippedKey') || this.cosmeticSpendableBalance(wallet) === null) return false;
+            if (kind === 'tile') this.tileSkinShop = catalog;
+            else this.tableSkinShop = catalog;
+            if (this.tileSkinShop && this.tileSkinOwner === owner) this.tileSkinShop = { ...this.tileSkinShop, wallet };
+            if (this.tableSkinShop) this.tableSkinShop = { ...this.tableSkinShop, wallet };
+            this.accountDetails = { ...(this.accountDetails || {}), wallet };
+            this.accountProfile = { ...this.accountProfile, coins: wallet.balance, wallet };
+            this.coinShopStatus = { ...(this.coinShopStatus || {}), wallet };
+            this.syncStartAuthButton();
+            return items.some(row => row.key === key && row.owned === true);
+        } catch (err) {
+            debugLog('Cosmetic receipt refresh unavailable:', err);
+            return false;
+        }
+    }
+
     getProfileTableSkinEntries() {
         const owned = this.getTableSkinCatalogEntries().filter((skin) => Boolean(skin?.owned));
         const equippedKey = this.accountProfile?.tableSkinKey || this.tableSkinShop?.equippedKey || null;
@@ -7106,8 +7211,11 @@ class DominoGame {
             this.applyActiveTableSkin();
             this.syncStartAuthButton();
         } catch (err) {
+            const uncertain = buy && this.isCosmeticPurchaseOutcomeUnknown(err);
+            const owned = uncertain && await this.refreshCosmeticPurchase(owner, 'tile', skin.key);
             if (this.getCosmeticAccountId() === owner) {
-                this.tileSkinActionStatus = this.cosmeticActionError(err, buy ? 'coin-shop-skin-buy-failed' : 'coin-shop-skin-equip-failed');
+                this.tileSkinActionStatus = owned ? 'coin-shop-skin-owned'
+                    : uncertain ? 'cosmetic-purchase-pending' : this.cosmeticActionError(err, buy ? 'coin-shop-skin-buy-failed' : 'coin-shop-skin-equip-failed');
             }
         } finally {
             this.tileSkinBusy = false;
@@ -8111,8 +8219,13 @@ class DominoGame {
             this.tableSkinActionStatus = result?.alreadyOwned ? 'coin-shop-skin-owned' : 'coin-shop-skin-purchased';
             this.renderer.showMessage(this.t(this.tableSkinActionStatus), 1800);
         } catch (err) {
-            this.tableSkinActionStatus = this.cosmeticActionError(err, 'coin-shop-skin-buy-failed');
-            this.renderer.showMessage(this.t(this.tableSkinActionStatus), 2000);
+            const uncertain = this.isCosmeticPurchaseOutcomeUnknown(err);
+            const owned = uncertain && await this.refreshCosmeticPurchase(owner, 'table', skinKey);
+            if (this.getCosmeticAccountId() === owner) {
+                this.tableSkinActionStatus = owned ? 'coin-shop-skin-owned' : uncertain ? 'cosmetic-purchase-pending'
+                    : this.cosmeticActionError(err, 'coin-shop-skin-buy-failed');
+                this.renderer.showMessage(this.t(this.tableSkinActionStatus), 2000);
+            }
         } finally {
             this.tableSkinBusy = false;
             this.renderCoinShopModal();
@@ -10989,8 +11102,8 @@ class DominoGame {
             const existingIndex = existingMessages.findIndex((row) => String(row?.id || '').trim() === String(normalizedMessage.id || '').trim());
             const optimisticIndex = existingMessages.findIndex((row) => {
                 if (!row?.isOptimistic) return false;
-                if (normalizedMessage.tempId && String(row?.id || '').trim() === String(normalizedMessage.tempId).trim()) {
-                    return true;
+                if (normalizedMessage.tempId) {
+                    return String(row?.id || '').trim() === String(normalizedMessage.tempId).trim();
                 }
                 const sameSender = String(row?.senderPlayerId || '').trim() === String(normalizedMessage.senderPlayerId || '').trim();
                 const sameReceiver = String(row?.receiverPlayerId || '').trim() === String(normalizedMessage.receiverPlayerId || '').trim();
@@ -12298,6 +12411,7 @@ class DominoGame {
                     <div class="chat-messages-list" id="account-messages-conversation-list"></div>
                 </div>
 
+                <p id="chat-delivery-status" class="chat-delivery-status" role="status" hidden></p>
                 <div class="chat-compose-area">
                     <button type="button" class="composer-attach-btn" aria-label="Attach">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
@@ -14532,6 +14646,12 @@ class DominoGame {
                 : 'online-modal-title';
         title.dataset.i18n = key;
         title.textContent = this.t(key);
+        const description = document.getElementById('online-modal-description');
+        if (description) {
+            const descriptionKey = mode === 'create-open' ? 'online-modal-desc-open' : 'online-modal-desc';
+            description.dataset.i18n = descriptionKey;
+            description.textContent = this.t(descriptionKey);
+        }
     }
 
     showOnlineCreateFlow(visibility = 'closed') {

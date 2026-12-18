@@ -58,6 +58,14 @@ test('Public lobby separates no matches from empty, resets search, retains focus
     await create.click();
     await expect(modal).not.toHaveClass(/\bactive\b/);
     expect(await page.evaluate(()=>window.game.onlineRoomVisibility)).toBe('open');
+    const creation=page.locator('#online-modal');
+    await expect(creation.locator('#online-modal-description')).toContainText('Стол появится в общем списке');
+    await expect(creation.locator('#online-modal-heading')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    for(let i=0;i<15;i++) {
+        expect(await creation.evaluate(el=>el.contains(document.activeElement))).toBe(true);
+        await page.keyboard.press('Tab');
+    }
 });
 
 test('Refresh keeps keyboard focus, flags known stale data, and closed lobby ignores late responses',async({page})=>{
@@ -97,4 +105,21 @@ test('AZ: no open tables and a service error are distinct; Retry restores a real
     await page.evaluate(()=>{window.roomsVisit.fail=false;});
     await modal.getByRole('button',{name:'Yenidən yoxla'}).click();
     await expect(modal.getByRole('heading',{name:'Açıq otaq yoxdur'})).toBeVisible();
+});
+
+for(const language of ['ru','az']) test('A 320px public lobby keeps title and seat names clear with actual 2× text ('+language+')',async({page},info)=>{
+    await openLobby(page,{width:320,height:712},language);
+    const first=page.locator('.open-room-card').first(); await expect(first).toBeVisible();
+    const labels=page.locator('#open-rooms-heading, #open-rooms-create-btn, .open-room-owner, .open-room-join-btn');
+    await labels.evaluateAll(nodes=>{
+        const sizes=nodes.map(node=>parseFloat(getComputedStyle(node).fontSize));
+        nodes.forEach((node,index)=>node.style.setProperty('font-size',sizes[index]*2+'px','important'));
+    });
+    const title=await page.locator('#open-rooms-heading').boundingBox();
+    const button=await page.locator('#open-rooms-create-btn').boundingBox();
+    expect(title.x+title.width<=button.x+.5 || title.y+title.height<=button.y+.5).toBe(true);
+    expect(button.x+button.width).toBeLessThanOrEqual(320);
+    const owner=first.locator('.open-room-owner');
+    expect(await owner.evaluate(node=>node.clientWidth>=node.scrollWidth && parseFloat(getComputedStyle(node).fontSize)>=24)).toBe(true);
+    await page.screenshot({path:info.outputPath('public-lobby-'+language+'-200-percent.png')});
 });

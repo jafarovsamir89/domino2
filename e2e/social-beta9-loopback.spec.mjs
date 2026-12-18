@@ -182,6 +182,109 @@ test.describe("Real isolated social contract", () => {
     } finally { await f.close(); }
   });
 
+  test("restores a queued text once after an offline send", async ({ browser }) => {
+    const f = await fixture(browser);
+    try {
+      const idA = await f.peerId("A"), idB = await f.peerId("B");
+      const friendship = (await f.request("A", "/social/friends/request", { playerId: idB })).body.item;
+      if (friendship.status === "pending") await f.request("B", "/social/friends/" + friendship.id + "/accept", {});
+      const a = await f.boot("A", false);
+      await openFriends(a);
+      const friend = a.locator("#social-center-modal #friends-list .friend-card").filter({ hasText: "QA Bravo" });
+      await friend.locator(".message-action-btn").click();
+      const input = a.locator("#account-message-input");
+      const text = "Сообщение из офлайна для QA";
+      const row = a.locator("#account-messages-conversation-list .message-row").filter({ hasText: text });
+      const stored = async () => (await f.request("B", "/social/messages/" + idA)).body.items.filter(m => m.text === text);
+
+      await a.context().setOffline(true);
+      await expect.poll(() => a.evaluate(() => navigator.onLine)).toBe(false);
+      await input.fill(text);
+      await input.press("Enter");
+      await expect(row.locator("[aria-label*=очереди]")).toBeVisible();
+      expect(await stored()).toHaveLength(0);
+      const queued = () => a.evaluate(id => localforage.getItem("chat_outbox_" + id), idA);
+      expect(await queued()).toMatchObject([{ targetId: idB, text }]);
+      // Deliberately reproduce a stale profile during an account switch: the
+      // browser still shows Alpha, but the storage now contains Catalog's token.
+      const tokenA = process.env.DOMINO_SESSION_A, tokenOther = process.env.DOMINO_SESSION_CATALOG;
+      await a.evaluate(token => localStorage.setItem("dominoPlatformSessionToken", token), tokenOther);
+      const observedPosts = [];
+      a.on("request", request => {
+        if (request.method() === "POST" && request.url().endsWith("/social/messages/" + idB)) observedPosts.push(request);
+      });
+      await a.context().setOffline(false);
+      await a.evaluate(() => window.game.processOfflineOutbox());
+      await expect.poll(() => a.evaluate(() => Boolean(window.game._processingOutbox))).toBe(false);
+      expect(observedPosts).toHaveLength(0);
+      expect(await queued()).toHaveLength(1);
+      await a.evaluate(token => localStorage.setItem("dominoPlatformSessionToken", token), tokenA);
+      await a.context().setOffline(true);
+      await expect.poll(() => a.evaluate(() => navigator.onLine)).toBe(false);
+      await a.context().setOffline(false);
+      await expect.poll(async () => (await stored()).length, { timeout: 6000 }).toBe(1);
+      await expect(row.locator(".message-checks.is-sent")).toBeVisible();
+      // Another disconnect/recovery must neither resend the text nor duplicate its bubble.
+      await a.context().setOffline(true);
+      await a.context().setOffline(false);
+      await a.reload();
+      await expect.poll(() => a.evaluate(() => window.game?.hasAuthenticatedAccount())).toBe(true);
+      await openFriends(a);
+      await friend.locator(".message-action-btn").click();
+      await expect(row).toHaveCount(1);
+      expect(await stored()).toHaveLength(1);
+    } finally { await f.close(); }
+  });
+
+
+  test("a queued text rejected by a block never replays after unblocking", async ({ browser }) => {
+    const f = await fixture(browser);
+    try {
+      const idA = await f.peerId("A"), idB = await f.peerId("B");
+      const friendship = (await f.request("A", "/social/friends/request", { playerId: idB })).body.item;
+      if (friendship.status === "pending") await f.request("B", "/social/friends/" + friendship.id + "/accept", {});
+      const a = await f.boot("A", false), b = await f.boot("B");
+      await openFriends(a);
+      await openFriends(b);
+      const card = (p, name) => p.locator("#social-center-modal #friends-list .friend-card").filter({ hasText:name });
+      await card(a, "QA Bravo").locator(".message-action-btn").click();
+      await card(b, "QA Alpha").locator(".message-action-btn").click();
+      const text = "Отложенный QA текст, который блокируют";
+      const input = a.locator("#account-message-input");
+      await a.context().setOffline(true);
+      await expect.poll(() => a.evaluate(() => navigator.onLine)).toBe(false);
+      await input.fill(text);
+      await input.press("Enter");
+      const row = a.locator("#account-messages-conversation-list .message-row").filter({ hasText:text });
+      await expect(row.locator("[aria-label*=очереди]")).toBeVisible();
+      await b.locator("#chat-header-block-btn").click();
+      await expect(b.locator("#account-message-input")).toBeDisabled();
+      // The sender was disconnected during the block event; authoritative REST
+      // rejection, not cached client state, decides whether to replay queued text.
+      const attempt = a.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/social/messages/" + idB));
+      await a.context().setOffline(false);
+      expect((await attempt).status()).toBe(403);
+      await expect.poll(() => a.evaluate(id => localforage.getItem("chat_outbox_" + id), idA)).toEqual([]);
+      await expect(a.locator("#chat-delivery-status").filter({ hasText:/Сообщение не отправлено. Возможно, этот чат/ })).toBeVisible();
+      await b.locator("#chat-header-block-btn").click();
+      await expect(b.locator("#account-message-input")).toBeEnabled();
+      await a.context().setOffline(true);
+      await a.context().setOffline(false);
+      await a.evaluate(() => window.game.processOfflineOutbox());
+      const stored = (await f.request("B", "/social/messages/" + idA)).body.items;
+      expect(stored.some(message => message.text === text)).toBe(false);
+      // Removing the friend through the real Friends tab already works;
+      // keep it covered on both participants rather than redesigning it.
+      await b.locator("#account-messages-back-btn").click();
+      await card(b, "QA Alpha").locator(".remove-action-btn").click();
+      await expect(card(b, "QA Alpha")).toHaveCount(0);
+      for (const [who, id] of [["A", idB], ["B", idA]]) {
+        const list = (await f.request(who, "/social/friends")).body.accepted;
+        expect(list.some(item => item.friend.id === id)).toBe(false);
+      }
+    } finally { await f.close(); }
+  });
+
   test("accept a friend's room invitation through Mail and start on the same table", async ({ browser }) => {
     test.setTimeout(80_000);
     const f = await fixture(browser);

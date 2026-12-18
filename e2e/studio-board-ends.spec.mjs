@@ -166,9 +166,10 @@ for (const konva of [true,false]) test(`a fixed-camera preview lands within 2 CS
             const valid=b.getValidMoves(pack);
             for (const m of valid) {
                 if(valid.filter(v=>v.tileIndex===m.tileIndex).length<2) continue;
-                const t=pack[m.tileIndex], first=g.renderer.inspectEndPlacement(b,m.openEndIndex,t);
+                const t=pack[m.tileIndex];
+                g.hands[g.humanPlayerIndex]=[t,...pack.filter(x=>x!==t&&!x.isDouble).slice(0,5)];g.renderState();
+                const first=g.renderer.inspectEndPlacement(b,m.openEndIndex,t);
                 if(!first?.rect) continue;
-                g.hands[g.humanPlayerIndex]=[t,...pack.filter(x=>x!==t).slice(0, 5)];g.renderState();
                 return { before:b.nodes.length, index:m.openEndIndex, id:t.id };
             }
         }
@@ -238,4 +239,24 @@ test('640×360: the four-seat rack leaves both the Qoşa control and the table r
     expect(hit).toMatchObject({visible:true,hit:true,noPageOverflow:true});expect(hit.boardHeight).toBeGreaterThan(44);
     await button.tap();
     await expect.poll(()=>page.evaluate(()=>{const g=window.game;return [g.board.nodes.length,g.teamScores[g.getTeam(g.humanPlayerIndex)]];})).toEqual([3,before+10]);
+});
+
+test('while Qoşa can change the rack, previewing a regular two-end bone never promises a screen point',async({page})=>{
+    await boot(page,{width:640,height:360},'side');
+    await page.evaluate(async()=>{
+        const {Tile}=await import('/js/model.js'),g=window.game;
+        g.board=new g.board.constructor();g.board.placeFirst(new Tile(1,2));
+        g.board.placeTile(new Tile(1,3),g.board.openEnds.findIndex(e=>e.value===1));
+        g.hands[g.humanPlayerIndex]=[[2,3],[2,2],[3,3],[0,0]].map(([a,b])=>new Tile(a,b));
+        g.renderState();
+    });
+    await expect(page.locator('#gosha-btn')).toBeVisible();
+    await page.locator(tile).press('Enter');
+    await expect(page.locator(ends)).toHaveCount(2);
+    for(const button of await page.locator(ends).all()){
+        await button.focus();
+        await expect(page.locator('.board-choice-caption .board-placement-print')).toBeVisible();
+        await expect(page.locator('.board-placement-ghost')).toHaveCount(0);
+    }
+    expect(await page.evaluate(()=>window.game.board.nodes.length)).toBe(2);
 });

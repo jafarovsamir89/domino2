@@ -23,6 +23,7 @@ const ASSETS = [
     '/js/app.js?v=baku-9-android',
     '/js/practice-guide.js',
     '/js/android-back.js',
+    '/js/overlay-keyboard.js',
     '/js/sound-reactions.js',
     '/js/gift-studio.js',
     '/js/cosmetics-catalog.js',

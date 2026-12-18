@@ -8036,6 +8036,14 @@ body.is-reconnecting .hand-container {
 }
 
 /* Bottom Composer Footer bar */
+.chat-delivery-status {
+    margin: 0;
+    padding: 6px 14px;
+    color: var(--text);
+    font-size: .8rem;
+    line-height: 1.25;
+}
+
 .chat-compose-area {
     display: flex;
     align-items: center;

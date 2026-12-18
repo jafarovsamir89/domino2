@@ -1,3 +1,4 @@
+import { focusNamedOverlay } from './overlay-keyboard.js';
 import { KonvaBoardRenderer, getBoardFrameInsets } from './konvaBoardRenderer.js?v=club-board-9';
 
 import { initClubTable, updateClubHud, decorateClubSeat, buildClubReceipt, syncClubInspector } from './club-table.js';
@@ -999,6 +1000,15 @@ export class Renderer {
             : this.boardEl.querySelector(`.board-layout [data-node-id="${parentId}"] > .board-tile`)?.getBoundingClientRect();
         const result = { a: next.displayA, b: next.displayB, orientation: next.orientation, rect: null };
         if (!r || !parent || !this._lastScale) return result;
+        // In landscape Qoşa can consume an entire rack row. A regular move near
+        // this offer can change the height of the stage even with unchanged bounds.
+        // Don't promise a screen point if a combo control may disappear or appear.
+        if (this.app.mode !== 'classic101') {
+            const handAfter = this.app.getHumanHandForRender().filter(t => t?.id !== tile.id);
+            if (document.querySelector('#game-screen #gosha-btn')
+                || handAfter.filter(t => t.isDouble).length >= 2
+                    && (this.app.network?.isMultiplayer || clone.getGoshaCombo(handAfter))) return result;
+        }
         const swap = next.orientation !== parent.orientation;
         const width = swap ? r.height : r.width, height = swap ? r.width : r.height;
         const cx = r.left + r.width / 2 + (next.x - parent.x) * this._lastScale;
@@ -1540,7 +1550,11 @@ export class Renderer {
         }
         if (action) action.style.display = 'none';
         const screen = document.getElementById('round-end-screen');
-        if (screen) screen.classList.add('active');
+        if (screen) {
+            const justOpened = !screen.classList.contains('active');
+            screen.classList.add('active');
+            if (this.clubTable && justOpened) focusNamedOverlay(screen, title);
+        }
     }
 
     clearTimeoutForfeitUi() {
