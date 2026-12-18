@@ -1,0 +1,149 @@
+name: Studio candidate · final APK home smoke
+# Only the dedicated reviewed QA ref can start this; candidate and product pushes cannot.
+on:
+  push:
+    branches: ['qa/native-studio-final-home-reviewed']
+permissions:
+  contents: read
+concurrency:
+  group: studio-final-home-smoke
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  native-home:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      # Unpinned candidate: a reviewer fills both before publishing to the gated QA ref.
+      SOURCE_REV: "d658d5bb610c5569a8d5316cb8e307bf242d47ae"
+      SOURCE_TREE: "a8d20dc19fa1ed8c9547f55c8aeec1a1b5229ebf"
+      STUDIO_NAME: "1.23.0-studio-test"
+      STUDIO_CODE: "32"
+      API: "36"
+      ANDROID_SERIAL: emulator-5554
+      STUDIO_PACKAGE: az.simplesoft.dominotelefon.studio
+      PUBLIC_REPO: https://github.com/jafarovsamir89/domino2.git
+    steps:
+      - name: Require reviewed immutable source pins
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = jafarovsamir89/domino2
+          test "$GITHUB_REF" = refs/heads/qa/native-studio-final-home-reviewed
+          [[ "$SOURCE_REV" =~ ^[0-9a-f]{40}$ && "$SOURCE_TREE" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "STOP: specify a reviewed commit and Git tree before publishing to the gated QA branch." >&2; exit 1;
+          }
+          [[ "$STUDIO_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-studio-test$ && "$STUDIO_CODE" =~ ^[1-9][0-9]{0,7}$ ]]
+          (( STUDIO_CODE >= 32 ))
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Read product source and QA probe separately
+        run: |
+          set -euo pipefail
+          git init -q "$RUNNER_TEMP/product"
+          git -C "$RUNNER_TEMP/product" fetch --no-tags --depth 1 "$PUBLIC_REPO" "$SOURCE_REV"
+          git -C "$RUNNER_TEMP/product" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/product" rev-parse HEAD)" = "$SOURCE_REV"
+          test "$(git -C "$RUNNER_TEMP/product" rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
+          test -z "$(git -C "$RUNNER_TEMP/product" status --porcelain)"
+          git init -q "$RUNNER_TEMP/qa-meta"
+          git -C "$RUNNER_TEMP/qa-meta" fetch --no-tags --depth 1 "$PUBLIC_REPO" "$GITHUB_SHA"
+          test "$(git -C "$RUNNER_TEMP/qa-meta" rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/qa-probe"
+          for file in native-back-evidence.mjs studio-final-home-probe.mjs; do
+            git -C "$RUNNER_TEMP/qa-meta" show "$GITHUB_SHA:scripts/qa/$file" > "$RUNNER_TEMP/qa-probe/$file"
+            node --check "$RUNNER_TEMP/qa-probe/$file"
+          done
+      - name: Build and seal isolated Studio debug APK
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          cd "$RUNNER_TEMP/product"
+          npm ci --no-audit --no-fund
+          node scripts/prepare-studio-android.mjs "$RUNNER_TEMP/studio-build" "$STUDIO_CODE"
+          node scripts/qa/studio-release-gate.mjs "$RUNNER_TEMP/studio-build" "$STUDIO_CODE"
+          grep -F "name=\"domino-studio-source\" content=\"$SOURCE_REV\"" "$RUNNER_TEMP/studio-build/www/index.html" >/dev/null
+          cd "$RUNNER_TEMP/studio-build/android"
+          bash gradlew --no-daemon assembleDebug
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          test -x "$AAPT"
+          TOOLS="$(dirname "$AAPT")"
+          APK="$RUNNER_TEMP/studio-build/android/app/build/outputs/apk/debug/app-debug.apk"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/studio.badging"
+          grep -F "package: name='$STUDIO_PACKAGE' versionCode='$STUDIO_CODE' versionName='$STUDIO_NAME'" "$RUNNER_TEMP/studio.badging" >/dev/null
+          grep -Fx 'application-debuggable' "$RUNNER_TEMP/studio.badging" >/dev/null
+          "$AAPT" dump permissions "$APK" > "$RUNNER_TEMP/studio.permissions"
+          allowed="uses-permission: name='$STUDIO_PACKAGE.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"
+          unexpected="$(grep '^uses-permission' "$RUNNER_TEMP/studio.permissions" | grep -Fxv "$allowed" || true)"
+          test -z "$unexpected" || { echo 'Unexpected permission on isolated Studio APK.' >&2; exit 1; }
+          "$TOOLS/apksigner" verify "$APK"
+          "$TOOLS/zipalign" -c 4 "$APK"
+          unzip -p "$APK" assets/public/index.html |
+            grep -F "name=\"domino-studio-source\" content=\"$SOURCE_REV\"" >/dev/null
+          sha="$(sha256sum "$APK" | cut -d ' ' -f1)"
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+          printf 'STUDIO_APK_SHA256=%s\n' "$sha" >> "$GITHUB_ENV"
+      - name: Boot a fresh Android 16 emulator on KVM
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          SDK="$ANDROID_HOME"
+          SDKM="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          if [[ -z "$SDKM" ]]; then SDKM="$(command -v sdkmanager)"; fi
+          test -x "$SDKM"
+          IMAGE="system-images;android-$API;google_apis;x86_64"
+          "$SDKM" --sdk_root="$SDK" --install "platform-tools" "emulator" "$IMAGE"
+          export ANDROID_SDK_ROOT="$SDK"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$(dirname "$SDKM"):$PATH"
+          printf '%s\n' "$SDK/platform-tools" "$SDK/emulator" "$(dirname "$SDKM")" >> "$GITHUB_PATH"
+          emulator -accel-check
+          unset ANDROID_SDK_HOME ANDROID_EMULATOR_HOME ANDROID_PREFS_ROOT
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" "$HOME/.android/avd"
+          avdmanager create avd --force --name studio-final --package "$IMAGE" --device pixel_6 --path "$ANDROID_AVD_HOME/studio-final.avd" <<< no
+          if [[ ! -s "$ANDROID_AVD_HOME/studio-final.ini" && -s "$HOME/.android/avd/studio-final.ini" ]]; then
+            cp "$HOME/.android/avd/studio-final.ini" "$ANDROID_AVD_HOME/studio-final.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/studio-final.avd/config.ini"
+          if ! emulator -list-avds | grep -Fx studio-final; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/studio-final.avd\ntarget=android-%s\n' "$ANDROID_AVD_HOME" "$API" > "$ANDROID_AVD_HOME/studio-final.ini"
+            emulator -list-avds | grep -Fx studio-final
+          fi
+          adb start-server
+          emulator -avd studio-final -port 5554 -accel on -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -cores 2 -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          EMU_PID=$!
+          for i in $(seq 1 90); do
+            kill -0 "$EMU_PID" || { echo "Emulator exited before boot" >&2; exit 1; }
+            if [[ "$(adb get-state 2>/dev/null || true)" == device ]]; then break; fi
+            sleep 2
+          done
+          timeout 3 adb wait-for-device
+          timeout 180 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$API"
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+      - name: Install sealed bytes and verify guest, tester login and menu
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/studio-build/android/app/build/outputs/apk/debug/app-debug.apk"
+          test "$(sha256sum "$APK" | cut -d ' ' -f1)" = "$STUDIO_APK_SHA256"
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          adb install "$APK" > "$RUNNER_TEMP/studio.install"
+          grep -Fx Success "$RUNNER_TEMP/studio.install" >/dev/null
+          node "$RUNNER_TEMP/qa-probe/studio-final-home-probe.mjs" | tee "$RUNNER_TEMP/studio-home.jsonl"
+      - name: Summarize bounded evidence and stop the emulator
+        if: always()
+        run: |
+          printf 'Studio Android %s · code %s · source %s · tree %s\n' "$API" "$STUDIO_CODE" "$SOURCE_REV" "$SOURCE_TREE" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$RUNNER_TEMP/studio-home.jsonl" ]]; then
+            printf '\n~~~~jsonl\n' >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^\{"suite":"studio-final-home",' "$RUNNER_TEMP/studio-home.jsonl" >> "$GITHUB_STEP_SUMMARY" || true
+            printf '~~~~\n' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Native home evidence absent: not verified.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if command -v adb >/dev/null; then timeout 5 adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true; fi
