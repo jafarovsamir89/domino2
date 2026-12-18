@@ -1,4 +1,6 @@
 // Unlaunched QA draft. Read game state only; all gameplay uses existing DOM controls.
+import {randomUUID} from 'node:crypto';
+
 const SOURCE='d658d5bb610c5569a8d5316cb8e307bf242d47ae';
 const TREE='a8d20dc19fa1ed8c9547f55c8aeec1a1b5229ebf';
 const PKG='az.simplesoft.dominotelefon.studio';
@@ -70,9 +72,45 @@ function clickAt(selector) {
     return {now};
 }
 
+function queuePracticeClick({key,ticket}) {
+    const selector='#start-screen.active #quick-practice-btn';
+    const usable=el=>!!el?.isConnected && !!el.getClientRects().length && !el.disabled &&
+        !el.closest('[hidden],[inert],.is-hidden') && getComputedStyle(el).visibility==='visible';
+    const button=document.querySelector(selector);
+    if (!usable(button)) return 'CONTROL_UNAVAILABLE';
+    if (window[key]) return 'REQUEST_ALREADY_PRESENT';
+    const request={ticket,phase:'QUEUED'};
+    window[key]=request;
+    // Return the queue receipt without waiting for the application's click
+    // listeners or the first game render. This never retries the action.
+    window.setTimeout(()=>{
+        if (document.querySelector(selector)!==button || !usable(button)) {
+            request.phase='CONTROL_CHANGED';
+            return;
+        }
+        request.phase='CLICK_STARTED';
+        try { button.click(); request.phase='CLICK_RETURNED'; }
+        catch { request.phase='CLICK_THROWN'; }
+    },0);
+    return 'QUEUED';
+}
+
+function observePracticeRequest({key,ticket}) {
+    const request=window[key];
+    const phases=['QUEUED','CONTROL_CHANGED','CLICK_STARTED','CLICK_RETURNED','CLICK_THROWN'];
+    const phase=request?.ticket===ticket && phases.includes(request.phase) ? request.phase : 'NOT_PRESENT';
+    const game=window.game;
+    const screen=document.querySelector('#game-screen.active.is-offline-practice');
+    const active=!!screen?.getClientRects().length && !screen.closest('[hidden],[inert],.is-hidden') &&
+        getComputedStyle(screen).visibility==='visible' && game?.gameActive===true &&
+        game.offlinePractice===true && game.mode==='telefon' && !game.network?.isMultiplayer && !game.network?.room;
+    return {phase,active};
+}
+
 export async function runPracticePauseDraft({evaluate,waitFor,focus,shell,emit,source,tree,api}) {
     let stage='pause-draft-preflight';
     let op='pinned-avd';
+    let quickAck='NOT_REQUESTED', quickPhase='UNOBSERVED';
     const read=()=>evaluate(fn(inspect));
     const click=selector=>evaluate(fn(clickAt,selector));
     const foreground=row=>row?.ready && row.fixture && row.source===SOURCE && !row.online;
@@ -94,13 +132,28 @@ export async function runPracticePauseDraft({evaluate,waitFor,focus,shell,emit,s
         emit(stage,'PASS',{selectedBy:home.telefonSelected?'ALREADY_SELECTED':'UI'});
 
         stage='pause-draft-quick-practice';
-        op='quick-practice-click-ack';
-        need(await click('#start-screen.active #quick-practice-btn'),'INCONCLUSIVE_PRACTICE_CONTROL');
-        op='quick-practice-active';
-        need(await waitFor(async()=>{
-            const row=await read();return row.game && row.active && row.offlineTelefon && !row.online;
-        },8000),'INCONCLUSIVE_PRACTICE_NOT_STARTED');
-        emit(stage,'PASS');
+        op='quick-practice-queue-ack';
+        const request={key:'__studioPauseDraftPracticeRequest',ticket:randomUUID()};
+        quickAck='ACK_UNAVAILABLE';
+        try {
+            const ack=await evaluate(fn(queuePracticeClick,request));
+            if (['QUEUED','CONTROL_UNAVAILABLE','REQUEST_ALREADY_PRESENT'].includes(ack)) quickAck=ack;
+        } catch { /* A lost response is not proof that the click was not queued. */ }
+        need(quickAck!=='CONTROL_UNAVAILABLE','INCONCLUSIVE_PRACTICE_CONTROL');
+        need(quickAck!=='REQUEST_ALREADY_PRESENT','INCONCLUSIVE_PRACTICE_REQUEST_ALREADY_PRESENT');
+        op='quick-practice-observe-active';
+        const opened=await waitFor(async()=>{
+            const row=await evaluate(fn(observePracticeRequest,request));
+            quickPhase=row.phase;
+            if (['CONTROL_CHANGED','CLICK_THROWN'].includes(quickPhase)) return row;
+            return row.active && ['CLICK_STARTED','CLICK_RETURNED'].includes(quickPhase) ? row : null;
+        },8000);
+        need(quickPhase!=='CONTROL_CHANGED','INCONCLUSIVE_PRACTICE_CONTROL_CHANGED_BEFORE_CLICK');
+        need(quickPhase!=='CLICK_THROWN','INCONCLUSIVE_PRACTICE_CLICK_DISPATCH');
+        need(opened?.active,quickPhase==='UNOBSERVED' ? 'INCONCLUSIVE_PRACTICE_WEBVIEW_AFTER_QUEUE' :
+            quickPhase==='NOT_PRESENT' ? 'INCONCLUSIVE_PRACTICE_QUEUE_NOT_OBSERVED' :
+            quickPhase==='QUEUED' ? 'INCONCLUSIVE_PRACTICE_CLICK_NOT_OBSERVED' : 'INCONCLUSIVE_PRACTICE_NOT_STARTED');
+        emit(stage,'PASS',{ack:quickAck,request:quickPhase,observed:'ACTIVE_OFFLINE_TELEFON'});
 
         stage='pause-draft-natural-turn';
         op='observe-human-turn';
@@ -175,7 +228,8 @@ export async function runPracticePauseDraft({evaluate,waitFor,focus,shell,emit,s
         emit(stage,'PASS',{savedSeconds:Math.round(frozen.storedPaused/1000),restoredSeconds:Math.round(budget/1000),ringAdvances:true});
         return true;
     } catch(error) {
-        emit(stage,error instanceof Stop ? error.message : 'INCONCLUSIVE_PRACTICE_PROBE_IO',{op});
+        emit(stage,error instanceof Stop ? error.message : 'INCONCLUSIVE_PRACTICE_PROBE_IO',
+            stage==='pause-draft-quick-practice' ? {op,ack:quickAck,request:quickPhase} : {op});
         return false;
     }
 }
