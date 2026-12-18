@@ -1,6 +1,18 @@
 // Test-only assessment. Never equate adb's zero exit or a lost CDP target with
 // an accepted Android Back gesture. Keep full dumps/other apps out of logs.
 export const packageId = 'az.simplesoft.dominotelefon.studio';
+export function planNativeBack(args) {
+    const [scope='profile', selectedKind] = args;
+    const suites = ['profile','match','ime'];
+    const kinds = ['key','left','right'];
+    if (args.length>2 || ![...suites,'all'].includes(scope) ||
+        (selectedKind!==undefined && (scope==='all' || !kinds.includes(selectedKind)))) {
+        throw Error('Usage: node scripts/qa/native-back-probe.mjs [profile|match|ime [key|left|right] | all]');
+    }
+    const cases = (scope==='all' ? suites : [scope])
+        .flatMap(flow=>(selectedKind ? [selectedKind] : kinds).map(kind=>({flow,kind})));
+    return {scope,selectedKind:selectedKind ?? null,cases};
+}
 export function osFocus(activityDump, inputDump) {
     const first = (s, re) => s.split('\n').find(l => re.test(l));
     const top = first(activityDump, /topResumedActivity\s*[:=].*ActivityRecord/) ||

@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
-import {assessImeBack, assessMatchBack, assessNativeBack, osFocus, osImeVisibility, packageId as p} from './native-back-evidence.mjs';
+import {assessImeBack, assessMatchBack, assessNativeBack, osFocus, osImeVisibility, planNativeBack, packageId as p} from './native-back-evidence.mjs';
 import {expression,matchFixtureOwnership} from './native-back-scenarios.mjs';
 const focus = {activity:true,input:true};
 const good = {before:focus,after:focus,documentSame:true,callbacks:1,rootVisible:true,profileVisible:false};
+test('a selected IME-left plan contains no prior profile, match, key, or right cases', () => {
+    assert.deepEqual(planNativeBack(['ime','left']),{scope:'ime',selectedKind:'left',cases:[{flow:'ime',kind:'left'}]});
+    assert.deepEqual(planNativeBack([]).cases,['key','left','right'].map(kind=>({flow:'profile',kind})));
+    assert.deepEqual(planNativeBack(['match']).cases,['key','left','right'].map(kind=>({flow:'match',kind})));
+    assert.equal(planNativeBack(['all']).cases.length,9);
+    for (const invalid of [['all','left'],['ime','swipe'],['ime','left','right'],['bad','left'],['ime','']])
+        assert.throws(()=>planNativeBack(invalid),/Usage:/);
+});
 test('reads top activity and focused default-display window independently', () => {
     const activity = 'topResumedActivity=ActivityRecord{abc u0 ' + p + '/.MainActivity t72}';
     assert.deepEqual(osFocus(activity, '  FocusedWindows:\n    displayId=0, name="bc '+p+'/.MainActivity"\n    displayId=1, name="other"\n'),focus);

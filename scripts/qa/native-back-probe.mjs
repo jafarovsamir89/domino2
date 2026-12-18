@@ -4,13 +4,10 @@
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {assessImeBack, assessMatchBack, assessNativeBack, osFocus, osImeVisibility, packageId as pkg} from './native-back-evidence.mjs';
+import {assessImeBack, assessMatchBack, assessNativeBack, osFocus, osImeVisibility, planNativeBack, packageId as pkg} from './native-back-evidence.mjs';
 import {expression, installFixedChoice, matchFixtureOwnership, readComposer, readMatch, trackBack, trackComposer, visibleCenter} from './native-back-scenarios.mjs';
 
-const suite = process.argv[2] || 'profile';
-if (process.argv.length>3 || !['profile','match','ime','all'].includes(suite)) {
-    throw Error('Usage: node scripts/qa/native-back-probe.mjs [profile|match|ime|all]');
-}
+const {scope:suite,selectedKind,cases} = planNativeBack(process.argv.slice(2));
 const serial = process.env.ANDROID_SERIAL;
 if (!/^emulator-\d+$/.test(serial || '')) throw Error('Set ANDROID_SERIAL to a disposable Android emulator ID.');
 const component = pkg + '/az.simplesoft.dominotelefon.MainActivity';
@@ -200,24 +197,23 @@ async function imeFlow(kind,token,report) {
     const read=()=>evaluate(expression(readComposer,token));
     const draft='StudioNativeDraft';
     const accountReady='window.game?.accountOnline === true';
+    const setupFailure=(phase,result='INCONCLUSIVE_CHAT_SETUP')=>report({kind,stage,input:'not-attempted',phase,result});
     const accountState=await ready(async()=>({online:await evaluate(accountReady)}),5000);
-    if (!accountState) {report({kind,stage,input:'not-attempted',phase:'studio-auth-state',result:'INCONCLUSIVE_STUDIO_AUTH'});return;}
+    // An observed signed-out state is distinct from an unreadable CDP session.
+    if (!accountState) return setupFailure('studio-auth-webview','INCONCLUSIVE_STUDIO_AUTH');
     if (!accountState.online) {
-        if (!await ready(()=>click('#studio-tester-login')) || !await ready(()=>evaluate(accountReady))) {
-            report({kind,stage,input:'not-attempted',phase:'studio-auth-entry',result:'INCONCLUSIVE_STUDIO_AUTH'});return;
-        }
+        if (!await ready(()=>click('#studio-tester-login'))) return setupFailure('studio-auth-entry','INCONCLUSIVE_STUDIO_AUTH');
+        if (!await ready(()=>evaluate(accountReady))) return setupFailure('studio-auth-reload','INCONCLUSIVE_STUDIO_AUTH');
     }
     // Studio's offline tester login intentionally reloads the page. Only set
     // the document marker after that expected setup reload, never after Back.
     if (!await ready(()=>evaluate(expression(trackBack,token)),5000)) {
         report({kind,stage,input:'not-attempted',phase:'ime-webview-tracker',result:'INCONCLUSIVE_BACK_TRACKER'});return;
     }
-    if (!await ready(()=>click('#open-social-btn')) ||
-        !await ready(()=>click('#social-friends-panel .friend-card .message-action-btn')) ||
-        !await ready(()=>evaluate(seen(composer)+' && !'+q(composer)+'?.disabled')) ||
-        !await at('ime-draft-tracker',()=>evaluate(expression(trackComposer,draft)))) {
-        report({kind,stage,input:'not-attempted',phase:'ime-conversation-setup',result:'INCONCLUSIVE_CHAT_SETUP'});return;
-    }
+    if (!await ready(()=>click('#open-social-btn'))) return setupFailure('ime-social-open');
+    if (!await ready(()=>click('#social-friends-panel .friend-card .message-action-btn'))) return setupFailure('ime-friend-entry');
+    if (!await ready(()=>evaluate(seen(composer)+' && !'+q(composer)+'?.disabled'))) return setupFailure('ime-composer-ready');
+    if (!await at('ime-draft-tracker',()=>evaluate(expression(trackComposer,draft)))) return setupFailure('ime-draft-tracker');
     if (!await at('ime-composer-touch',tapComposer) || !await ready(async()=> (await read()).inputFocused && imeVisible()===true,8000)) {
         report({kind,stage,input:'not-attempted',phase:'ime-keyboard-visibility',result:'INCONCLUSIVE_IME_NOT_SHOWN',ime:await at('ime-keyboard-visibility',imeVisible)});return;
     }
@@ -231,25 +227,23 @@ async function imeFlow(kind,token,report) {
 }
 
 const flows = {profile:profileFlow,match:matchFlow,ime:imeFlow};
-console.log(JSON.stringify({suite:'native-studio-back',scope:suite,api:shell('getprop','ro.build.version.sdk'),source:'adb Back injection on emulator, not a physical gesture'}));
+console.log(JSON.stringify({suite:'native-studio-back',scope:suite,selectedKind:selectedKind ?? 'all',api:shell('getprop','ro.build.version.sdk'),source:'adb Back injection on emulator, not a physical gesture'}));
 let success=true;
-for (const flow of suite==='all' ? Object.keys(flows) : [suite]) {
-    for (const kind of ['key','left','right']) {
-        const report = row => {
-            console.log(JSON.stringify(flow==='profile' ? row : {case:flow,...row}));
-            if(row.result!=='PASS') success=false;
-        };
-        try {
-            if (kind!=='key' && !await at('gesture-mode',gestureMode)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_GESTURE_MODE'});
-            else if (!await at('cold-start',startAtHome)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_HOME_STARTUP',os:await at('startup-focus',focus)});
-            else {
-                const token=randomUUID();
-                if (flow!=='ime' && !await ready(()=>evaluate(expression(trackBack,token)),5000)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_BACK_TRACKER'});
-                else await flows[flow](kind,token,report);
-            }
-        } catch(e) {
-            report({kind,input:'not-attempted',phase:phaseOf(e,'flow-setup'),result:'INCONCLUSIVE_PROBE_PHASE'});
+for (const {flow,kind} of cases) {
+    const report = row => {
+        console.log(JSON.stringify(flow==='profile' ? row : {case:flow,...row}));
+        if(row.result!=='PASS') success=false;
+    };
+    try {
+        if (kind!=='key' && !await at('gesture-mode',gestureMode)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_GESTURE_MODE'});
+        else if (!await at('cold-start',startAtHome)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_HOME_STARTUP',os:await at('startup-focus',focus)});
+        else {
+            const token=randomUUID();
+            if (flow!=='ime' && !await ready(()=>evaluate(expression(trackBack,token)),5000)) report({kind,input:'not-attempted',result:'INCONCLUSIVE_BACK_TRACKER'});
+            else await flows[flow](kind,token,report);
         }
+    } catch(e) {
+        report({kind,input:'not-attempted',phase:phaseOf(e,'flow-setup'),result:'INCONCLUSIVE_PROBE_PHASE'});
     }
 }
 process.exitCode=success?0:1;
