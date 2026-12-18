@@ -20,7 +20,7 @@ jobs:
         api: [36, 34]
     env:
       API: ${{ matrix.api }}
-      SOURCE_REV: "3f529b4466b8b948cab326845540851dc376fe0c"
+      SOURCE_REV: "471b40c30fd58bd9a5b57a70ee4330c549dcf734"
       COMPONENT: az.simplesoft.dominotelefon.studio/az.simplesoft.dominotelefon.MainActivity
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
