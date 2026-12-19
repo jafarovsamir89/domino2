@@ -1,0 +1,45 @@
+name: Domino admin synthetic checks
+
+'on':
+  push:
+    branches: [feature/admin-staging-ci]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: domino-admin-staging-synthetic
+  cancel-in-progress: true
+
+jobs:
+  synthetic:
+    if: github.event_name == 'push' && github.repository == 'jafarovsamir89/domino2' && github.ref == 'refs/heads/feature/admin-staging-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:9/api
+      NEXT_PUBLIC_BETTER_AUTH_URL: http://127.0.0.1:9
+      GAME_SERVER_URL: http://127.0.0.1:9/game
+      NEXT_PUBLIC_GAME_SERVER_URL: http://127.0.0.1:9/game
+    steps:
+      - name: Check out only the triggering revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install locked Playwright Chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Validate synthetic admin
+        run: |
+          node node_modules/typescript/bin/tsc --project apps/admin/tsconfig.json --noEmit --incremental false
+          node --test apps/admin/app/economy/tests/edits.test.mjs
+          node apps/admin/tests/overview-smoke.mjs
+          node apps/admin/tests/moderation-smoke.cjs
