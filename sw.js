@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v13-extended-sets';
-const SW_VERSION = 'sw-baku-offline-v13-extended-sets';
+const CACHE_NAME = 'domino-baku-v14-ceramic-kilim-metal';
+const SW_VERSION = 'sw-baku-offline-v14-ceramic-kilim-metal';
 const ASSETS = [
     '/',
     '/index.html',
@@ -80,6 +80,15 @@ const ASSETS = [
     '/assets/cosmetics/table/set-05-saddle-leather.webp',
     '/assets/cosmetics/table/set-05-pine-suede.webp',
     '/assets/cosmetics/table/set-05-wine-saffiano.webp',
+    '/assets/cosmetics/table/set-06-turquoise-rosette.webp',
+    '/assets/cosmetics/table/set-06-slip-feather.webp',
+    '/assets/cosmetics/table/set-06-red-terracotta.webp',
+    '/assets/cosmetics/table/set-07-crimson-rosettes.webp',
+    '/assets/cosmetics/table/set-07-woven-cedar.webp',
+    '/assets/cosmetics/table/set-07-copper-steps.webp',
+    '/assets/cosmetics/table/set-08-aged-bronze.webp',
+    '/assets/cosmetics/table/set-08-graphite-steel.webp',
+    '/assets/cosmetics/table/set-08-hammered-copper.webp',
     '/assets/cosmetics/table/table_skin_01.webp',
     '/assets/cosmetics/table/table_skin_03.webp',
     '/assets/cosmetics/table/table_skin_05.webp',

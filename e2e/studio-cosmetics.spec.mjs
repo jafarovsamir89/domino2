@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const studio = process.env.DOMINO_STUDIO_DEMO_QA === "1";
-const tableKeys = ["table_skin_05", "table_skin_02", "table_skin_03", "table_skin_07", "table_skin_04", "table_skin_default", "table_skin_set04_serpentine", "table_skin_set05_saddle", "table_skin_set05_pine", "table_skin_set05_saffiano"];
+const tableKeys = ["table_skin_05", "table_skin_02", "table_skin_03", "table_skin_07", "table_skin_04", "table_skin_default", "table_skin_set04_serpentine", "table_skin_set05_saddle", "table_skin_set05_pine", "table_skin_set05_saffiano", "table_skin_set06_turquoise", "table_skin_set06_feather", "table_skin_set06_terracotta", "table_skin_set07_rosettes", "table_skin_set07_cedar", "table_skin_set07_steps", "table_skin_set08_bronze", "table_skin_set08_graphite", "table_skin_set08_copper"];
 const tileKeys = ["tiles_default", "tiles_onyx", "tiles_ocean", "tiles_travertine", "tiles_celadon", "tiles_garnet", "tiles_amethyst", "tiles_amber", "tiles_walnut", "tiles_satin", "tiles_terrazzo", "tiles_micarta"];
 
 const shelf = (page) => page.locator("#cosmetics-shop-table-skins-grid");
@@ -59,6 +59,15 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
     test.setTimeout(120000);
     await page.setViewportSize({ width: 320, height: 640 });
     await page.emulateMedia({ reducedMotion: "reduce" });
+    // Budget only this exhaustive test for every table and tile, not the starter wallet.
+    const testBudget = 45000;
+    await page.addInitScript(balance => {
+        const key = 'domino-studio-demo-v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+            balance, owned: [], tableSkinKey: null, tileSkinKey: null,
+            inventory: {}, history: [], ledgerSequence: 0, name: 'Catalog Tester'
+        }));
+    }, testBudget);
     const unexpected = await launch(page);
     await selectCategory(page, "table");
     await expect(shelf(page).getByRole("article")).toHaveCount(tableKeys.length);
@@ -75,11 +84,11 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
         }
         return assets;
     });
-    expect(art.every(a => /\/set-0[1245]-[a-z-]+\.webp$/.test(a.asset) && a.width >= 480)).toBe(true);
+    expect(art.every(a => /\/set-0[1245678]-[a-z-]+\.webp$/.test(a.asset) && a.width >= 480)).toBe(true);
     expect(new Set(art.map(a => a.asset)).size).toBe(tableKeys.length);
     await expect(action(page, 'table_skin_default')).toBeDisabled();
     await page.screenshot({ path: info.outputPath("06-club-tables-320.png") });
-    let balance = 25000;
+    let balance = testBudget;
     for (const key of tableKeys.filter(key => key !== 'table_skin_default')) {
         await action(page, key).click();
         await page.locator("#cosmetic-fitting-confirm").click();

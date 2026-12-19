@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const finishes = ['01-walnut', '01-smoked-oak', '01-mahogany', '02-pomegranate', '02-indigo', '02-quince', '04-green-serpentine', '05-saddle-leather', '05-pine-suede', '05-wine-saffiano'];
+const finishes = ['01-walnut', '01-smoked-oak', '01-mahogany', '02-pomegranate', '02-indigo', '02-quince', '04-green-serpentine', '05-saddle-leather', '05-pine-suede', '05-wine-saffiano', '06-turquoise-rosette', '06-slip-feather', '06-red-terracotta', '07-crimson-rosettes', '07-woven-cedar', '07-copper-steps', '08-aged-bronze', '08-graphite-steel', '08-hammered-copper'];
 const origin = () => {
     const url = new URL(process.env.DOMINO_STUDIO_DEMO_URL);
     if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)) throw Error('Offline Studio only');

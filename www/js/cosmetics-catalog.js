@@ -3,7 +3,10 @@ const tableCollections = Object.freeze({
     wood: Object.freeze({ az: 'Dülgər emalatxanası', en: 'Cabinetmaker', ru: 'Столярная мастерская' }),
     silk: Object.freeze({ az: 'Şəki ipəyi', en: 'Sheki Silk', ru: 'Шёлк Шеки' }),
     stone: Object.freeze({ az: 'Daş mozaikası', en: 'Stone Mosaic', ru: 'Каменная мозаика' }),
-    leather: Object.freeze({ az: 'Dəri atelyesi', en: 'Leather Atelier', ru: 'Кожаное ателье' })
+    leather: Object.freeze({ az: 'Dəri atelyesi', en: 'Leather Atelier', ru: 'Кожаное ателье' }),
+    ceramic: Object.freeze({ az: 'Dulusçu emalatxanası', en: 'Pottery Workshop', ru: 'Гончарная мастерская' }),
+    kilim: Object.freeze({ az: 'Kilim naxışları', en: 'Kilim Patterns', ru: 'Узоры килима' }),
+    metal: Object.freeze({ az: 'Metal naxış ustasının emalatxanası', en: "Metalworker’s Workshop", ru: 'Мастерская чеканщика' })
 });
 const table = (key, art, collection, previewFocus, az, en, ru) => Object.freeze({
     key, assetUrl: '/assets/cosmetics/table/set-' + art + '.webp',
@@ -21,7 +24,16 @@ export const CLUB_TABLES = Object.freeze([
     table('table_skin_set04_serpentine', '04-green-serpentine', 'stone', 'center 80%', 'Yaşıl serpentin', 'Green Serpentine', 'Зелёный змеевик'),
     table('table_skin_set05_saddle', '05-saddle-leather', 'leather', 'center 96%', 'Yəhər dərisi', 'Saddle Leather', 'Седельная кожа'),
     table('table_skin_set05_pine', '05-pine-suede', 'leather', 'center 91%', 'Şam rəngli zamşa', 'Pine Suede', 'Хвойная замша'),
-    table('table_skin_set05_saffiano', '05-wine-saffiano', 'leather', 'center 53%', 'Şərab rəngli səftiyan', 'Wine Saffiano', 'Винный сафьян')
+    table('table_skin_set05_saffiano', '05-wine-saffiano', 'leather', 'center 53%', 'Şərab rəngli səftiyan', 'Wine Saffiano', 'Винный сафьян'),
+    table('table_skin_set06_turquoise', '06-turquoise-rosette', 'ceramic', 'center 92%', 'Firuzəyi rozet', 'Turquoise Rosette', 'Бирюзовая розетка'),
+    table('table_skin_set06_feather', '06-slip-feather', 'ceramic', 'center 79%', 'Anqob üzərində lələk', 'Feather in Slip', 'Перо в ангобе'),
+    table('table_skin_set06_terracotta', '06-red-terracotta', 'ceramic', 'center 33%', 'Qırmızı terrakota', 'Red Terracotta', 'Красная терракота'),
+    table('table_skin_set07_rosettes', '07-crimson-rosettes', 'kilim', 'center 94%', 'Al-qırmızı rozetlər', 'Crimson Rosettes', 'Алые розетки'),
+    table('table_skin_set07_cedar', '07-woven-cedar', 'kilim', 'center 93%', 'Toxunmuş sidr', 'Woven Cedar', 'Тканый кедр'),
+    table('table_skin_set07_steps', '07-copper-steps', 'kilim', 'center 89%', 'Mis pillələr', 'Copper Steps', 'Медные ступени'),
+    table('table_skin_set08_bronze', '08-aged-bronze', 'metal', 'center 100%', 'Qədim bürünc', 'Aged Bronze', 'Старая бронза'),
+    table('table_skin_set08_graphite', '08-graphite-steel', 'metal', 'center 19%', 'Qrafit polad', 'Graphite Steel', 'Графитовая сталь'),
+    table('table_skin_set08_copper', '08-hammered-copper', 'metal', 'center 97%', 'Döymə mis', 'Hammered Copper', 'Чеканная медь')
 ]);
 const tablesByKey = new Map(CLUB_TABLES.map((skin) => [skin.key, skin]));
 export const tableArtFor = (key) => tablesByKey.get(key);
