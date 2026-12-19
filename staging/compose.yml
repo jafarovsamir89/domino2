@@ -71,6 +71,7 @@ services:
       GAME_WEB_URL: http://127.0.0.1:43167
       PLATFORM_API_URL: http://127.0.0.1:43100
       REDIS_URI: redis://redis:6379
+      BETTER_AUTH_SECRET: synthetic-loopback-only-stage-auth-credential-no-external-use
       DOMINO_SERVER_SECRET: synthetic-loopback-only-stage-server-credential-no-external-use
       DOMINO_CASUAL_BOTS_ENABLED: 'false'
     command: [node, server/index.js]
