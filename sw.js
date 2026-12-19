@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v12-approved-sets';
-const SW_VERSION = 'sw-baku-offline-v12-approved-sets';
+const CACHE_NAME = 'domino-baku-v13-extended-sets';
+const SW_VERSION = 'sw-baku-offline-v13-extended-sets';
 const ASSETS = [
     '/',
     '/index.html',
@@ -76,6 +76,10 @@ const ASSETS = [
     '/assets/cosmetics/table/set-02-pomegranate.webp',
     '/assets/cosmetics/table/set-02-indigo.webp',
     '/assets/cosmetics/table/set-02-quince.webp',
+    '/assets/cosmetics/table/set-04-green-serpentine.webp',
+    '/assets/cosmetics/table/set-05-saddle-leather.webp',
+    '/assets/cosmetics/table/set-05-pine-suede.webp',
+    '/assets/cosmetics/table/set-05-wine-saffiano.webp',
     '/assets/cosmetics/table/table_skin_01.webp',
     '/assets/cosmetics/table/table_skin_03.webp',
     '/assets/cosmetics/table/table_skin_05.webp',

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const studio = process.env.DOMINO_STUDIO_DEMO_QA === "1";
-const tableKeys = ["table_skin_05", "table_skin_02", "table_skin_03", "table_skin_07", "table_skin_04", "table_skin_default"];
+const tableKeys = ["table_skin_05", "table_skin_02", "table_skin_03", "table_skin_07", "table_skin_04", "table_skin_default", "table_skin_set04_serpentine", "table_skin_set05_saddle", "table_skin_set05_pine", "table_skin_set05_saffiano"];
 const tileKeys = ["tiles_default", "tiles_onyx", "tiles_ocean", "tiles_travertine", "tiles_celadon", "tiles_garnet", "tiles_amethyst", "tiles_amber", "tiles_walnut", "tiles_satin", "tiles_terrazzo", "tiles_micarta"];
 
 const shelf = (page) => page.locator("#cosmetics-shop-table-skins-grid");
@@ -61,7 +61,7 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
     await page.emulateMedia({ reducedMotion: "reduce" });
     const unexpected = await launch(page);
     await selectCategory(page, "table");
-    await expect(shelf(page).getByRole("article")).toHaveCount(6);
+    await expect(shelf(page).getByRole("article")).toHaveCount(tableKeys.length);
     expect(await shelf(page).locator("article").evaluateAll(cards => cards.map(c => c.dataset.skinKey))).toEqual(tableKeys);
     await expect(caption(page, "table_skin_02")).not.toContainText("Midnight Carbon");
     const art = await shelf(page).locator(".shop-table-preview").evaluateAll(async nodes => {
@@ -75,8 +75,8 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
         }
         return assets;
     });
-    expect(art.every(a => /\/set-0[12]-[a-z-]+\.webp$/.test(a.asset) && a.width >= 480)).toBe(true);
-    expect(new Set(art.map(a => a.asset)).size).toBe(6);
+    expect(art.every(a => /\/set-0[1245]-[a-z-]+\.webp$/.test(a.asset) && a.width >= 480)).toBe(true);
+    expect(new Set(art.map(a => a.asset)).size).toBe(tableKeys.length);
     await expect(action(page, 'table_skin_default')).toBeDisabled();
     await page.screenshot({ path: info.outputPath("06-club-tables-320.png") });
     let balance = 25000;
@@ -161,7 +161,7 @@ test("Studio upgrade wallet: fresh shelf plus legacy ownership and persisted equ
     test.setTimeout(45000);
     await page.setViewportSize({ width: 390, height: 844 });
     const unexpected = await launch(page, { upgraded: true });
-    await expect(shelf(page).getByRole("article")).toHaveCount(6);
+    await expect(shelf(page).getByRole("article")).toHaveCount(tableKeys.length);
     await expect(skin(page, "table_skin_08")).toHaveCount(0);
     await expect(page.locator("#game-screen")).toHaveAttribute("style", /table_skin_08\.webp/);
     await assertBalance(page, 23050);

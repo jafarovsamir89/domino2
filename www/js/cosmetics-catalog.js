@@ -1,7 +1,9 @@
 /* Cosmetics art registry. Pricing and ownership come only from the active economy API. */
 const tableCollections = Object.freeze({
     wood: Object.freeze({ az: 'Dülgər emalatxanası', en: 'Cabinetmaker', ru: 'Столярная мастерская' }),
-    silk: Object.freeze({ az: 'Şəki ipəyi', en: 'Sheki Silk', ru: 'Шёлк Шеки' })
+    silk: Object.freeze({ az: 'Şəki ipəyi', en: 'Sheki Silk', ru: 'Шёлк Шеки' }),
+    stone: Object.freeze({ az: 'Daş mozaikası', en: 'Stone Mosaic', ru: 'Каменная мозаика' }),
+    leather: Object.freeze({ az: 'Dəri atelyesi', en: 'Leather Atelier', ru: 'Кожаное ателье' })
 });
 const table = (key, art, collection, previewFocus, az, en, ru) => Object.freeze({
     key, assetUrl: '/assets/cosmetics/table/set-' + art + '.webp',
@@ -14,7 +16,12 @@ export const CLUB_TABLES = Object.freeze([
     table('table_skin_03', '01-mahogany', 'wood', 'center 50%', 'Qırmızı ağac', 'Mahogany', 'Красное дерево'),
     table('table_skin_07', '02-pomegranate', 'silk', 'center 94%', 'Nar bağı', 'Pomegranate Garden', 'Гранатовый сад'),
     table('table_skin_04', '02-indigo', 'silk', 'center 90%', 'İndiqo', 'Indigo', 'Индиго'),
-    table('table_skin_default', '02-quince', 'silk', 'center 91%', 'Heyva', 'Quince', 'Айва')
+    table('table_skin_default', '02-quince', 'silk', 'center 91%', 'Heyva', 'Quince', 'Айва'),
+    // New art appears for sale only when its SKU exists in the active store payload.
+    table('table_skin_set04_serpentine', '04-green-serpentine', 'stone', 'center 80%', 'Yaşıl serpentin', 'Green Serpentine', 'Зелёный змеевик'),
+    table('table_skin_set05_saddle', '05-saddle-leather', 'leather', 'center 96%', 'Yəhər dərisi', 'Saddle Leather', 'Седельная кожа'),
+    table('table_skin_set05_pine', '05-pine-suede', 'leather', 'center 91%', 'Şam rəngli zamşa', 'Pine Suede', 'Хвойная замша'),
+    table('table_skin_set05_saffiano', '05-wine-saffiano', 'leather', 'center 53%', 'Şərab rəngli səftiyan', 'Wine Saffiano', 'Винный сафьян')
 ]);
 const tablesByKey = new Map(CLUB_TABLES.map((skin) => [skin.key, skin]));
 export const tableArtFor = (key) => tablesByKey.get(key);

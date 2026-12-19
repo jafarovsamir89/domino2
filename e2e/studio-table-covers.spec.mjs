@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const finishes = ['01-walnut', '01-smoked-oak', '01-mahogany', '02-pomegranate', '02-indigo', '02-quince'];
+const finishes = ['01-walnut', '01-smoked-oak', '01-mahogany', '02-pomegranate', '02-indigo', '02-quince', '04-green-serpentine', '05-saddle-leather', '05-pine-suede', '05-wine-saffiano'];
 const origin = () => {
     const url = new URL(process.env.DOMINO_STUDIO_DEMO_URL);
     if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)) throw Error('Offline Studio only');
@@ -28,7 +28,7 @@ test('every cover uses the equipped stones on the shelf and in fitting at phone 
     await page.waitForFunction(() => window.game?.authResolved && window.game?.accountOnline);
     await page.locator('#start-cosmetics-shop-btn').click();
     const cards = page.locator('#cosmetics-shop-table-skins-grid article');
-    await expect(cards).toHaveCount(6);
+    await expect(cards).toHaveCount(finishes.length);
     for (const [i, slug] of finishes.entries()) {
         const card = cards.nth(i), front = card.locator('.shop-table-preview');
         const image = el => getComputedStyle(el).backgroundImage;

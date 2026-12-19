@@ -92,6 +92,8 @@ test('mobile cosmetics distinguishes available, owned, equipped and unaffordable
     const migrated = page.locator('#cosmetics-shop-table-skins-grid [data-skin-key="table_skin_02"]');
     await expect(migrated.locator('.shop-table-preview')).toHaveCSS('background-image', /set-01-smoked-oak\.webp/);
     await expect(migrated.locator('.table-skin-title')).not.toHaveText('Graphite slate');
+    // New Studio-only merchandise cannot appear or debit real coins without a server SKU.
+    await expect(page.locator('#cosmetics-shop-table-skins-grid [data-skin-key^="table_skin_set0"]')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.screenshot({ path: info.outputPath('cosmetics-mobile.png') });
     await card(page, '02').locator('.table-skin-action').click();
