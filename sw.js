@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v10-visual-market';
-const SW_VERSION = 'sw-baku-offline-v10-visual-market';
+const CACHE_NAME = 'domino-baku-v11-patterned-tables';
+const SW_VERSION = 'sw-baku-offline-v11-patterned-tables';
 const ASSETS = [
     '/',
     '/index.html',

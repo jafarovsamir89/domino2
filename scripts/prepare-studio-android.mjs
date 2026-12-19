@@ -10,6 +10,10 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const [dir, overrideCode] = process.argv.slice(2);
 if (!dir || process.argv.length > 4) throw Error("Usage: node scripts/prepare-studio-android.mjs <new-output-dir> [version-code]");
 const version = studioVersion(overrideCode);
+const variant = process.env.DOMINO_STUDIO_VARIANT || "test";
+if (!["test", "visual"].includes(variant)) throw Error("Unknown offline Studio variant: " + variant);
+const appId = variant === "visual" ? "az.simplesoft.dominotelefon.studio.visual" : "az.simplesoft.dominotelefon.studio";
+const appName = variant === "visual" ? "Domino Studio Visual" : "Domino Studio Test";
 const out = resolve(dir);
 await mkdir(out); // No modifying an existing checkout or previous Android build.
 await execFileSync(process.execPath, [resolve(root, "scripts/prepare-studio-demo.mjs"), resolve(out, "www"), String(version.code)], { stdio: "inherit" });
@@ -19,8 +23,8 @@ await cp(resolve(root, "package.json"), resolve(out, "package.json"));
 await symlink(await realpath(resolve(root, "node_modules")), resolve(out, "node_modules"), "junction");
 
 const capacitor = {
-  appId: "az.simplesoft.dominotelefon.studio",
-  appName: "Domino Studio Test",
+  appId,
+  appName,
   webDir: "www",
   server: { hostname: "studio-domino.localhost", androidScheme: "https" },
   android: { allowMixedContent: false }
@@ -41,7 +45,7 @@ await mutate("app/build.gradle", text => {
   const oldVersion = /versionCode\s+\d+/;
   const oldName = /versionName\s+"[^"]+"/;
   if (!oldApplication.test(text) || !oldVersion.test(text) || !oldName.test(text)) throw Error("Android application defaults changed");
-  return text.replace(oldApplication, 'applicationId "az.simplesoft.dominotelefon.studio"')
+  return text.replace(oldApplication, `applicationId "${appId}"`)
     .replace(oldVersion, "versionCode " + version.code).replace(oldName, `versionName "${version.name}"`)
     .replace(/^\s*implementation "com\.google\.android\.gms:play-services-auth:[^"]+"\s*$/m, "");
 });
@@ -59,8 +63,8 @@ await mutate("app/src/main/AndroidManifest.xml", text => {
   return text;
 });
 await mutate("app/src/main/res/values/strings.xml", text => text
-  .replace(/(<string name="(?:app_name|title_activity_main)">)[^<]+/g, "$1Domino Studio Test")
-  .replace(/(<string name="(?:package_name|custom_url_scheme)">)[^<]+/g, "$1az.simplesoft.dominotelefon.studio"));
+  .replace(/(<string name="(?:app_name|title_activity_main)">)[^<]+/g, (_, tag) => tag + appName)
+  .replace(/(<string name="(?:package_name|custom_url_scheme)">)[^<]+/g, (_, tag) => tag + appId));
 await writeFile(resolve(out, "android/app/src/main/java/az/simplesoft/dominotelefon/MainActivity.java"), `package az.simplesoft.dominotelefon;
 
 // This class exists only in the staged Studio APK. No OAuth, browser or microphone bridge.
