@@ -11,14 +11,18 @@ async function request(url, opts = {}) {
   return fetch(url, {...opts, redirect: 'manual', signal: AbortSignal.timeout(5000)});
 }
 async function ready(url, check) {
+  let reason = 'unavailable';
   for (let i = 0; i < 60; i++) {
     try {
       const response = await request(url);
       if (response.ok && await check(response)) return;
-    } catch {}
+      reason = 'HTTP ' + response.status + (response.ok ? ', unexpected response' : '');
+    } catch (error) {
+      reason = error.cause?.code || error.name;
+    }
     await new Promise(r => setTimeout(r, 1000));
   }
-  throw new Error('Staging readiness failed: ' + url);
+  throw new Error('Staging readiness failed: ' + url + ' (' + reason + ')');
 }
 await Promise.all([
   ready(api+'/health',async r => {const j=await r.json();return j.database==='reachable'&&j.redis==='reachable'}),

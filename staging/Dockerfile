@@ -15,7 +15,7 @@ COPY packages ./packages
 COPY shared ./shared
 COPY server ./server
 COPY www ./www
-COPY staging/isolate-web.mjs ./staging/isolate-web.mjs
+COPY staging/isolate-web.mjs staging/smoke.mjs ./staging/
 RUN node staging/isolate-web.mjs /app/www
 ENV NEXT_PUBLIC_API_URL=http://127.0.0.1:43100/api \
     NEXT_PUBLIC_BETTER_AUTH_URL=http://127.0.0.1:43100 \

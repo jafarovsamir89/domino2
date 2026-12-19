@@ -27,8 +27,11 @@ jobs:
           docker compose -f staging/compose.yml config --quiet
           docker compose -f staging/compose.yml build api
           docker compose -f staging/compose.yml up -d --no-build
-      - name: Check real staging DB, API, browser entry points and online join
-        run: timeout 160s node staging/smoke.mjs
+      - name: Check staging from inside the isolated network
+        run: timeout 160s docker compose -f staging/compose.yml exec -T api node /app/staging/smoke.mjs
+      - name: Show synthetic container state on failure
+        if: failure()
+        run: docker compose -f staging/compose.yml ps --all
       - name: Clean up only this runner's staging containers and synthetic data
         if: always()
         run: docker compose -f staging/compose.yml down --volumes --remove-orphans
