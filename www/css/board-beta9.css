@@ -17,7 +17,7 @@
     background: var(--match-felt) var(--table-skin-image) center/cover no-repeat;
 }
 #game-screen.is-classic-felt {
-    background-image: url("/assets/cosmetics/table/club-olive.svg");
+    background-image: url("/assets/cosmetics/table/set-02-quince.webp");
 }
 #game-screen.has-ungraded-cover {
     background-image: linear-gradient(to bottom, rgb(13 26 23 / 76%) 0 10%, rgb(13 26 23 / 39%) 28% 68%, rgb(13 26 23 / 75%) 88%), var(--table-skin-image);

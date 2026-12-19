@@ -1,5 +1,5 @@
-const CACHE_NAME = 'domino-baku-v11-patterned-tables';
-const SW_VERSION = 'sw-baku-offline-v11-patterned-tables';
+const CACHE_NAME = 'domino-baku-v12-approved-sets';
+const SW_VERSION = 'sw-baku-offline-v12-approved-sets';
 const ASSETS = [
     '/',
     '/index.html',
@@ -70,12 +70,12 @@ const ASSETS = [
     '/assets/cosmetics/tile/terrazzo-back.svg',
     '/assets/cosmetics/tile/micarta-face.svg',
     '/assets/cosmetics/tile/micarta-back.svg',
-    '/assets/cosmetics/table/club-olive.svg',
-    '/assets/cosmetics/table/club-slate.svg',
-    '/assets/cosmetics/table/club-emerald.svg',
-    '/assets/cosmetics/table/club-walnut.svg',
-    '/assets/cosmetics/table/club-caspian.svg',
-    '/assets/cosmetics/table/club-claret.svg',
+    '/assets/cosmetics/table/set-01-walnut.webp',
+    '/assets/cosmetics/table/set-01-smoked-oak.webp',
+    '/assets/cosmetics/table/set-01-mahogany.webp',
+    '/assets/cosmetics/table/set-02-pomegranate.webp',
+    '/assets/cosmetics/table/set-02-indigo.webp',
+    '/assets/cosmetics/table/set-02-quince.webp',
     '/assets/cosmetics/table/table_skin_01.webp',
     '/assets/cosmetics/table/table_skin_03.webp',
     '/assets/cosmetics/table/table_skin_05.webp',

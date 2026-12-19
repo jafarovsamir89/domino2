@@ -45,15 +45,15 @@ for (const [design,memory,expected] of [['classic',8,2],['club',2,1.25]]) {
             await expect(page.locator('.hand-container')).toHaveCSS('border-top-width','0px');
             await expect(page.locator('#board-container')).toHaveCSS('border-left-width','0px');
             await expect(page.locator('#scores-bar .score-value').first()).toHaveCSS('font-size','24px');
-            await expect(page.locator('#game-screen')).toHaveCSS('background-image',/club-olive\.svg/);
+            await expect(page.locator('#game-screen')).toHaveCSS('background-image',/set-02-quince\.webp/);
             // Equipping a different cover must not be masked by a default playfield fill.
-            await page.evaluate(()=>window.game.renderer.setTableSkin('/assets/cosmetics/table/club-claret.svg'));
-            await expect(page.locator('#game-screen')).toHaveCSS('background-image',/club-claret\.svg/);
-            await expect(page.locator('#game-screen')).not.toHaveCSS('background-image',/olive|gradient/);
+            await page.evaluate(()=>window.game.renderer.setTableSkin('/assets/cosmetics/table/set-02-pomegranate.webp'));
+            await expect(page.locator('#game-screen')).toHaveCSS('background-image',/set-02-pomegranate\.webp/);
+            await expect(page.locator('#game-screen')).not.toHaveCSS('background-image',/quince|gradient/);
             await page.evaluate(()=>window.game.renderer.setTableSkin('/assets/cosmetics/table/table_skin_06.webp'));
             await expect(page.locator('#game-screen')).toHaveCSS('background-image',/gradient.*table_skin_06/);
             await page.evaluate(()=>window.game.renderer.setTableSkin(null));
-            await expect(page.locator('#game-screen')).toHaveCSS('background-image',/club-olive\.svg/);
+            await expect(page.locator('#game-screen')).toHaveCSS('background-image',/set-02-quince\.webp/);
             await page.locator('#player-hand [data-tile-id="2-2"]').tap();
             await expect.poll(()=>page.evaluate(()=>window.game.board.nodes.length)).toBe(2);
             if(expected===2) {

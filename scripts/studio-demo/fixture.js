@@ -26,8 +26,8 @@
             rarity: [7, 8].includes(i) ? 'epic' : [2, 4].includes(i) ? 'rare' : 'common', sortOrder: i + 1,
             isActive: true, createdAt: NOW, updatedAt: NOW });
     });
-    const collections = { 'table-skins': { items: TABLE_SKINS, field: 'tableSkins', stateField: 'tableSkinKey' },
-        'tile-skins': { items: TILE_SKINS, field: 'tileSkins', stateField: 'tileSkinKey' } };
+    const collections = { 'table-skins': { items: TABLE_SKINS, defaultKey: 'table_skin_default', field: 'tableSkins', stateField: 'tableSkinKey' },
+        'tile-skins': { items: TILE_SKINS, defaultKey: 'tiles_default', field: 'tileSkins', stateField: 'tileSkinKey' } };
     const SAMPLE_GIFT = GIFTS.find((gift) => gift.key === 'gift_003');
     const SAMPLE_MESSAGE_ID = 'studio-incoming-gift-crown';
     const seedIncomingGift = (data) => ({
@@ -156,8 +156,8 @@
         if (!action && method === 'GET') return success({
             wallet: wallet(s), equippedKey,
             [c.field]: c.items.filter(skin => !skin.legacy || s.owned.includes(skin.key) || equippedKey === skin.key)
-                .map((skin, i) => ({ ...skin, owned: i === 0 || s.owned.includes(skin.key),
-                    equipped: i === 0 ? !equippedKey : equippedKey === skin.key }))
+                .map((skin) => ({ ...skin, owned: skin.key === c.defaultKey || s.owned.includes(skin.key),
+                    equipped: skin.key === c.defaultKey ? !equippedKey : equippedKey === skin.key }))
         });
         if (method !== 'POST' || !action) return failure(405, 'Method not allowed');
         if (action === 'equip-default') {
@@ -165,7 +165,7 @@
             persist(s);
             return success({ equippedKey: null, owned: true });
         }
-        const skin = c.items.slice(1).find((item) => item.key === data?.key);
+        const skin = c.items.find((item) => item.key !== c.defaultKey && item.key === data?.key);
         if (!skin) return failure(400, 'Skin not found');
         const owned = s.owned.includes(skin.key);
         if (action === 'equip') {

@@ -7467,13 +7467,10 @@ class DominoGame {
             localizeTile({ key: DEFAULT_TILE_SKIN_KEY, owned: true, equipped: !this.tileSkinShop.equippedKey }),
             ...this.tileSkinShop.tileSkins.filter((skin) => isEquippableTileSkin(skin.key) && showInShop(skin)).map((skin) =>
                 localizeTile({ ...skin, equipped: skin.key === this.tileSkinShop.equippedKey }))
-        ] : isTile || !this.tableSkinShop ? [] : [
-            {
-                ...DEFAULT_TABLE_SKIN, name: DEFAULT_TABLE_SKIN.names[this.currentLang] || DEFAULT_TABLE_SKIN.names.en,
-                owned: true, equipped: !this.tableSkinShop.equippedKey || this.tableSkinShop.equippedKey === DEFAULT_TABLE_SKIN_KEY
-            },
-            ...CLUB_TABLES.slice(1).map((art) => tableItems.find((skin) => skin.key === art.key)).filter((skin) => skin && showInShop(skin))
-        ];
+        ] : isTile || !this.tableSkinShop ? [] : CLUB_TABLES.map((art) => art.key === DEFAULT_TABLE_SKIN_KEY ? {
+            ...art, name: art.names[this.currentLang] || art.names.en,
+            owned: true, equipped: !this.tableSkinShop.equippedKey || this.tableSkinShop.equippedKey === DEFAULT_TABLE_SKIN_KEY
+        } : tableItems.find((skin) => skin.key === art.key)).filter((skin) => skin && showInShop(skin));
         const balance = this.cosmeticSpendableBalance(isTile ? this.tileSkinShop?.wallet : this.getCosmeticShopWallet());
         const categories = document.getElementById('cosmetics-shop-categories');
         categories?.setAttribute('aria-label', this.t('cosmetic-category-label'));
@@ -7559,6 +7556,8 @@ class DominoGame {
         const isProfile = context === 'profile';
         const isTile = context === 'tile';
         const isCraftTile = isTile && Boolean(tileSkinArtFor(skin.key)?.hasMaterialPlate);
+        const tableArt = !isTile && tableArtFor(skin.key);
+        const material = skin.material || tableArt?.collection?.[this.currentLang] || tableArt?.collection?.en;
         const isDefaultSkin = skin.key === (isTile ? DEFAULT_TILE_SKIN_KEY : DEFAULT_TABLE_SKIN_KEY);
         const balance = this.cosmeticSpendableBalance(isTile ? this.tileSkinShop?.wallet : this.getCosmeticShopWallet());
         const cost = Number(skin.price);
@@ -7582,6 +7581,7 @@ class DominoGame {
             preview.dataset.tileSkinPreview = skin.key;
         } else {
             preview.classList.add('shop-table-preview');
+            if (tableArt) preview.style.backgroundPosition = tableArt.previewFocus;
             // Match fitting and play: the surface is being tried with the player's stones.
             preview.dataset.tileSkinPreview = this.tileSkinShop?.equippedKey || DEFAULT_TILE_SKIN_KEY;
         }
@@ -7605,10 +7605,10 @@ class DominoGame {
         title.className = 'table-skin-title';
         title.textContent = skin.name;
         topRow.appendChild(title);
-        if (skin.material || (stateKey && !skin.owned && !skin.equipped)) {
+        if (material || (stateKey && !skin.owned && !skin.equipped)) {
             const detail = document.createElement('p');
             detail.className = 'table-skin-desc';
-            detail.textContent = stateKey && !skin.owned && !skin.equipped ? this.t(stateKey) : skin.material;
+            detail.textContent = stateKey && !skin.owned && !skin.equipped ? this.t(stateKey) : material;
             topRow.appendChild(detail);
         }
 
@@ -7667,10 +7667,16 @@ class DominoGame {
             const stage = document.createElement('div');
             stage.className = 'cosmetic-fitting-stage';
             stage.dataset.tileSkinPreview = isTile ? skin.key : (this.tileSkinShop?.equippedKey || DEFAULT_TILE_SKIN_KEY);
-            if (!isTile) stage.style.backgroundImage = preview.style.backgroundImage;
+            if (!isTile) {
+                stage.style.backgroundImage = preview.style.backgroundImage;
+                stage.style.backgroundPosition = preview.style.backgroundPosition;
+            }
             else {
                 const appliedTable = tableArtFor(this.tableSkinShop?.equippedKey || DEFAULT_TABLE_SKIN_KEY);
-                if (appliedTable) stage.style.backgroundImage = `url("${appliedTable.assetUrl}")`;
+                if (appliedTable) {
+                    stage.style.backgroundImage = `url("${appliedTable.assetUrl}")`;
+                    stage.style.backgroundPosition = appliedTable.previewFocus;
+                }
             }
             stage.setAttribute('aria-hidden','true');
             const sample = isCraftTile ? [[0, 6], [6, 4], [4, 4]] : [[3, 5], [5, 6], [6, 2]];

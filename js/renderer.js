@@ -143,7 +143,7 @@ export class Renderer {
         const skinValue = assetUrl ? `url("${assetUrl}")` : 'none';
         const target = document.getElementById('game-screen') || document.documentElement;
         target.style.setProperty('--table-skin-image', skinValue);
-        target.classList.toggle('is-classic-felt', !assetUrl || assetUrl.endsWith('/club-olive.svg'));
+        target.classList.toggle('is-classic-felt', !assetUrl || assetUrl === CLUB_TABLES.find(skin => skin.key === 'table_skin_default')?.assetUrl);
         // Archived owners keep their actual artwork; unlike the authored collection,
         // that art can be nearly white. Do not print a pale scoreboard directly on it.
         target.classList.toggle('has-ungraded-cover', Boolean(assetUrl) && !gradedTableSurfaces.has(assetUrl));

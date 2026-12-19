@@ -142,7 +142,7 @@
 
 #game-screen {
     /* Leave the chosen material visible; the neutral vignette keeps tiles and HUD legible. */
-    --table-skin-image: url("/assets/cosmetics/table/club-olive.svg");
+    --table-skin-image: url("/assets/cosmetics/table/set-02-quince.webp");
     background-image: var(--table-skin-overlay), var(--table-skin-image), linear-gradient(#2a3d35, #16241f);
 }
 #game-screen .game-header {

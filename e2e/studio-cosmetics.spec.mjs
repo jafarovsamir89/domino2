@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const studio = process.env.DOMINO_STUDIO_DEMO_QA === "1";
-const tableKeys = ["table_skin_default", "table_skin_02", "table_skin_03", "table_skin_05", "table_skin_04", "table_skin_07"];
+const tableKeys = ["table_skin_05", "table_skin_02", "table_skin_03", "table_skin_07", "table_skin_04", "table_skin_default"];
 const tileKeys = ["tiles_default", "tiles_onyx", "tiles_ocean", "tiles_travertine", "tiles_celadon", "tiles_garnet", "tiles_amethyst", "tiles_amber", "tiles_walnut", "tiles_satin", "tiles_terrazzo", "tiles_micarta"];
 
 const shelf = (page) => page.locator("#cosmetics-shop-table-skins-grid");
@@ -75,12 +75,12 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
         }
         return assets;
     });
-    expect(art.every(a => a.asset.includes("/club-") && a.width > 0)).toBe(true);
+    expect(art.every(a => /\/set-0[12]-[a-z-]+\.webp$/.test(a.asset) && a.width >= 480)).toBe(true);
     expect(new Set(art.map(a => a.asset)).size).toBe(6);
-    await expect(action(page, tableKeys[0])).toBeDisabled();
+    await expect(action(page, 'table_skin_default')).toBeDisabled();
     await page.screenshot({ path: info.outputPath("06-club-tables-320.png") });
     let balance = 25000;
-    for (const key of tableKeys.slice(1)) {
+    for (const key of tableKeys.filter(key => key !== 'table_skin_default')) {
         await action(page, key).click();
         await page.locator("#cosmetic-fitting-confirm").click();
         await expect(skin(page, key)).toHaveClass(/is-owned/);
@@ -89,8 +89,8 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
         await expect(skin(page, key)).toHaveClass(/is-selected/);
         await expect(action(page, key)).toBeDisabled();
     }
-    await action(page, tableKeys[0]).click();
-    await expect(skin(page, tableKeys[0])).toHaveClass(/is-selected/);
+    await action(page, 'table_skin_default').click();
+    await expect(skin(page, 'table_skin_default')).toHaveClass(/is-selected/);
     await action(page, "table_skin_05").click();
     await expect(skin(page, "table_skin_05")).toHaveClass(/is-selected/);
     await selectCategory(page, "tile");
@@ -138,7 +138,7 @@ test("Studio product shelf: all table and domino styles, buy/equip every card, c
     await expect(page.locator("#board-container canvas").first()).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.game?.renderer?._konvaBoardRenderer?.metrics?.pipFill)).toBe("#173b31");
     const paintedGame = await page.locator("#game-screen").evaluate(el => getComputedStyle(el).backgroundImage);
-    const expectedWalnut = new URL('/assets/cosmetics/table/club-walnut.svg', page.url()).href;
+    const expectedWalnut = new URL('/assets/cosmetics/table/set-01-walnut.webp', page.url()).href;
     expect(paintedGame).toBe(`url("${expectedWalnut}")`);
     const playable = '#player-hand .tile.playable:not([aria-disabled="true"])';
     await page.waitForFunction(selector => window.game?.board?.nodes?.length ||

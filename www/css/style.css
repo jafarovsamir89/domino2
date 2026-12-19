@@ -4559,7 +4559,7 @@ body.move-hint-selection-active #game-screen .player-name-btn {
     position: relative;
     --hand-stack-h: 168px;
     overflow: hidden;
-    --table-skin-image: url("/assets/cosmetics/table/table_skin_01.webp");
+    --table-skin-image: url("/assets/cosmetics/table/set-02-quince.webp");
     --table-skin-overlay: radial-gradient(circle, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.65) 100%);
     background-color: var(--felt-dark);
     background-image:

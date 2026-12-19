@@ -87,6 +87,11 @@ test('mobile cosmetics distinguishes available, owned, equipped and unaffordable
     await expect(card(page, '03').locator('.table-skin-action')).toBeDisabled();
     await expect(card(page, '04')).toHaveCount(0); // inactive catalog offerings are hidden
     await expect(card(page, 'default').locator('.table-skin-action')).toBeDisabled();
+    // The unchanged API can still advertise old names and paths. The new client
+    // projects approved art without declaring ownership or overriding the server price.
+    const migrated = page.locator('#cosmetics-shop-table-skins-grid [data-skin-key="table_skin_02"]');
+    await expect(migrated.locator('.shop-table-preview')).toHaveCSS('background-image', /set-01-smoked-oak\.webp/);
+    await expect(migrated.locator('.table-skin-title')).not.toHaveText('Graphite slate');
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.screenshot({ path: info.outputPath('cosmetics-mobile.png') });
     await card(page, '02').locator('.table-skin-action').click();

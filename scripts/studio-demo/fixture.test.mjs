@@ -75,7 +75,11 @@ test('charges virtual coins once, keeps tile and table equip separate, persists 
     ]);
     const shelf = (await req(tables)).tableSkins;
     assert.equal(shelf.length, 6);
-    assert.ok(shelf.every(item => item.assetUrl.includes('/club-')));
+    assert.deepEqual(shelf.filter(x => x.owned || x.equipped || x.price === 0).map(x => [x.key,x.assetUrl]), [
+        ['table_skin_default', '/assets/cosmetics/table/set-02-quince.webp']
+    ]);
+    assert.equal(shelf.find(x => x.key === 'table_skin_05').name, 'Walnut');
+    assert.ok(shelf.every(item => item.assetUrl.includes('/set-0')));
     await req(tables + '/purchase', 'POST', { key: 'table_skin_06' }, 400);
     await req(tiles + '/equip', 'POST', { key: 'tiles_ocean' }, 400);
     await req(tables + '/purchase', 'POST', { key: 'tiles_onyx' }, 400);
@@ -96,6 +100,26 @@ test('charges virtual coins once, keeps tile and table equip separate, persists 
     assert.equal((await req(tables)).equippedKey, null);
     assert.equal((await req(tiles)).tileSkins[1].owned, false);
     assert.equal(outsideCalls.length, 0);
+});
+
+test('upgrading preserves the paid Walnut and Indigo entitlements and never converts the first shelf card into a free grant', async () => {
+    const { storage, req } = setup();
+    storage.set('domino-studio-demo-v1', JSON.stringify({
+        balance: 12875, owned: ['table_skin_05', 'table_skin_04'], tableSkinKey: 'table_skin_05',
+        tileSkinKey: null, inventory: {}, history: [], ledgerSequence: 0, name: 'Fixture'
+    }));
+    const url = '/economy/cosmetics/table-skins';
+    const result = await req(url);
+    assert.equal(result.wallet.balance, 12875);
+    assert.equal(result.equippedKey, 'table_skin_05');
+    const [walnut,indigo,free] = ['table_skin_05','table_skin_04','table_skin_default'].map(k => result.tableSkins.find(s => s.key === k));
+    assert.deepEqual([walnut.name,walnut.owned,walnut.equipped,walnut.price],['Walnut',true,true,1500]);
+    assert.deepEqual([indigo.name,indigo.owned,indigo.price],['Indigo',true,1500]);
+    assert.deepEqual([free.name,free.price,free.owned,free.equipped],['Quince',0,true,false]);
+    assert.equal((await req(url+'/purchase','POST',{key:'table_skin_05'},201)).totalCost,0);
+    await req(url+'/equip-default','POST');
+    assert.equal((await req(url)).equippedKey,null);
+    assert.equal((await req(url)).wallet.balance,12875);
 });
 
 test('gifts use a synthetic recipient and never leave the fixture; blocked changes are side-effect free', async () => {
@@ -171,7 +195,7 @@ test('an upgraded Beta 7 wallet keeps owned/equipped archived tables and adds th
     const prior = await req(tables);
     assert.equal(prior.equippedKey, 'table_skin_08');
     assert.equal(prior.wallet.balance, 23050);
-    assert.equal(prior.tableSkins.filter(x => x.assetUrl.includes('/club-')).length, 6);
+    assert.equal(prior.tableSkins.filter(x => x.assetUrl.includes('/set-0')).length, 6);
     assert.deepEqual(prior.tableSkins.filter(x => x.legacy).map(x => [x.key, x.owned, x.equipped]), [
         ['table_skin_08', true, true]
     ]);

@@ -1,16 +1,20 @@
 /* Cosmetics art registry. Pricing and ownership come only from the active economy API. */
-const clubArt = (name) => '/assets/cosmetics/table/club-' + name + '.svg';
-const table = (key, art, az, en, ru) => Object.freeze({
-    key, assetUrl: clubArt(art), names: Object.freeze({ az, en, ru })
+const tableCollections = Object.freeze({
+    wood: Object.freeze({ az: 'Dülgər emalatxanası', en: 'Cabinetmaker', ru: 'Столярная мастерская' }),
+    silk: Object.freeze({ az: 'Şəki ipəyi', en: 'Sheki Silk', ru: 'Шёлк Шеки' })
 });
-
+const table = (key, art, collection, previewFocus, az, en, ru) => Object.freeze({
+    key, assetUrl: '/assets/cosmetics/table/set-' + art + '.webp',
+    collection: tableCollections[collection], previewFocus, names: Object.freeze({ az, en, ru })
+});
+// Display order is NOT an entitlement, price, or default identity. Keep historical keys.
 export const CLUB_TABLES = Object.freeze([
-    table('table_skin_default', 'olive', 'Zeytun', 'Olive Baize', 'Оливковое сукно'),
-    table('table_skin_02', 'slate', 'Qrafit', 'Graphite Slate', 'Графитовый сланец'),
-    table('table_skin_03', 'emerald', 'Zümrüd', 'Emerald Felt', 'Изумрудное сукно'),
-    table('table_skin_05', 'walnut', 'Qoz ağacı', 'Walnut', 'Орех'),
-    table('table_skin_04', 'caspian', 'Xəzər mavisi', 'Caspian Blue', 'Каспийский синий'),
-    table('table_skin_07', 'claret', 'Nar', 'Claret', 'Гранатовое сукно')
+    table('table_skin_05', '01-walnut', 'wood', 'center 95%', 'Qoz ağacı', 'Walnut', 'Орех'),
+    table('table_skin_02', '01-smoked-oak', 'wood', 'center 3%', 'Hisə verilmiş palıd', 'Smoked Oak', 'Копчёный дуб'),
+    table('table_skin_03', '01-mahogany', 'wood', 'center 50%', 'Qırmızı ağac', 'Mahogany', 'Красное дерево'),
+    table('table_skin_07', '02-pomegranate', 'silk', 'center 94%', 'Nar bağı', 'Pomegranate Garden', 'Гранатовый сад'),
+    table('table_skin_04', '02-indigo', 'silk', 'center 90%', 'İndiqo', 'Indigo', 'Индиго'),
+    table('table_skin_default', '02-quince', 'silk', 'center 91%', 'Heyva', 'Quince', 'Айва')
 ]);
 const tablesByKey = new Map(CLUB_TABLES.map((skin) => [skin.key, skin]));
 export const tableArtFor = (key) => tablesByKey.get(key);

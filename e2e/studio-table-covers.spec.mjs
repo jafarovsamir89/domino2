@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const finishes = ['olive', 'slate', 'emerald', 'walnut', 'caspian', 'claret'];
+const finishes = ['01-walnut', '01-smoked-oak', '01-mahogany', '02-pomegranate', '02-indigo', '02-quince'];
 const origin = () => {
     const url = new URL(process.env.DOMINO_STUDIO_DEMO_URL);
     if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)) throw Error('Offline Studio only');
@@ -36,7 +36,7 @@ test('every cover uses the equipped stones on the shelf and in fitting at phone 
             Array.from(tile.querySelectorAll('.tile-half'), side => side.querySelectorAll('.pip:not(.hidden)').length)));
         expect(samples).toEqual([[3, 5], [5, 2]]);
         await expect(front).toHaveAttribute('data-tile-skin-preview', 'tiles_onyx');
-        expect(await front.evaluate(image)).toBe('url("' + base + '/assets/cosmetics/table/club-' + slug + '.svg")');
+        expect(await front.evaluate(image)).toBe('url("' + base + '/assets/cosmetics/table/set-' + slug + '.webp")');
         await card.locator('.cosmetic-try').click();
         const fitting = page.locator('#cosmetic-fitting .cosmetic-fitting-stage');
         await expect(fitting).toBeVisible();
