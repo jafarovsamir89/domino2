@@ -19,6 +19,7 @@
 !www/**
 !staging/
 !staging/isolate-web.mjs
+!staging/smoke.mjs
 **/node_modules
 **/.next
 **/.env*
