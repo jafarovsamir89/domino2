@@ -1,0 +1,83 @@
+name: domino-parallel-stage
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: domino_parallel_stage
+      POSTGRES_USER: domino_stage
+      POSTGRES_PASSWORD: synthetic-loopback-stage-only
+    volumes:
+      - pgstage:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, domino_stage, -d, domino_parallel_stage]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-bookworm
+    command: [redis-server, --save, '', --appendonly, 'no']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    image: domino-parallel-stage-local:verified-source
+    build:
+      context: ..
+      dockerfile: staging/Dockerfile
+    environment:
+      NODE_ENV: production
+      API_PORT: '43100'
+      DATABASE_URL: 'postgresql://domino_stage:synthetic-loopback-stage-only@postgres:5432/domino_parallel_stage?schema=public'
+      REDIS_URI: redis://redis:6379
+      DOMINO_STAGING_LOOPBACK: 'true'
+      BETTER_AUTH_URL: http://127.0.0.1:43100
+      BETTER_AUTH_SECRET: synthetic-loopback-only-stage-auth-credential-no-external-use
+      DOMINO_SERVER_SECRET: synthetic-loopback-only-stage-server-credential-no-external-use
+      PUBLIC_APP_ORIGIN: http://127.0.0.1:43167
+      GAME_WEB_URL: http://127.0.0.1:43167
+      ADMIN_APP_URL: http://127.0.0.1:43101
+    command: [sh, -ec, 'npm run migrate:deploy -w @domino2/db && exec node apps/api/dist/src/main.js']
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    ports:
+      - '127.0.0.1:43100:43100'
+      - '127.0.0.1:43101:43101'
+      - '127.0.0.1:43167:43167'
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://127.0.0.1:43100/api/health").then(r=>r.json()).then(j=>{if(j.database!=="reachable"||j.redis!=="reachable")process.exit(1)}).catch(()=>process.exit(1))']
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  admin:
+    image: domino-parallel-stage-local:verified-source
+    pull_policy: never
+    network_mode: service:api
+    environment:
+      NODE_ENV: production
+      GAME_SERVER_URL: http://127.0.0.1:43167
+    command: [npm, run, start, -w, '@domino2/admin', --, --hostname, 0.0.0.0, --port, '43101']
+    depends_on:
+      api: {condition: service_healthy}
+  game:
+    image: domino-parallel-stage-local:verified-source
+    pull_policy: never
+    network_mode: service:api
+    environment:
+      NODE_ENV: production
+      PORT: '43167'
+      GAME_WEB_URL: http://127.0.0.1:43167
+      PLATFORM_API_URL: http://127.0.0.1:43100
+      REDIS_URI: redis://redis:6379
+      DOMINO_SERVER_SECRET: synthetic-loopback-only-stage-server-credential-no-external-use
+      DOMINO_CASUAL_BOTS_ENABLED: 'false'
+    command: [node, server/index.js]
+    depends_on:
+      api: {condition: service_healthy}
+networks:
+  default:
+    internal: true
+volumes:
+  pgstage:

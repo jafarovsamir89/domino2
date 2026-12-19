@@ -8,6 +8,10 @@ import { grantStarterCoins } from "../economy/economy-starter.js";
 
 const prisma = new PrismaClient();
 const config = getBetterAuthConfig();
+const loopbackStaging = process.env.DOMINO_STAGING_LOOPBACK === "true";
+if (loopbackStaging && config.baseURL !== "http://127.0.0.1:43100") {
+  throw new Error("DOMINO_STAGING_LOOPBACK requires the isolated admin staging API origin.");
+}
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -17,7 +21,7 @@ export const auth = betterAuth({
   baseURL: config.baseURL,
   trustedOrigins: config.trustedOrigins,
   plugins: [bearer()],
-  advanced: {
+  advanced: loopbackStaging ? {} : {
     crossSubDomainCookies: {
       enabled: true,
       domain: "simplesoft.az",

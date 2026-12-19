@@ -1,0 +1,34 @@
+name: Domino parallel full-stack smoke
+'on':
+  push:
+    branches: [feature/full-staging-ci]
+permissions:
+  contents: read
+concurrency:
+  group: domino-parallel-full-stage-ci
+  cancel-in-progress: true
+jobs:
+  stage:
+    if: github.repository == 'jafarovsamir89/domino2' && github.ref == 'refs/heads/feature/full-staging-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install pinned smoke client dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate and start the entire temporary staging stack
+        run: |
+          docker compose -f staging/compose.yml config --quiet
+          docker compose -f staging/compose.yml build api
+          docker compose -f staging/compose.yml up -d --no-build
+      - name: Check real staging DB, API, browser entry points and online join
+        run: timeout 160s node staging/smoke.mjs
+      - name: Clean up only this runner's staging containers and synthetic data
+        if: always()
+        run: docker compose -f staging/compose.yml down --volumes --remove-orphans
