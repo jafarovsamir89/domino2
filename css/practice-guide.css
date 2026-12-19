@@ -332,6 +332,25 @@
 #account-skins-list .table-skin-preview .tile:last-child {
     transform: translateY(4px) rotate(6deg);
 }
+/* Table-cover cards are edge-to-edge material samples. Keep a small, legal
+   pair aligned, leaving the majority of each swatch free of decoration. */
+#cosmetics-shop-modal .shop-table-preview,
+#account-skins-list .shop-table-preview {
+    aspect-ratio: 8 / 5;
+    min-height: 74px;
+    gap: 1px;
+    background-repeat: no-repeat;
+}
+#cosmetics-shop-modal .shop-table-preview .tile,
+#cosmetics-shop-modal .shop-table-preview .tile:last-child,
+#account-skins-list .shop-table-preview .tile,
+#account-skins-list .shop-table-preview .tile:last-child {
+    --tile-w: clamp(33px, 9.7vw, 49px);
+    --tile-h: calc(var(--tile-w) * .5);
+    --pip-size: calc(var(--tile-h) * .17);
+    transform: none;
+    box-shadow: 0 1px 2px #15211c42;
+}
 #cosmetics-shop-modal .table-skin-body {
     grid-template-rows: 1fr auto;
     align-content: stretch;

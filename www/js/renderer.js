@@ -2,7 +2,8 @@ import { focusNamedOverlay } from './overlay-keyboard.js';
 import { KonvaBoardRenderer, getBoardFrameInsets } from './konvaBoardRenderer.js?v=club-board-9';
 
 import { initClubTable, updateClubHud, decorateClubSeat, buildClubReceipt, syncClubInspector } from './club-table.js';
-import { isEquippableTileSkin } from './cosmetics-catalog.js';
+import { CLUB_TABLES, isEquippableTileSkin } from './cosmetics-catalog.js';
+const gradedTableSurfaces = new Set(CLUB_TABLES.map(cover => cover.assetUrl));
 
 const gsap = window.gsap;
 const END_TARGET_SIZE = 44;
@@ -143,6 +144,9 @@ export class Renderer {
         const target = document.getElementById('game-screen') || document.documentElement;
         target.style.setProperty('--table-skin-image', skinValue);
         target.classList.toggle('is-classic-felt', !assetUrl || assetUrl.endsWith('/club-olive.svg'));
+        // Archived owners keep their actual artwork; unlike the authored collection,
+        // that art can be nearly white. Do not print a pale scoreboard directly on it.
+        target.classList.toggle('has-ungraded-cover', Boolean(assetUrl) && !gradedTableSurfaces.has(assetUrl));
         if (window.DOMINO_DEBUG_RENDERER === true) {
             console.debug('[Renderer] setTableSkin', {
                 assetUrl,

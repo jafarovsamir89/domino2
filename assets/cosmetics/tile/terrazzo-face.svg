@@ -1,8 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 84 84" preserveAspectRatio="none">
-  <rect width="84" height="84" fill="#e7d6ba"/>
-  <path d="m4 16 2-1 1 2-3 2zm11 14 3-2 1 4-3 1zm-6 27 2-2 1 1-1 3zm17 9 2-2 2 1-2 3zM31 9l3-2 2 3-2 2zm13 48 3-2 2 3-5 1zm7-32 2-2 2 3-3 1zm11 39 2-3 1 1v4zm13-14 2-2 2 1-1 3zm1-41 2-2 2 2-2 2z" fill="#b2967d" opacity=".58"/>
-  <path d="m4 40 2-2 3 2-1 2zm11 27 2-1 2 2-3 1zM23 5l2-2 1 2-1 2zm8 44 3-3 1 4-2 2zm7 22 2-1 2 2-2 2zm22-42 3-1 1 4-2 1zm10 42 2-2 3 2-3 2zm5-50 2-1 2 3-1 1z" fill="#8d9787" opacity=".54"/>
-  <path d="m7 6 4-2 3 4-4 2zm14 10 2-2 4 1-1 3zm3 40 4-2 1 4-4 2zm13-18 4-2 3 2-1 4zm15 6 2-2 4 2-3 2zm13-30 3-2 3 2-1 4zm10 44 2-2 5 2-3 3z" fill="#fbefdb"/>
-  <path d="M0 77h84v4H0z" fill="#b3a185"/>
-  <path d="M0 81h84v3H0z" fill="#83765f"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="42" viewBox="0 0 84 42" preserveAspectRatio="none">
+  <defs><linearGradient id="surface" x2=".75" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#e8ddd0"/><stop offset="1" stop-color="#e5d8c8"/></linearGradient></defs>
+  <rect width="84" height="42" fill="#e5d8c8"/>
+  <rect width="84" height="42" fill="url(#surface)"/>
+  <path d="M4 9l5-2 2 3-4 2zm30 16 3-2 2 4-4 1zm25-11 4-1 1 3-3 1zM76 30l4-2 2 3-4 2z" fill="#b59b85" fill-opacity="0.56"/><path d="M20 35l4-3 3 2-5 3zm28-28 3-2 2 2-2 2z" fill="#a2af9d" fill-opacity="0.6"/><path d="M11 19l4-2 4 3-6 1zm53 15 5-2 2 3-5 2z" fill="#fff3dc" fill-opacity="0.77"/>
+  <path d="M0 39h84v3H0z" fill="#c5b6a5"/>
 </svg>

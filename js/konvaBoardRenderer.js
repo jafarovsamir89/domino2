@@ -1,6 +1,22 @@
 const TILE_W = 66;
 const TILE_H = 34;
 const MAX_PIXEL_RATIO = 2;
+const MOBILE_SCENE_PIXELS = 1_100_000;
+
+// More samples for the settled pip/edge detail, not the animated flying layer.
+// Quantizing avoids reallocating canvases on every one-pixel change in the viewport.
+export function boardPixelRatios(width, height, deviceRatio, mobile, limitedMemory = false) {
+    const native = Math.max(1, Number(deviceRatio) || 1);
+    const cap = mobile && limitedMemory ? 1.25 : MAX_PIXEL_RATIO;
+    const area = Math.max(1, width * height);
+    const budgetRatio = mobile ? Math.max(1, Math.floor(4 * Math.sqrt(MOBILE_SCENE_PIXELS / area)) / 4) : cap;
+    const scene = Math.min(native, cap, budgetRatio);
+    return {scene, flight: mobile ? Math.min(scene, 1.25) : scene};
+}
+function densityFor(width, height, mobile) {
+    const memory = Number(navigator.deviceMemory);
+    return boardPixelRatios(width, height, window.devicePixelRatio, mobile, memory > 0 && memory <= 2);
+}
 export function getBoardFrameInsets(container, board) {
     const hasSideSeats = container?.closest('#game-screen')?.dataset.boardSeats === '4';
     // Only longer chains need the full end-marker gutter; early turns can use larger stones.
@@ -16,7 +32,7 @@ const FALLBACK_TILE_SHADOW = 'rgba(0, 0, 0, 0.5)';
 const FALLBACK_TILE_DIVIDER = '#937449';
 const FALLBACK_PIP_FILL = '#1a1a1a';
 const LOW_POWER_USER_AGENT_RE = /Android|iPhone|iPad|iPod/i;
-const TILE_FACE_ART = /^url\(["']?(\/assets\/cosmetics\/tile\/(?:walnut|satin|terrazzo|micarta)-face\.svg)["']?\)$/;
+const TILE_FACE_ART = /^url\(["']?(\/assets\/cosmetics\/tile\/(?:ivory|onyx|caspian|travertine|celadon|garnet|amethyst|amber|walnut|satin|terrazzo|micarta)-face\.svg)["']?\)$/;
 
 function getKonva() {
     return window.Konva || globalThis.Konva || null;
@@ -252,7 +268,7 @@ export class KonvaBoardRenderer {
 
         const width = Math.max(1, this.containerEl.clientWidth || 1);
         const height = Math.max(1, this.containerEl.clientHeight || 1);
-        const pixelRatio = Math.min(window.devicePixelRatio || 1, this.lowPowerMode ? 1.25 : MAX_PIXEL_RATIO);
+        const {scene: pixelRatio} = densityFor(width, height, this.lowPowerMode);
 
         this.stage = new Konva.Stage({
             container: this.stageHostEl,
@@ -339,9 +355,12 @@ export class KonvaBoardRenderer {
         if (!this.stage || !this.containerEl) return { width: 1, height: 1 };
         const width = Math.max(1, this.containerEl.clientWidth || 1);
         const height = Math.max(1, this.containerEl.clientHeight || 1);
-        if (this.stage.width() !== width || this.stage.height() !== height) {
-            this.stage.size({ width, height });
-        }
+        const {scene, flight} = densityFor(width, height, this.lowPowerMode);
+        // Release the larger ratio before enlarging a stage on rotation.
+        const ratios = [[this.layer?.getCanvas(), scene], [this.flightLayer?.getCanvas(), flight]];
+        for (const [canvas, target] of ratios) if (canvas && canvas.getPixelRatio() > target) canvas.setPixelRatio(target);
+        if (this.stage.width() !== width || this.stage.height() !== height) this.stage.size({width, height});
+        for (const [canvas, target] of ratios) if (canvas && canvas.getPixelRatio() < target) canvas.setPixelRatio(target);
         return { width, height };
     }
 
@@ -694,7 +713,7 @@ export class KonvaBoardRenderer {
                         ? [0, this.metrics.tileHighlight, 0.78, this.metrics.tileFill]
                         : [],
                     stroke: isEstablishedCross ? '#ad8956' : this.metrics.tileStroke,
-                    strokeWidth: isEstablishedCross ? 1.7 : 1.5,
+                    strokeWidth: isEstablishedCross ? 1.7 : 1,
                     shadowColor: this.metrics.tileShadow,
                     shadowBlur: this.lowPowerMode ? 0 : 3,
                     shadowOffsetY: this.lowPowerMode ? 0 : 1,
@@ -1017,14 +1036,15 @@ export class KonvaBoardRenderer {
         // every airborne frame. Reuse the same stone, not a bitmap clone.
         // Create the extra canvas lazily, and cap its pixel ratio as before.
         let layer = this.layer;
-        const onFlightLayer = (this.lastBoard?.nodes?.length || 0) >= 12;
+        const flightRatio = densityFor(layout.stageWidth, layout.stageHeight, this.lowPowerMode).flight;
+        const onFlightLayer = (this.lastBoard?.nodes?.length || 0) >= 12 || this.layer.getCanvas().getPixelRatio() > flightRatio;
         if (onFlightLayer) {
             if (!this.flightLayer) {
                 this.flightLayer = new Konva.Layer({ listening: false });
                 this.flightRoot = new Konva.Group({ listening: false });
                 this.flightLayer.add(this.flightRoot);
                 this.stage.add(this.flightLayer);
-                this.flightLayer.getCanvas().setPixelRatio(this.layer.getCanvas().getPixelRatio());
+                this.flightLayer.getCanvas().setPixelRatio(flightRatio);
             }
             this.flightRoot.setAttrs({ x: layout.stageWidth / 2, y: layout.stageHeight / 2,
                 scaleX: layout.scale, scaleY: layout.scale });

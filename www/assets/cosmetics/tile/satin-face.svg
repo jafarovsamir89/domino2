@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 84 84" preserveAspectRatio="none">
-  <rect width="84" height="84" fill="#d5d1c2"/>
-  <path d="M0 10h33m7 0h38M6 11h12m28 0h36M19 20h51M-3 23h24m11 0h39M4 36h65m4 0h8M0 43h22m4 0h46M2 58h51m7 0h21M16 71h56M7 74h15m10 0h48" fill="none" stroke="#ece8da" stroke-width=".65"/>
-  <path d="M4 13h72M0 24h18m15 0h38M9 32h21m10 0h44M20 46h32m4 0h25M0 59h41m26 0h14M1 70h36m12 0h20" fill="none" stroke="#aaa69a" opacity=".64" stroke-width=".5"/>
-  <path d="M0 77h84v4H0z" fill="#aaa597"/>
-  <path d="M0 81h84v3H0z" fill="#757166"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="42" viewBox="0 0 84 42" preserveAspectRatio="none">
+  <defs><linearGradient id="surface" x2=".75" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#d4d8d5"/><stop offset="1" stop-color="#c8cfcd"/></linearGradient></defs>
+  <rect width="84" height="42" fill="#c8cfcd"/>
+  <rect width="84" height="42" fill="url(#surface)"/>
+  <path d="M-3 14l35-8m11 3 37-8m-67 26 23-6m12-2 42-10m-35 23 29-7M0 40l40-10" fill="none" stroke="#f3f5ed" stroke-opacity="0.52" stroke-width="0.57" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M0 39h84v3H0z" fill="#adb6b0"/>
 </svg>

@@ -1,7 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="84" height="42" viewBox="0 0 84 42" preserveAspectRatio="none">
-  <rect width="84" height="42" fill="#b8b2a2"/>
-  <defs><pattern id="brush" width="24" height="6" patternUnits="userSpaceOnUse"><path d="M0 1h16m4 0h4M3 4h8m4 0h9" stroke="#e6dfce" stroke-width=".5"/><path d="M0 3h14m6 0h4" stroke="#8b887c" stroke-width=".45"/></pattern></defs>
-  <rect width="84" height="38" fill="url(#brush)"/>
-  <path d="M7 5h70v30H7zM10 8h64v24H10z" fill="none" stroke="#77766c" stroke-width=".8"/>
-  <path d="M0 39h84v3H0z" fill="#757166"/>
+  <rect width="84" height="42" fill="#babfba"/>
+  <path d="M-4 13L47 1M8 16L63 2M16 23L76 8M4 34l25-6m8-2L89 13m-65 26 51-13" fill="none" stroke="#eef0e9" stroke-opacity="0.79" stroke-width="0.88" stroke-linecap="round" stroke-linejoin="round"/><path d="M33 23l7-2m12-3 14-4" fill="none" stroke="#7b8580" stroke-opacity="0.55" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

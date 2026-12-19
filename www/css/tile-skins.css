@@ -44,113 +44,118 @@
     height: max(1px, calc(100cqmin * var(--stone-rule-weight)));
 }
 
-/* One palette for hand/board previews and the Konva renderer (via CSS variables). */
-
-[data-tile-skin-preview="tiles_default"] {
-    --domino-set-fill: #faedcb;
-    --domino-set-highlight: #fff9ea;
-    --domino-set-edge: #a68355;
-    --domino-set-divider: #937449;
-    --domino-set-pip: #272b2b;
-    --domino-set-shadow: #050a1080;
+/* Stone library: keyed to existing entitlements; fronts and backs are local vector plates. */
+:root:not([data-domino-tile-skin]), [data-tile-skin-preview="tiles_default"] {
+    --domino-set-fill: #ede7d8; --domino-set-highlight: #f6f1e7; --domino-set-edge: #9e988b;
+    --domino-set-divider: #807a6b; --domino-set-pip: #292d26; --domino-set-heel: #d6cebd;
+    --domino-set-seam: #d6cebd; --domino-set-radius: 6px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/ivory-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/ivory-back.svg');
 }
-
 :root[data-domino-tile-skin="tiles_onyx"], [data-tile-skin-preview="tiles_onyx"] {
-    --domino-set-fill: #151d25;
-    --domino-set-highlight: #333a40;
-    --domino-set-edge: #c4a266;
-    --domino-set-divider: #ad9466;
-    --domino-set-pip: #fff3c7;
-    --domino-set-shadow: #050a1080;
+    --domino-set-fill: #252b29; --domino-set-highlight: #303632; --domino-set-edge: #788174;
+    --domino-set-divider: #9d9b83; --domino-set-pip: #f4eaca; --domino-set-heel: #50584c;
+    --domino-set-seam: #50584c; --domino-set-radius: 5px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/onyx-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/onyx-back.svg');
 }
-
 :root[data-domino-tile-skin="tiles_ocean"], [data-tile-skin-preview="tiles_ocean"] {
-    --domino-set-fill: #113b67;
-    --domino-set-highlight: #1a6289;
-    --domino-set-edge: #8adadd;
-    --domino-set-divider: #83c9cf;
-    --domino-set-pip: #eefbff;
-    --domino-set-shadow: #02112680;
+    --domino-set-fill: #28525f; --domino-set-highlight: #315d6a; --domino-set-edge: #77949a;
+    --domino-set-divider: #a6c8c6; --domino-set-pip: #eff8ed; --domino-set-heel: #4d7077;
+    --domino-set-seam: #4d7077; --domino-set-radius: 6px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/caspian-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/caspian-back.svg');
 }
-
 :root[data-domino-tile-skin="tiles_travertine"], [data-tile-skin-preview="tiles_travertine"] {
-    --domino-set-fill: #c89665;
-    --domino-set-highlight: #f6d4a9;
-    --domino-set-edge: #8b5d37;
-    --domino-set-divider: #6b4a31;
-    --domino-set-pip: #2b1b14;
-    --domino-set-shadow: #1c100c80;
+    --domino-set-fill: #d9c5a6; --domino-set-highlight: #e7d4b5; --domino-set-edge: #a89374;
+    --domino-set-divider: #8b7053; --domino-set-pip: #40362a; --domino-set-heel: #baa484;
+    --domino-set-seam: #baa484; --domino-set-radius: 5px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/travertine-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/travertine-back.svg');
 }
-
 :root[data-domino-tile-skin="tiles_celadon"], [data-tile-skin-preview="tiles_celadon"] {
-    --domino-set-fill: #a4cabb;
-    --domino-set-highlight: #e6f3d9;
-    --domino-set-edge: #4c7d6e;
-    --domino-set-divider: #417465;
-    --domino-set-pip: #173b31;
-    --domino-set-shadow: #0a201d80;
+    --domino-set-fill: #bfdbca; --domino-set-highlight: #cbded1; --domino-set-edge: #8da99a;
+    --domino-set-divider: #6f8d7f; --domino-set-pip: #173b31; --domino-set-heel: #a3c0ae;
+    --domino-set-seam: #a3c0ae; --domino-set-radius: 7px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/celadon-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/celadon-back.svg');
 }
-
 :root[data-domino-tile-skin="tiles_garnet"], [data-tile-skin-preview="tiles_garnet"] {
-    --domino-set-fill: #54262e;
-    --domino-set-highlight: #88404b;
-    --domino-set-edge: #dc9782;
-    --domino-set-divider: #dbb49b;
-    --domino-set-pip: #fff0ce;
-    --domino-set-shadow: #22081180;
+    --domino-set-fill: #61323a; --domino-set-highlight: #703a42; --domino-set-edge: #a47272;
+    --domino-set-divider: #ca9e94; --domino-set-pip: #fff1df; --domino-set-heel: #8b575b;
+    --domino-set-seam: #8b575b; --domino-set-radius: 6px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/garnet-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/garnet-back.svg');
 }
-
 :root[data-domino-tile-skin="tiles_amethyst"], [data-tile-skin-preview="tiles_amethyst"] {
-    --domino-set-fill: #352947;
-    --domino-set-highlight: #644e77;
-    --domino-set-edge: #bfa9d0;
-    --domino-set-divider: #baa3cd;
-    --domino-set-pip: #fff7f2;
-    --domino-set-shadow: #170d2c80;
+    --domino-set-fill: #55495d; --domino-set-highlight: #635468; --domino-set-edge: #988a9c;
+    --domino-set-divider: #c0aec5; --domino-set-pip: #fbf3ed; --domino-set-heel: #7c6c80;
+    --domino-set-seam: #7c6c80; --domino-set-radius: 5px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/amethyst-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/amethyst-back.svg');
 }
-
 :root[data-domino-tile-skin="tiles_amber"], [data-tile-skin-preview="tiles_amber"] {
-    --domino-set-fill: #be7d36;
-    --domino-set-highlight: #f6c06b;
-    --domino-set-edge: #784215;
-    --domino-set-divider: #713c14;
-    --domino-set-pip: #271907;
-    --domino-set-shadow: #21100380;
+    --domino-set-fill: #dba967; --domino-set-highlight: #e5b372; --domino-set-edge: #aa8350;
+    --domino-set-divider: #8d673c; --domino-set-pip: #3d3024; --domino-set-heel: #bd915c;
+    --domino-set-seam: #bd915c; --domino-set-radius: 7px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/amber-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/amber-back.svg');
+}
+:root[data-domino-tile-skin="tiles_walnut"], [data-tile-skin-preview="tiles_walnut"] {
+    --domino-set-fill: #644a39; --domino-set-highlight: #705241; --domino-set-edge: #a48a72;
+    --domino-set-divider: #c6aa8c; --domino-set-pip: #fff0d9; --domino-set-heel: #93745a;
+    --domino-set-seam: #93745a; --domino-set-radius: 5px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/walnut-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/walnut-back.svg');
+}
+:root[data-domino-tile-skin="tiles_satin"], [data-tile-skin-preview="tiles_satin"] {
+    --domino-set-fill: #c8cfcd; --domino-set-highlight: #d4d8d5; --domino-set-edge: #8c9690;
+    --domino-set-divider: #73817a; --domino-set-pip: #303834; --domino-set-heel: #adb6b0;
+    --domino-set-seam: #adb6b0; --domino-set-radius: 4px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/satin-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/satin-back.svg');
+}
+:root[data-domino-tile-skin="tiles_terrazzo"], [data-tile-skin-preview="tiles_terrazzo"] {
+    --domino-set-fill: #e5d8c8; --domino-set-highlight: #e8ddd0; --domino-set-edge: #a39587;
+    --domino-set-divider: #8b7c6d; --domino-set-pip: #39312b; --domino-set-heel: #c5b6a5;
+    --domino-set-seam: #c5b6a5; --domino-set-radius: 6px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/terrazzo-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/terrazzo-back.svg');
+}
+:root[data-domino-tile-skin="tiles_micarta"], [data-tile-skin-preview="tiles_micarta"] {
+    --domino-set-fill: #54614f; --domino-set-highlight: #5c6757; --domino-set-edge: #8a977f;
+    --domino-set-divider: #b9c5aa; --domino-set-pip: #faf3db; --domino-set-heel: #87907b;
+    --domino-set-seam: #87907b; --domino-set-radius: 3px; --domino-set-shadow: #18271f40;
+    --domino-set-face-art: url('/assets/cosmetics/tile/micarta-face.svg');
+    --domino-set-backing: url('/assets/cosmetics/tile/micarta-back.svg');
 }
 
-
-:root[data-domino-tile-skin] :is(#game-screen, #round-end-screen, #game-over-screen) .tile,
-:root[data-domino-tile-skin] .domino-set-toss,
-[data-tile-skin-preview] .tile {
+/* The renderer also reads these variables. No paid selector is needed for
+   Classic: the unspecialised game, fitting and shop all get the same porcelain. */
+:is(#game-screen,#round-end-screen,#game-over-screen) .stone-face,
+#game-screen #player-hand .tile.stone-face, .domino-set-toss.stone-face, [data-tile-skin-preview] .stone-face {
     --tile-bg: var(--domino-set-fill);
     --tile-border: var(--domino-set-edge);
     --tile-shadow: var(--domino-set-shadow);
     --pip: var(--domino-set-pip);
-    background: linear-gradient(145deg, var(--domino-set-highlight), var(--domino-set-fill) 82%);
-}
-
-:root[data-domino-tile-skin] :is(#game-screen, #round-end-screen, #game-over-screen) .tile .tile-divider,
-:root[data-domino-tile-skin] .domino-set-toss .tile-divider,
-[data-tile-skin-preview] .tile .tile-divider {
-    background: var(--domino-set-divider);
-}
-
-:root[data-domino-tile-skin] #game-screen .tile.playable {
-    animation: none;
-    box-shadow: inset 0 -2px #80e0c3, 0 2px 5px var(--tile-shadow);
-}
-
-:root[data-domino-tile-skin] #game-screen .tile.selected {
-    border-color: #fff1d7;
-    box-shadow: inset 0 -2px #80e0c3, 0 0 0 2px #80e0c3;
-}
-
-:root[data-domino-tile-skin] #game-screen :is(.opp-tile, .boneyard-stack .stack-tile) {
-    background:
-        linear-gradient(130deg, transparent 42%, var(--domino-set-edge) 43% 51%, transparent 52%) center / 8px 8px no-repeat,
-        linear-gradient(145deg, var(--domino-set-highlight), var(--domino-set-fill));
+    border-radius: var(--domino-set-radius);
     border-color: var(--domino-set-edge);
+    background: var(--domino-set-fill) var(--domino-set-face-art) center / 100% 100% no-repeat;
 }
+#game-screen #player-hand .tile.stone-face {
+    box-shadow: 0 1px 2px var(--domino-set-shadow);
+}
+#game-screen #player-hand .tile.stone-face.selected {
+    /* Selection and keyboard focus are functional, not part of the finish. */
+    outline: 2px solid var(--match-brass, #e6c58e); outline-offset: 2px;
+}
+:root #game-screen :is(.opp-tile,.boneyard-stack .stack-tile), .craft-back-sample {
+    background: var(--domino-set-fill) var(--domino-set-backing) center / 100% 100% no-repeat;
+    border: 1px solid var(--domino-set-edge);
+    border-radius: var(--domino-set-radius);
+}
+.craft-fittings { display:flex; flex-wrap:wrap; gap:8px; align-items:center; color:#e4dfcf; line-height:1.35; }
+.craft-back-sample { box-sizing:border-box; display:inline-block; flex:0 0 52px; height:26px; }
 
 /* A fitting table is a local sample: never mutate the equipped skin for a preview. */
 #cosmetic-fitting { box-sizing: border-box; margin: auto; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 20px); overflow: auto; padding: clamp(14px,4vw,24px); border: 1px solid #667263; border-radius: 14px; color: #f2ead8; background: #222c26; }
@@ -166,56 +171,15 @@
 #cosmetics-shop-modal .cosmetic-try { justify-self: start; background: transparent; box-shadow:none; padding: 4px 0; color: var(--club-brass,#e1c394); border:0; text-decoration: underline; text-underline-offset:.2em; }
 .cosmetic-archive { color: var(--profile-muted,#bcc8bc); }
 
-/* One local material plate for the shelf, fitting, hand and Konva, with a
-   solid-color fallback. Pips and dividers stay in the real tile renderer. */
-:root[data-domino-tile-skin="tiles_walnut"], [data-tile-skin-preview="tiles_walnut"] {
-    --domino-set-fill:#5b3c29; --domino-set-highlight:#5b3c29; --domino-set-edge:#30251c;
-    --domino-set-divider:#d7b07a; --domino-set-pip:#fff1c8; --domino-set-heel:#b18a56; --domino-set-seam:#744a2d;
-    --domino-set-radius:5px; --domino-set-shadow:#16191270;
-    --domino-set-face-art:url('/assets/cosmetics/tile/walnut-face.svg');
-    --domino-set-backing:url('/assets/cosmetics/tile/walnut-back.svg');
-}
-:root[data-domino-tile-skin="tiles_satin"], [data-tile-skin-preview="tiles_satin"] {
-    --domino-set-fill:#d5d1c2; --domino-set-highlight:#d5d1c2; --domino-set-edge:#676255;
-    --domino-set-divider:#625e54; --domino-set-pip:#292b24; --domino-set-heel:#aaa597; --domino-set-seam:#757166;
-    --domino-set-radius:2px; --domino-set-shadow:#16191270;
-    --domino-set-face-art:url('/assets/cosmetics/tile/satin-face.svg');
-    --domino-set-backing:url('/assets/cosmetics/tile/satin-back.svg');
-}
-:root[data-domino-tile-skin="tiles_terrazzo"], [data-tile-skin-preview="tiles_terrazzo"] {
-    --domino-set-fill:#e7d6ba; --domino-set-highlight:#e7d6ba; --domino-set-edge:#7a6651;
-    --domino-set-divider:#715946; --domino-set-pip:#342c26; --domino-set-heel:#b3a185; --domino-set-seam:#83765f;
-    --domino-set-radius:6px; --domino-set-shadow:#16191270;
-    --domino-set-face-art:url('/assets/cosmetics/tile/terrazzo-face.svg');
-    --domino-set-backing:url('/assets/cosmetics/tile/terrazzo-back.svg');
-}
-:root[data-domino-tile-skin="tiles_micarta"], [data-tile-skin-preview="tiles_micarta"] {
-    --domino-set-fill:#505943; --domino-set-highlight:#505943; --domino-set-edge:#2c352b;
-    --domino-set-divider:#d6c593; --domino-set-pip:#fff4d7; --domino-set-heel:#ad9470; --domino-set-seam:#514c3e;
-    --domino-set-radius:3px; --domino-set-shadow:#16191270;
-    --domino-set-face-art:url('/assets/cosmetics/tile/micarta-face.svg');
-    --domino-set-backing:url('/assets/cosmetics/tile/micarta-back.svg');
-}
-:root:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) #game-screen #player-hand .tile,
-:root:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) :is(#game-screen, #round-end-screen, #game-over-screen) .tile,
-:root:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) .domino-set-toss, :is([data-tile-skin-preview="tiles_walnut"],[data-tile-skin-preview="tiles_satin"],[data-tile-skin-preview="tiles_terrazzo"],[data-tile-skin-preview="tiles_micarta"]) .tile {
-    border-radius:var(--domino-set-radius);
-    background: var(--domino-set-fill) var(--domino-set-face-art) center / 100% 100% no-repeat;
-}
-:root:is([data-domino-tile-skin="tiles_walnut"],[data-domino-tile-skin="tiles_satin"],[data-domino-tile-skin="tiles_terrazzo"],[data-domino-tile-skin="tiles_micarta"]) #game-screen :is(.opp-tile,.boneyard-stack .stack-tile), .craft-back-sample {
-    background:var(--domino-set-fill) var(--domino-set-backing) center / 100% 100% no-repeat;
-    border:1px solid var(--domino-set-edge); border-radius:var(--domino-set-radius);
-}
-.craft-fittings { display:flex; flex-wrap:wrap; gap:8px; align-items:center; color:#e4dfcf; line-height:1.35; }
-.craft-back-sample { box-sizing:border-box; display:inline-block; flex:0 0 52px; height:26px; }
 
 /* A level 2-front/1-back tray: same scale for all samples, no stacked pips. */
 #cosmetics-shop-modal .table-skin-preview.craft-shelf-preview {
-    gap: 4px;
+    gap: 3px;
     min-height: 64px;
-    padding-inline: 12px;
+    padding-inline: 6px;
+    background: linear-gradient(130deg,#465c50,#394e45);
 }
-#cosmetics-shop-modal .craft-shelf-preview .tile,
+#cosmetics-shop-modal .table-skin-preview.craft-shelf-preview .tile,
 #cosmetics-shop-modal .craft-shelf-preview .craft-back-sample {
     --tile-w: clamp(34px, 12.6vw, 60px);
     --tile-h: calc(var(--tile-w) * .5);
@@ -224,7 +188,8 @@
     min-width: 0;
     height: var(--tile-h);
     transform: none;
-    box-shadow: 0 2px 4px #14181280;
+    box-shadow: 0 1px 2px #17261d44;
     z-index: 1;
 }
+#cosmetics-shop-modal .table-skin-preview.craft-shelf-preview::before { content:none; }
 @media(max-width:359px) { .cosmetic-fitting-actions button { flex:1 1 100%;justify-content:center; } }

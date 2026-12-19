@@ -16,7 +16,7 @@ const tablesByKey = new Map(CLUB_TABLES.map((skin) => [skin.key, skin]));
 export const tableArtFor = (key) => tablesByKey.get(key);
 export const CLUB_TABLE_LEGACY = Object.freeze(['table_skin_06', 'table_skin_08', 'table_skin_09']);
 
-const tileSet = (key, az, en, ru, m, hasMaterialPlate = false) => Object.freeze({
+const tileSet = (key, az, en, ru, m, hasMaterialPlate = true) => Object.freeze({
     key, names: Object.freeze({ az, en, ru }), material: Object.freeze(m), hasMaterialPlate
 });
 export const CLUB_TILE_SETS = Object.freeze([

@@ -7582,9 +7582,10 @@ class DominoGame {
             preview.dataset.tileSkinPreview = skin.key;
         } else {
             preview.classList.add('shop-table-preview');
-            preview.dataset.tileSkinPreview = DEFAULT_TILE_SKIN_KEY;
+            // Match fitting and play: the surface is being tried with the player's stones.
+            preview.dataset.tileSkinPreview = this.tileSkinShop?.equippedKey || DEFAULT_TILE_SKIN_KEY;
         }
-        preview.append(this.renderer.createTileEl(3, 5, 'horizontal'), this.renderer.createTileEl(6, 2, 'horizontal'));
+        preview.append(this.renderer.createTileEl(3, 5, 'horizontal'), this.renderer.createTileEl(isTile ? 6 : 5, 2, 'horizontal'));
         const makeCraftBack = () => {
             const back = document.createElement('span');
             back.className = 'craft-back-sample';

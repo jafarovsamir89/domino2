@@ -32,7 +32,7 @@ test("settled Konva tiles keep their appearance until pips, cross, or theme chan
     const dotCount = first.pipCircles.filter((circle) => circle.opacity() === 1).length;
     renderer.render({ ...board, crossSidesClosed: 2 });
     const unlockedCrossStroke = first.tile.stroke();
-    document.documentElement.style.setProperty("--tile-bg", "#FFEEDD");
+    document.documentElement.style.setProperty("--domino-set-fill", "#FFEEDD");
     renderer.render({ ...board, crossSidesClosed: 2 });
     const newTileFill = first.tile.fill();
     renderer.destroy();

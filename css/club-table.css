@@ -1,29 +1,21 @@
 /* Studio club table. Paper, ink, woven felt. No selected appearance overrides shop skins. */
 .has-club-table #game-screen { --card-paper:#f6efdf; --card-ink:#26382e; --card-line:#bdb49e; --card-sub:#4d594c; }
-.has-club-table #game-screen .game-header { padding: max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 3px max(8px,env(safe-area-inset-left)); align-items:center; background:var(--card-paper); border:0; }
-.has-club-table #game-screen #menu-btn { width:44px; height:44px; border-radius:12px; background:transparent; border-color:#b9af97; color:var(--card-ink); }
-.has-club-table #game-screen .scores-bar { flex:1; justify-content:flex-start; gap:0; min-width:0; }
-.has-club-table #game-screen .score-item { gap:1px; padding:2px 11px; border:0; border-inline-start:1px solid #c5bca6; border-radius:0; background:none; min-height:42px; max-width:none; }
-.has-club-table #game-screen .score-item:first-child { border-inline-start:0; }
-.has-club-table #game-screen .score-item :is(.score-name,.score-wins) { color:var(--card-sub); font-size:11px; font-weight:600; }
-.has-club-table #game-screen .score-item .score-value { color:var(--card-ink); font-family:inherit; font-size:clamp(25px,7vw,29px); line-height:1; letter-spacing:-.045em; }
-.has-club-table #game-screen .score-item .score-wins { font-size:10px; }
-.has-club-table #game-screen .score-item .score-name { text-align:left; max-width:100%; }
-.has-club-table #game-screen .score-name-button:focus-visible { outline:2px solid #604728; outline-offset:0; }
-.has-club-table #game-screen.club-ffa .score-item { padding-inline:4px; }
-.has-club-table #game-screen.club-ffa .score-value { font-size:clamp(19px,5.2vw,25px); }
+/* The same transparent scoreboard is used in both presentations. */
+.has-club-table #game-screen .game-header {align-items:center;}
+.has-club-table #game-screen .scores-bar {flex:1; justify-content:flex-start; min-width:0;}
+.has-club-table #game-screen .score-name-button:focus-visible {outline:2px solid #ffe4a6;outline-offset:0;}
 .has-club-table #game-screen .game-info:has(> :not(.is-hidden):not(:empty)) { max-width:27%; }
 /* At ordinary text size both stay on one line. Scale can move the entire
    turn status to the next row rather than letting the goal squeeze it to zero. */
-.has-club-table .club-meta { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 8px; padding:3px max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left)); background:#e9e1cd; color:#364538; font-size:12px; line-height:1.3; font-weight:650; flex:none; border-bottom:1px solid #bfaf8f; }
+.has-club-table .club-meta { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:2px 8px; padding:3px max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left)); background:transparent; color:var(--hud-secondary); font-size:12px; line-height:1.3; font-weight:650; flex:none; border:0; }
 .has-club-table .club-goal { flex:none; max-width:100%; overflow-wrap:break-word; font-variant-numeric:tabular-nums; }
 .has-club-table .club-turn { min-width:min(13ch,100%); max-width:100%; margin-inline-start:auto; text-align:end; overflow-wrap:break-word; }
 .has-club-table .club-turn:not([hidden])::before { content:""; display:inline-block; width:0; height:0; border-block:4px solid transparent; border-left:6px solid currentColor; margin-right:5px; }
 .has-club-table .club-seats { display:flex; align-items:stretch; justify-content:center; flex:none; gap:4px; padding:4px max(6px,env(safe-area-inset-right)) 2px max(6px,env(safe-area-inset-left)); }
 .has-club-table #game-screen .club-seats .opp-container { inset:auto; position:relative; transform:none; padding:0; min-height:0; min-width:0; width:auto; border:0; flex:1 1 0; max-width:180px; display:flex; align-items:stretch; z-index:6; border-radius:0; }
 .has-club-table #game-screen .club-seats .opp-container:empty { display:none; }
-.has-club-table #game-screen .club-seats .opp-hand-group { display:grid!important; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; min-width:0; width:100%; gap:0px 3px!important; align-items:center; min-height:32px; padding:3px 5px; margin:0!important; background:#304b3c; border:1px solid #617665; border-radius:6px; }
-.has-club-table #game-screen .club-seats .club-seat-playing { border-color:#d4c198; background:#3e5743; }
+.has-club-table #game-screen .club-seats .opp-hand-group { display:grid!important; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; min-width:0; width:100%; gap:0px 3px!important; align-items:center; min-height:32px; padding:3px 5px; margin:0!important; background:transparent; border:0; border-radius:0; }
+.has-club-table #game-screen .club-seats .club-seat-playing { background:var(--hud-touch); border-radius:6px; }
 .has-club-table #game-screen .club-seats .opp-label { grid-column:1; grid-row:2; display:block; max-width:none; min-width:0; min-height:0; pointer-events:auto; text-align:left; color:#fff6e5; font-size:12px; line-height:1.25; }
 .has-club-table #game-screen .club-seats .opp-label-button::after { content:""; position:absolute; inset:-3px -2px; min-height:40px; }
 .has-club-table #game-screen .club-seats .opp-hand-group:focus-within { outline:2px solid #e9d3ad; outline-offset:1px; }
@@ -34,8 +26,7 @@
 .has-club-table #game-screen .club-seats .opp-bot-badge { grid-column:1/-1; max-width:100%; }
 .has-club-table #game-screen .board-container { margin-inline:3px; border:0; }
 .has-club-table .club-rack { display:contents; }
-.has-club-table #game-screen .hand-container { border-top:1px solid #8b7859; border-radius:12px 12px 0 0; background:#37352a; }
-.has-club-table #game-screen .action-bar { background:#37352a; }
+
 .has-club-table #round-end-screen.club-result .overlay-content { box-sizing:border-box; width:min(420px,calc(100vw - 22px)); max-height:calc(100dvh - 24px); text-align:left; padding:18px; overflow-y:auto; color:#23392e; border:1px solid #b4a98d; border-radius:18px; background:#f6efdf!important; box-shadow:0 7px 26px #121b16a0; }
 .has-club-table #round-end-screen.club-result:not(.review-mode)::before { background:#192c22a3; }
 .has-club-table #round-end-screen.club-result .overlay-content :is(h2,h3,p,div,span,strong,b) { color:#23392e; text-shadow:none; }
@@ -59,16 +50,16 @@
     .has-club-table .club-meta { padding-block:1px; }
     .has-club-table .club-seats { padding-block:2px 0; }
     .has-club-table #game-screen .club-seats .opp-hand-group { min-height:23px; display:flex!important; flex-direction:row; justify-content:center; gap:5px!important; padding-block:2px; }
-    .has-club-table .club-rack { display:flex; align-items:center; flex-wrap:wrap; flex:none; width:100%; min-width:0; box-sizing:border-box; border-top:1px solid #8b7859; background:#37352a; padding-inline:max(4px,env(safe-area-inset-left)) max(4px,env(safe-area-inset-right)); }
-    .has-club-table #game-screen .club-rack .hand-container { flex:1 1 48%; min-width:0; padding:3px; border:0; border-radius:0; }
-    .has-club-table #game-screen .club-rack .action-bar { width:auto; flex:0 1 50%; padding:2px 3px max(2px,env(safe-area-inset-bottom)); gap:4px; }
+    .has-club-table .club-rack { display:flex; align-items:center; flex-wrap:wrap; flex:none; width:100%; min-width:0; box-sizing:border-box; border:0; background:rgb(9 30 24 / 18%); padding-inline:max(4px,env(safe-area-inset-left)) max(4px,env(safe-area-inset-right)); }
+    .has-club-table #game-screen .club-rack .hand-container { flex:1 1 48%; min-width:0; padding:3px; border:0; border-radius:0; background:transparent; }
+    .has-club-table #game-screen .club-rack .action-bar { width:auto; flex:0 1 50%; background:transparent; padding:2px 3px max(2px,env(safe-area-inset-bottom)); gap:4px; }
     .has-club-table #game-screen .club-rack #gosha-btn { order:-1; flex-basis:100%; margin:1px auto; }
     .has-club-table #game-screen .club-rack .btn-action { flex:0 1 76px; }
     .has-club-table #game-screen .club-rack #player-hand { justify-content:safe center; }
     .has-club-table #game-screen .club-rack .tile { flex-shrink:0; }
 }
 
-.has-club-table #game-screen .club-inspect { display:inline-grid; place-items:center; width:44px; min-width:44px; height:44px; padding:0; border:1px solid #b9af97; border-radius:12px; background:transparent; color:var(--card-ink); font-size:0; cursor:pointer; }
+.has-club-table #game-screen .club-inspect { display:inline-grid; place-items:center; width:44px; min-width:44px; height:44px; padding:0; border:1px solid var(--hud-rule); border-radius:50%; background:var(--hud-touch); color:var(--hud-text); font-size:0; cursor:pointer; }
 .has-club-table #game-screen .club-inspect[hidden] { display:none; }
 .club-inspect::before, .club-inspect::after { content:""; grid-area:1/1; }
 .club-inspect::before { width:12px; height:12px; margin:-3px 3px 0 0; border:2px solid currentColor; border-radius:50%; }
