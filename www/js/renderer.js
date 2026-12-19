@@ -179,7 +179,7 @@ export class Renderer {
 
     createTileEl(a, b, orient = 'horizontal', small = false, id = null) {
         const el = document.createElement('div');
-        el.className = `tile ${orient}${small ? ' small' : ''}`;
+        el.className = `tile stone-face ${orient}${small ? ' small' : ''}`;
         if (id) el.dataset.tileId = id;
 
         let halfIdx = 0;
@@ -773,7 +773,7 @@ export class Renderer {
                 wrapper.dataset.nodeId = String(i);
                 const el = wrapper.querySelector('.board-tile');
                 if (el) {
-                    el.className = `tile ${n.orientation} board-tile`;
+                    el.className = `tile stone-face ${n.orientation} board-tile`;
                     if (i === board.crossNodeId && board.crossSidesClosed >= 2) {
                         el.classList.add('telephone-highlight');
                     }

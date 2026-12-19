@@ -13,9 +13,8 @@ export function getBoardFrameInsets(container, board) {
 const FALLBACK_TILE_FILL = '#faf6eb';
 const FALLBACK_TILE_STROKE = '#b8a07a';
 const FALLBACK_TILE_SHADOW = 'rgba(0, 0, 0, 0.5)';
-const FALLBACK_TILE_DIVIDER = '#b8a07a';
+const FALLBACK_TILE_DIVIDER = '#937449';
 const FALLBACK_PIP_FILL = '#1a1a1a';
-const FALLBACK_PIP_SHADOW = 'rgba(0, 0, 0, 0.16)';
 const LOW_POWER_USER_AGENT_RE = /Android|iPhone|iPad|iPod/i;
 const TILE_FACE_ART = /^url\(["']?(\/assets\/cosmetics\/tile\/(?:walnut|satin|terrazzo|micarta)-face\.svg)["']?\)$/;
 
@@ -34,7 +33,10 @@ function readBoardMetrics() {
     return {
         tileW: Number.parseFloat(read('--tile-w', String(TILE_W))) || TILE_W,
         tileH: Number.parseFloat(read('--tile-h', String(TILE_H))) || TILE_H,
-        pipSize: Number.parseFloat(read('--pip-size', '6')) || 6,
+        pipStep: Number(read('--stone-pip-step', '.26')),
+        pipDiameter: Number(read('--stone-pip-diameter', '.20')),
+        ruleLength: Number(read('--stone-rule-length', '.66')),
+        ruleWeight: Number(read('--stone-rule-weight', '.047')),
         tileFill: read('--domino-set-fill', read('--tile-bg', FALLBACK_TILE_FILL)),
         tileHighlight: read('--domino-set-highlight', ''),
         tileFaceSrc: read('--domino-set-face-art', '').match(TILE_FACE_ART)?.[1] || '',
@@ -43,9 +45,8 @@ function readBoardMetrics() {
         tileRadius: Number.parseFloat(read('--domino-set-radius','4')) || 4,
         tileStroke: read('--domino-set-edge', read('--tile-border', FALLBACK_TILE_STROKE)),
         tileShadow: read('--domino-set-shadow', read('--tile-shadow', FALLBACK_TILE_SHADOW)),
-        tileDivider: read('--domino-set-divider', read('--tile-border', FALLBACK_TILE_DIVIDER)),
-        pipFill: read('--domino-set-pip', read('--pip', FALLBACK_PIP_FILL)),
-        pipShadow: read('--domino-set-shadow', read('--tile-shadow', FALLBACK_PIP_SHADOW))
+        tileDivider: read('--domino-set-divider', FALLBACK_TILE_DIVIDER),
+        pipFill: read('--domino-set-pip', read('--pip', FALLBACK_PIP_FILL))
     };
 }
 
@@ -81,16 +82,10 @@ function pipLayout(value, orient = 'horizontal') {
     return layouts[value] || [];
 }
 
-function getPipPosition(slotIndex, halfX, halfY, halfW, halfH) {
-    const col = slotIndex % 3;
-    const row = Math.floor(slotIndex / 3);
-    const innerPadX = Math.max(1.5, halfW * 0.08);
-    const innerPadY = Math.max(1.5, halfH * 0.08);
-    const usableW = Math.max(1, halfW - innerPadX * 2);
-    const usableH = Math.max(1, halfH - innerPadY * 2);
+function getPipPosition(index, halfX, halfY, halfW, halfH, step) {
     return {
-        x: halfX + innerPadX + (col + 0.5) * (usableW / 3),
-        y: halfY + innerPadY + (row + 0.5) * (usableH / 3)
+        x: halfX + halfW * (.5 + (index % 3 - 1) * step),
+        y: halfY + halfH * (.5 + (Math.floor(index / 3) - 1) * step)
     };
 }
 
@@ -566,56 +561,18 @@ export class KonvaBoardRenderer {
             shadowForStrokeEnabled: false,
             listening: false
         });
-        const divider = new Konva.Rect({
-            x: node.orientation === 'horizontal' ? -1 : -width / 2 + 0.5,
-            y: node.orientation === 'horizontal' ? -height / 2 : -1,
-            width: node.orientation === 'horizontal' ? 2 : width - 1,
-            height: node.orientation === 'horizontal' ? height : 2,
-            fill: this.metrics.tileDivider,
-            opacity: 0.95,
-            listening: false
-        });
+        const divider = new Konva.Rect({ listening: false, perfectDrawEnabled: false });
         const group = new Konva.Group({ listening: false });
         group.add(tile);
         group.add(divider);
 
-        const pipCircles = [];
-        const values = [node.displayA ?? node.tile?.a ?? 0, node.displayB ?? node.tile?.b ?? 0];
-        for (let halfIndex = 0; halfIndex < values.length; halfIndex++) {
-            const halfValue = Number(values[halfIndex]) || 0;
-            const halfX = node.orientation === 'horizontal'
-                ? (halfIndex === 0 ? -width / 2 : 0)
-                : -width / 2;
-            const halfY = node.orientation === 'horizontal'
-                ? -height / 2
-                : (halfIndex === 0 ? -height / 2 : 0);
-            const halfW = node.orientation === 'horizontal' ? width / 2 : width;
-            const halfH = node.orientation === 'horizontal' ? height : height / 2;
-            const pips = pipLayout(halfValue, node.orientation === 'horizontal' ? 'horizontal' : 'vertical');
-
-            for (let slotIndex = 0; slotIndex < 9; slotIndex++) {
-                const position = getPipPosition(slotIndex, halfX, halfY, halfW, halfH);
-                const filled = pips.includes(slotIndex);
-                const circle = new Konva.Circle({
-                    x: position.x,
-                    y: position.y,
-                    radius: Math.max(2.4, this.metrics.pipSize / 2),
-                    fill: filled ? this.metrics.pipFill : 'rgba(0,0,0,0)',
-                    opacity: filled ? 1 : 0,
-                    listening: false
-                });
-                if (filled) {
-                    circle.setAttrs({
-                        shadowColor: this.metrics.pipShadow,
-                        shadowBlur: this.lowPowerMode ? 0 : 1.4,
-                        shadowOffsetY: this.lowPowerMode ? 0 : 0.6
-                    });
-                }
-                pipCircles.push(circle);
-                group.add(circle);
-            }
-        }
-
+        // syncBoardTiles paints these retained shapes before the first draw,
+        // and only again when this tile's material, values or orientation changes.
+        const pipCircles = Array.from({ length: 18 }, () => {
+            const pip = new Konva.Circle({ listening: false, perfectDrawEnabled: false });
+            group.add(pip);
+            return pip;
+        });
         return { group, tile, divider, pipCircles, width, height };
     }
 
@@ -745,13 +702,15 @@ export class KonvaBoardRenderer {
                     shadowForStrokeEnabled: false
                 });
 
+                const shortSide = Math.min(width, height);
+                const ruleSpan = shortSide * this.metrics.ruleLength;
+                const ruleThickness = Math.max(1, shortSide * this.metrics.ruleWeight);
+                const ruleW = node.orientation === 'horizontal' ? ruleThickness : ruleSpan;
+                const ruleH = node.orientation === 'horizontal' ? ruleSpan : ruleThickness;
                 entry.divider.setAttrs({
-                    x: node.orientation === 'horizontal' ? -1 : -width / 2 + 0.5,
-                    y: node.orientation === 'horizontal' ? -height / 2 : -1,
-                    width: node.orientation === 'horizontal' ? 2 : width - 1,
-                    height: node.orientation === 'horizontal' ? height : 2,
-                    fill: this.metrics.tileDivider,
-                    opacity: 0.95
+                    x: -ruleW / 2, y: -ruleH / 2,
+                    width: ruleW, height: ruleH, cornerRadius: ruleThickness / 2,
+                    fill: this.metrics.tileDivider
                 });
 
                 let pipCursor = 0;
@@ -769,17 +728,14 @@ export class KonvaBoardRenderer {
 
                     for (let slotIndex = 0; slotIndex < 9; slotIndex++) {
                         const pip = entry.pipCircles[pipCursor++];
-                        const position = getPipPosition(slotIndex, halfX, halfY, halfW, halfH);
+                        const position = getPipPosition(slotIndex, halfX, halfY, halfW, halfH, this.metrics.pipStep);
                         const filled = pips.includes(slotIndex);
                         pip.setAttrs({
                             x: position.x,
                             y: position.y,
-                            radius: Math.max(2.4, this.metrics.pipSize / 2),
+                            radius: Math.min(halfW, halfH) * this.metrics.pipDiameter / 2,
                             fill: filled ? this.metrics.pipFill : 'rgba(0,0,0,0)',
-                            opacity: filled ? 1 : 0,
-                            shadowColor: this.metrics.pipShadow,
-                            shadowBlur: filled && !this.lowPowerMode ? 1.4 : 0,
-                            shadowOffsetY: filled && !this.lowPowerMode ? 0.6 : 0
+                            opacity: filled ? 1 : 0
                         });
                     }
                 }

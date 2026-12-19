@@ -1,3 +1,49 @@
+/* Engraved face geometry, read by both DOM tiles and the Konva board.
+   Fractions are relative to a half face so a long chain, hand, or shop sample
+   keeps the same artwork without changing the tile's box or touch target. */
+:root {
+    --stone-pip-step: .26;
+    --stone-pip-diameter: .20;
+    --stone-rule-length: .66;
+    --stone-rule-weight: .047;
+}
+.tile.stone-face,
+.tile.stone-face .tile-half { container-type: size; }
+.tile.stone-face .tile-half {
+    box-sizing: border-box;
+    padding: 0;
+    grid-template-columns: repeat(3, calc(100% * var(--stone-pip-step)));
+    grid-template-rows: repeat(3, calc(100% * var(--stone-pip-step)));
+    place-content: center;
+}
+.tile.stone-face .pip {
+    /* Percentage fallback in older WebViews; cqmin follows the smaller axis. */
+    width: 77%;
+    width: calc(100cqmin * var(--stone-pip-diameter));
+    height: auto;
+    aspect-ratio: 1;
+    box-shadow: none;
+}
+.tile.stone-face .tile-divider {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 999px;
+    pointer-events: none;
+    background: var(--domino-set-divider, #937449);
+}
+.tile.stone-face.horizontal .tile-divider {
+    width: 2.35%;
+    width: max(1px, calc(100cqmin * var(--stone-rule-weight)));
+    height: calc(100% * var(--stone-rule-length));
+}
+.tile.stone-face.vertical .tile-divider {
+    width: calc(100% * var(--stone-rule-length));
+    height: 2.35%;
+    height: max(1px, calc(100cqmin * var(--stone-rule-weight)));
+}
+
 /* One palette for hand/board previews and the Konva renderer (via CSS variables). */
 
 [data-tile-skin-preview="tiles_default"] {
